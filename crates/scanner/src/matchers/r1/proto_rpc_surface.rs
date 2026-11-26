@@ -48,7 +48,9 @@ impl Matcher for ProtoRpcSurface {
             (jre!(r"^\s*service\s+\w+\s*\{"), "service block"),
             (jre!(r"^\s*rpc\s+\w+\s*\("), "rpc method"),
             (
-                jre!(r"\b(?:source|destination|path|target_path|source_url|url|digest|command|arguments|args|env|environment|mode|owner|group|uid|gid|key_id|kernel_args|rootfs|cmdline)\s*=\s*\d+\s*;"),
+                jre!(
+                    r"\b(?:source|destination|path|target_path|source_url|url|digest|command|arguments|args|env|environment|mode|owner|group|uid|gid|key_id|kernel_args|rootfs|cmdline)\s*=\s*\d+\s*;"
+                ),
                 "sensitive field",
             ),
         ];
@@ -58,7 +60,8 @@ impl Matcher for ProtoRpcSurface {
         }
         // Fallback: message/enum-only files are still wire format.
         let lines = lines(content);
-        let Some(i) = lines.iter().position(|l| jre!(r"^\s*(?:message|enum)\s+\w+").is_match(l)) else {
+        let Some(i) = lines.iter().position(|l| jre!(r"^\s*(?:message|enum)\s+\w+").is_match(l))
+        else {
             return Vec::new();
         };
         vec![CandidateMatch::new(
@@ -68,5 +71,4 @@ impl Matcher for ProtoRpcSurface {
             "proto message/enum (no service block)",
         )]
     }
-
 }

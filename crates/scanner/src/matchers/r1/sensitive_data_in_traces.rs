@@ -67,11 +67,11 @@ impl Matcher for SensitiveDataInTraces {
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line)) {
-                let label = format!("{label} in file with sensitive data — check what's being traced");
+                let label =
+                    format!("{label} in file with sensitive data — check what's being traced");
                 out.push(hit("sensitive-data-in-traces", &lines, i, &label));
             }
         }
         out
     }
-
 }

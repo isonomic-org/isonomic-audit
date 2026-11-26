@@ -74,7 +74,8 @@ impl Matcher for TfSecretInData {
             let value = &c[1];
             if jre!(r"\$\{[^}]+\}").is_match(value)
                 || value.encode_utf16().count() < 8
-                || jre!(r"^(default|true|false|enabled|disabled|none|public|private)$", "i").is_match(value)
+                || jre!(r"^(default|true|false|enabled|disabled|none|public|private)$", "i")
+                    .is_match(value)
             {
                 continue;
             }
@@ -91,5 +92,4 @@ impl Matcher for TfSecretInData {
             None => Vec::new(),
         }
     }
-
 }

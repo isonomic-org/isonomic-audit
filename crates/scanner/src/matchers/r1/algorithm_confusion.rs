@@ -47,8 +47,8 @@ impl Matcher for AlgorithmConfusion {
         for (i, line) in lines.iter().enumerate() {
             if jre!(r"jwt\.verify|jwtVerify|verifyJwt|jwt_obj:verify").is_match(line) {
                 let window = span(&lines, i, i + 5);
-                let pinned =
-                    jre!(r"algorithms\s*:|algorithm\s*:|alg.*RS256|alg.*HS256|alg.*ES256").is_match(&window);
+                let pinned = jre!(r"algorithms\s*:|algorithm\s*:|alg.*RS256|alg.*HS256|alg.*ES256")
+                    .is_match(&window);
                 let label = if pinned {
                     "JWT verification with algorithm pin (verify correct algorithm)"
                 } else {
@@ -59,5 +59,4 @@ impl Matcher for AlgorithmConfusion {
         }
         out
     }
-
 }

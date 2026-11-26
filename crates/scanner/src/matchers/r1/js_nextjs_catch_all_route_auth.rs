@@ -52,7 +52,8 @@ impl Matcher for JsNextjsCatchAllRouteAuth {
             return Vec::new();
         }
         let is_catch_all = jre!(r"\[\[\.\.\.|\[\.\.\.").is_match(file_path);
-        let is_payload = jre!(r"\(payload\)|payload.*graphql|GRAPHQL_POST|GRAPHQL_GET").is_match(content)
+        let is_payload = jre!(r"\(payload\)|payload.*graphql|GRAPHQL_POST|GRAPHQL_GET")
+            .is_match(content)
             || jre!(r"\(payload\)").is_match(file_path);
         let is_graphql = jre!(r"graphql", "i").is_match(file_path);
         if !is_catch_all && !is_payload && !is_graphql {
@@ -75,14 +76,19 @@ impl Matcher for JsNextjsCatchAllRouteAuth {
         for (i, line) in lines.iter().enumerate() {
             if handler.is_match(line) {
                 let label = if is_catch_all {
-                    format!("Catch-all route handler{}", if has_auth { " (has auth)" } else { " — NO auth on catch-all" })
+                    format!(
+                        "Catch-all route handler{}",
+                        if has_auth { " (has auth)" } else { " — NO auth on catch-all" }
+                    )
                 } else {
-                    format!("Payload/GraphQL endpoint{}", if has_auth { " (has auth)" } else { " — NO auth" })
+                    format!(
+                        "Payload/GraphQL endpoint{}",
+                        if has_auth { " (has auth)" } else { " — NO auth" }
+                    )
                 };
                 return vec![hit_win("catch-all-route-auth", &lines, i, 1, 3, &label)];
             }
         }
         Vec::new()
     }
-
 }

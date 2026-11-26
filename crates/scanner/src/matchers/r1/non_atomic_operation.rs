@@ -38,15 +38,21 @@ impl Matcher for NonAtomicOperation {
         if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
             return Vec::new();
         }
-        let has_read_write = jre!(r"findById|getById|findOne|findUnique|findFirst").is_match(content)
+        let has_read_write = jre!(r"findById|getById|findOne|findUnique|findFirst")
+            .is_match(content)
             && jre!(r"update|delete|remove|modify|save|create").is_match(content);
         if !has_read_write {
             return Vec::new();
         }
-        if jre!(r"transaction\s*\(|\.transact\(|BEGIN|COMMIT|withLock|mutex|atomicUpdate").is_match(content) {
+        if jre!(r"transaction\s*\(|\.transact\(|BEGIN|COMMIT|withLock|mutex|atomicUpdate")
+            .is_match(content)
+        {
             return Vec::new();
         }
-        let reads = [jre!(r"await.*find(ById|One|Unique|First)\s*\("), jre!(r"await.*get\w+By(Id|Uid)\s*\(")];
+        let reads = [
+            jre!(r"await.*find(ById|One|Unique|First)\s*\("),
+            jre!(r"await.*get\w+By(Id|Uid)\s*\("),
+        ];
         let lines = lines(content);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
@@ -67,5 +73,4 @@ impl Matcher for NonAtomicOperation {
         }
         out
     }
-
 }

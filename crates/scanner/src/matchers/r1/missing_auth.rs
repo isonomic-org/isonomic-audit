@@ -92,5 +92,4 @@ impl Matcher for MissingAuth {
         }
         out
     }
-
 }

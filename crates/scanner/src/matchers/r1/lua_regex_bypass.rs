@@ -44,7 +44,8 @@ impl Matcher for LuaRegexBypass {
         for (i, line) in lines.iter().enumerate() {
             let has_url_regex = (jre!(r"ngx\.re\.match\s*\(").is_match(line)
                 && jre!(r"https?|host|domain|\.com|\.sh").is_match(line))
-                || (jre!(r"string\.(match|find)\s*\(").is_match(line) && jre!(r"https?|host|domain").is_match(line));
+                || (jre!(r"string\.(match|find)\s*\(").is_match(line)
+                    && jre!(r"https?|host|domain").is_match(line));
             let greedy = jre!(r"\.\+|\.\*|%.+").is_match(line);
             if has_url_regex || (greedy && jre!(r"url|host|domain|redirect", "i").is_match(line)) {
                 let label = if has_url_regex {
@@ -57,5 +58,4 @@ impl Matcher for LuaRegexBypass {
         }
         out
     }
-
 }

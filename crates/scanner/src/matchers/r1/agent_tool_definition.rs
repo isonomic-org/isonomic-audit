@@ -45,7 +45,9 @@ impl Matcher for AgentToolDefinition {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
             return Vec::new();
         }
         per_line_win(
@@ -57,9 +59,15 @@ impl Matcher for AgentToolDefinition {
                     jre!(r"exec\(|execSync\(|spawn\(|child_process"),
                     "Tool executes shell commands — RCE via prompt injection",
                 ),
-                (jre!(r"eval\(|new Function\(|vm\.run"), "Tool evaluates code — RCE via prompt injection"),
+                (
+                    jre!(r"eval\(|new Function\(|vm\.run"),
+                    "Tool evaluates code — RCE via prompt injection",
+                ),
                 (jre!(r"writeFile|fs\.write|fs\.mkdir"), "Tool writes to filesystem"),
-                (jre!(r"fetch\(|axios|http\.request"), "Tool makes HTTP requests — SSRF via prompt injection"),
+                (
+                    jre!(r"fetch\(|axios|http\.request"),
+                    "Tool makes HTTP requests — SSRF via prompt injection",
+                ),
                 (jre!(r"sandbox|Sandbox|runCode|executeCode"), "Sandbox code execution tool"),
                 (jre!(r"DynamicTool|StructuredTool|BaseTool"), "LangChain tool definition"),
             ],
@@ -68,5 +76,4 @@ impl Matcher for AgentToolDefinition {
             4,
         )
     }
-
 }

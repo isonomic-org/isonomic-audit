@@ -41,7 +41,8 @@ impl Matcher for JsNextjsServerActionNoAuth {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"content\/|docs\/|\.mdx?$", "i").is_match(file_path)
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"content\/|docs\/|\.mdx?$", "i").is_match(file_path)
         {
             return Vec::new();
         }
@@ -65,7 +66,8 @@ impl Matcher for JsNextjsServerActionNoAuth {
             let inline = i + 1 < lines.len()
                 && jre!(r#"['"]use server['"]"#).is_match(lines[i + 1])
                 && jre!(r"export\s+(async\s+)?function").is_match(line);
-            let file_export = has_file_directive && jre!(r"export\s+(async\s+)?function\s+\w+").is_match(line);
+            let file_export =
+                has_file_directive && jre!(r"export\s+(async\s+)?function\s+\w+").is_match(line);
             if !inline && !file_export {
                 continue;
             }
@@ -80,5 +82,4 @@ impl Matcher for JsNextjsServerActionNoAuth {
         }
         out
     }
-
 }

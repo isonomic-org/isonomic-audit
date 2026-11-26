@@ -43,7 +43,9 @@ impl Matcher for DevAuthBypass {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
             return Vec::new();
         }
         let patterns = [
@@ -52,7 +54,10 @@ impl Matcher for DevAuthBypass {
                 "Dev/test auth endpoint — may be reachable in production",
             ),
             (
-                jre!(r"NODE_ENV.{0,40}(?:development|test).{0,80}(?:skip|bypass|disable|return|mock).{0,40}auth", "i"),
+                jre!(
+                    r"NODE_ENV.{0,40}(?:development|test).{0,80}(?:skip|bypass|disable|return|mock).{0,40}auth",
+                    "i"
+                ),
                 "Auth skipped in development/test — check production guard",
             ),
             (
@@ -87,5 +92,4 @@ impl Matcher for DevAuthBypass {
         }
         out
     }
-
 }

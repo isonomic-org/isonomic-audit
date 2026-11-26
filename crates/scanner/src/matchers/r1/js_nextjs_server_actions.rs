@@ -60,7 +60,10 @@ impl Matcher for JsNextjsServerActions {
                 continue;
             }
             let inline = i + 1 < lines.len() && directive.is_match(lines[i + 1]);
-            let body = !inline && lines[(i + 1).min(lines.len())..(i + 6).min(lines.len())].iter().any(|l| directive.is_match(l));
+            let body = !inline
+                && lines[(i + 1).min(lines.len())..(i + 6).min(lines.len())]
+                    .iter()
+                    .any(|l| directive.is_match(l));
             if !has_file_directive && !inline && !body {
                 continue;
             }
@@ -79,5 +82,4 @@ impl Matcher for JsNextjsServerActions {
         }
         out
     }
-
 }

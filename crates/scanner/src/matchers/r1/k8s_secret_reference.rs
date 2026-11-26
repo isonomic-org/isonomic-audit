@@ -45,16 +45,20 @@ impl Matcher for K8sSecretReference {
             (jre!(r"^\s*-?\s*secretKeyRef\s*:"), "env.valueFrom.secretKeyRef"),
             (jre!(r"^\s*secretName\s*:\s*\S"), "volumes.secret.secretName"),
             (
-                jre!(r"^\s*kind\s*:\s*(?:Secret|ExternalSecret|SealedSecret|ClusterSecretStore|SecretStore)\b"),
+                jre!(
+                    r"^\s*kind\s*:\s*(?:Secret|ExternalSecret|SealedSecret|ClusterSecretStore|SecretStore)\b"
+                ),
                 "Secret kind manifest",
             ),
             (jre!(r"\bexternal-secrets\.io\/"), "external-secrets.io CRD"),
             (jre!(r"\bvault\.hashicorp\.com\/agent-inject\b"), "vault-injector annotation"),
             (jre!(r"\bsecrets-init-container\b"), "secrets-init-container reference"),
             (jre!(r"^\s*stringData\s*:"), "Secret stringData (plaintext in manifest!)"),
-            (jre!(r#"^\s*value\s*:\s*(?:['"]?[A-Za-z0-9+/=_-]{24,})"#), "env.value literal (possibly a secret)"),
+            (
+                jre!(r#"^\s*value\s*:\s*(?:['"]?[A-Za-z0-9+/=_-]{24,})"#),
+                "env.value literal (possibly a secret)",
+            ),
         ];
         labeled_lines("k8s-secret-reference", &patterns, content, 5)
     }
-
 }

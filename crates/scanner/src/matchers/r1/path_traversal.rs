@@ -44,7 +44,9 @@ impl Matcher for PathTraversal {
             "path-traversal",
             &[
                 (
-                    jre!(r"readFile(Sync)?\s*\(\s*(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    jre!(
+                        r"readFile(Sync)?\s*\(\s*(req\.|request\.|params\.|query\.|body\.|parsed\.)"
+                    ),
                     "readFile with request-derived path",
                 ),
                 (
@@ -52,24 +54,31 @@ impl Matcher for PathTraversal {
                     "readFile with request-derived interpolation",
                 ),
                 (
-                    jre!(r"writeFile(Sync)?\s*\(\s*(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    jre!(
+                        r"writeFile(Sync)?\s*\(\s*(req\.|request\.|params\.|query\.|body\.|parsed\.)"
+                    ),
                     "writeFile with request-derived path",
                 ),
                 (
-                    jre!(r"writeFile(Sync)?\s*\(\s*`[^`]*(req\.|request\.|params\.|query\.|body\.)"),
+                    jre!(
+                        r"writeFile(Sync)?\s*\(\s*`[^`]*(req\.|request\.|params\.|query\.|body\.)"
+                    ),
                     "writeFile with request-derived interpolation",
                 ),
                 (
-                    jre!(r"path\.join\s*\([^)]*\b(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    jre!(
+                        r"path\.join\s*\([^)]*\b(req\.|request\.|params\.|query\.|body\.|parsed\.)"
+                    ),
                     "path.join with request-derived input",
                 ),
                 (
-                    jre!(r"path\.resolve\s*\([^)]*\b(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    jre!(
+                        r"path\.resolve\s*\([^)]*\b(req\.|request\.|params\.|query\.|body\.|parsed\.)"
+                    ),
                     "path.resolve with request-derived input",
                 ),
             ],
             content,
         )
     }
-
 }

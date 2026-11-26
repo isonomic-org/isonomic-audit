@@ -64,5 +64,4 @@ impl Matcher for DockerfileFromMutableTag {
             None => Vec::new(),
         }
     }
-
 }

@@ -58,7 +58,9 @@ impl Matcher for CrossTenantId {
             "cross-tenant-id",
             &[
                 (
-                    jre!(r"get\w+By(Id|Uid)\s*\(\s*(parsed\.(body|query|params)|req\.(body|query|params))"),
+                    jre!(
+                        r"get\w+By(Id|Uid)\s*\(\s*(parsed\.(body|query|params)|req\.(body|query|params))"
+                    ),
                     "DB lookup with user-supplied ID from request",
                 ),
                 (
@@ -71,10 +73,12 @@ impl Matcher for CrossTenantId {
                     jre!(r"getTeamById\s*\(\s*\w+\.(ownerId|teamId)"),
                     "getTeamById with potentially unverified ownerId",
                 ),
-                (jre!(r"find(One)?By(Id|Uid)\s*\(\s*(parsed|req)\."), "findById with user-supplied ID"),
+                (
+                    jre!(r"find(One)?By(Id|Uid)\s*\(\s*(parsed|req)\."),
+                    "findById with user-supplied ID",
+                ),
             ],
             content,
         )
     }
-
 }

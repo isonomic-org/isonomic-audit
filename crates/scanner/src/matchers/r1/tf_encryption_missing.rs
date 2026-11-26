@@ -47,7 +47,10 @@ impl Matcher for TfEncryptionMissing {
         let resources = [
             (
                 jre!(r#"^\s*resource\s+"aws_s3_bucket"\s+"#, "i"),
-                jre!(r"aws_s3_bucket_server_side_encryption_configuration|server_side_encryption_configuration\s*\{", "i"),
+                jre!(
+                    r"aws_s3_bucket_server_side_encryption_configuration|server_side_encryption_configuration\s*\{",
+                    "i"
+                ),
                 "S3 bucket without encryption",
             ),
             (
@@ -86,7 +89,8 @@ impl Matcher for TfEncryptionMissing {
         let mut labels: Vec<&str> = Vec::new();
         let mut first = None;
         for (i, line) in lines.iter().enumerate() {
-            let found = resources.iter().find(|(re, enc, _)| re.is_match(line) && !enc.is_match(content));
+            let found =
+                resources.iter().find(|(re, enc, _)| re.is_match(line) && !enc.is_match(content));
             if let Some((_, _, label)) = found {
                 hit_lines.push(line_no(i));
                 if !labels.contains(label) {
@@ -103,5 +107,4 @@ impl Matcher for TfEncryptionMissing {
             None => Vec::new(),
         }
     }
-
 }

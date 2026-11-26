@@ -57,7 +57,9 @@ impl Matcher for SecretInLog {
             jre!(r"logger\.\w+\s*\("),
             jre!(r"migrationsLogger\.\w+\s*\("),
             jre!(r"log\.\w+\s*\("),
-            jre!(r"\{\s*(token|secret|apiKey|password|credential|accessToken|refreshToken)\s*[,}:]"),
+            jre!(
+                r"\{\s*(token|secret|apiKey|password|credential|accessToken|refreshToken)\s*[,}:]"
+            ),
             jre!(r"JSON\.stringify\s*\(.*\b(token|secret|key|password)\b"),
         ];
         let error_return = [
@@ -75,12 +77,14 @@ impl Matcher for SecretInLog {
             let is_log = log.iter().any(|p| p.is_match(line));
             let is_err = error_return.iter().any(|p| p.is_match(line));
             if is_log || is_err {
-                let label =
-                    if is_log { "Secret variable in log statement" } else { "Secret variable in error response" };
+                let label = if is_log {
+                    "Secret variable in log statement"
+                } else {
+                    "Secret variable in error response"
+                };
                 out.push(hit_win("secret-in-log", &lines, i, 1, 2, label));
             }
         }
         out
     }
-
 }

@@ -45,7 +45,9 @@ impl Matcher for CacheKeyScope {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/").is_match(file_path)
+        {
             return Vec::new();
         }
         let patterns = [
@@ -64,14 +66,13 @@ impl Matcher for CacheKeyScope {
         let lines = lines(content);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
-            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line)) {
-                if !scope.is_match(&around(&lines, i, 1, 2)) {
-                    let label = format!("{label} — no user/team scoping visible in key construction");
-                    out.push(hit("cache-key-scope", &lines, i, &label));
-                }
+            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line))
+                && !scope.is_match(&around(&lines, i, 1, 2))
+            {
+                let label = format!("{label} — no user/team scoping visible in key construction");
+                out.push(hit("cache-key-scope", &lines, i, &label));
             }
         }
         out
     }
-
 }

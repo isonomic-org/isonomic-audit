@@ -87,5 +87,4 @@ impl Matcher for JsNextjsMiddlewareOnlyAuth {
         }
         Vec::new()
     }
-
 }

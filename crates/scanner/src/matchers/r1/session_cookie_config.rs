@@ -54,7 +54,10 @@ impl Matcher for SessionCookieConfig {
             return Vec::new();
         }
         let patterns = [
-            (jre!(r"\bcookies\(\)\s*\.\s*set\s*\("), "next/headers cookies().set() — verify cookie options"),
+            (
+                jre!(r"\bcookies\(\)\s*\.\s*set\s*\("),
+                "next/headers cookies().set() — verify cookie options",
+            ),
             (
                 jre!(r"\bres\.\s*cookie\s*\(|\bresponse\.\s*cookie\s*\("),
                 "res.cookie() — verify httpOnly+secure+sameSite",
@@ -68,9 +71,11 @@ impl Matcher for SessionCookieConfig {
                 "Cookie options block",
             ),
             (jre!(r"\bironOptions\s*=\s*\{|\bironSession\s*\("), "iron-session config"),
-            (jre!(r#"\bsetHeader\s*\(\s*["']Set-Cookie["']"#), "Raw Set-Cookie header — verify flags"),
+            (
+                jre!(r#"\bsetHeader\s*\(\s*["']Set-Cookie["']"#),
+                "Raw Set-Cookie header — verify flags",
+            ),
         ];
         first_per_line("session-cookie-config", &patterns, content, 1, 8)
     }
-
 }

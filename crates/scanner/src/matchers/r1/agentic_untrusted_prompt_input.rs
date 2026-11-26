@@ -52,8 +52,10 @@ impl Matcher for AgenticUntrustedPromptInput {
         let untrusted = jre!(
             r"\b(?:notes|description|body|content|text|summary|email|emailBody|transcript|scraped|fetched|webpage|web_research|attachment|document|kb_?[A-Z]?[a-z]+|salesforce[A-Z][a-z]+|sfdc[A-Z][a-z]+|snowflake[A-Z][a-z]+|bigquery[A-Z][a-z]+|leadNotes|accountNotes|opportunityNotes|messageHistory|slackHistory|exaResult|perplexity[A-Z]?|crawlResult|browserbaseResult|crawled|recon[A-Z][a-z]+)\b"
         );
-        let key_str = jre!(r#"\b(?:system|user|prompt|content|messages|input|instructions)\s*:\s*[`'"]"#);
-        let key_arr = jre!(r"\b(?:system|user|prompt|content|messages|input|instructions)\s*:\s*\[");
+        let key_str =
+            jre!(r#"\b(?:system|user|prompt|content|messages|input|instructions)\s*:\s*[`'"]"#);
+        let key_arr =
+            jre!(r"\b(?:system|user|prompt|content|messages|input|instructions)\s*:\s*\[");
         let interp = jre!(r"\$\{([^}]+)\}");
         let lines = lines(content);
         let mut out = Vec::new();
@@ -78,5 +80,4 @@ impl Matcher for AgenticUntrustedPromptInput {
         }
         out
     }
-
 }

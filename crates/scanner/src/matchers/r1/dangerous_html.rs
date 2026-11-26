@@ -40,16 +40,21 @@ impl Matcher for DangerousHtml {
         let lines = lines(content);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
-            if !(jre!(r"dangerouslySetInnerHTML").is_match(line) || jre!(r"\.innerHTML\s*=").is_match(line)) {
+            if !(jre!(r"dangerouslySetInnerHTML").is_match(line)
+                || jre!(r"\.innerHTML\s*=").is_match(line))
+            {
                 continue;
             }
             let ii = i as isize;
             let context = join_range(&lines, (ii - 3).max(0), ii + 5);
-            let safe_script =
-                jre!(r"\.toString\(\)").is_match(&context) || jre!(r"IIFE|function\s*\(").is_match(&context);
-            let static_string = jre!(r#"dangerouslySetInnerHTML.*__html:\s*['"`]"#).is_match(&context);
-            let from_props = jre!(r"props\.|children|content|html|body|text|message", "i").is_match(&context);
-            let from_fetch = jre!(r"data\.|response\.|result\.|await|fetch", "i").is_match(&context);
+            let safe_script = jre!(r"\.toString\(\)").is_match(&context)
+                || jre!(r"IIFE|function\s*\(").is_match(&context);
+            let static_string =
+                jre!(r#"dangerouslySetInnerHTML.*__html:\s*['"`]"#).is_match(&context);
+            let from_props =
+                jre!(r"props\.|children|content|html|body|text|message", "i").is_match(&context);
+            let from_fetch =
+                jre!(r"data\.|response\.|result\.|await|fetch", "i").is_match(&context);
             let from_params = jre!(r"searchParams|query|params|req\.", "i").is_match(&context);
             let label = if from_params {
                 "dangerouslySetInnerHTML from URL/request params (HIGH RISK)"
@@ -66,5 +71,4 @@ impl Matcher for DangerousHtml {
         }
         out
     }
-
 }

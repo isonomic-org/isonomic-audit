@@ -46,8 +46,10 @@ impl Matcher for DebugEndpoint {
         if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
             return Vec::new();
         }
-        let is_debug_path = jre!(r"\/debug|\/test\/|\/dev\/|\/internal\/|\/admin\/").is_match(file_path);
-        let has_debug_code = jre!(r"debug.*endpoint|test.*endpoint|dev.*only|development.*only").is_match(content);
+        let is_debug_path =
+            jre!(r"\/debug|\/test\/|\/dev\/|\/internal\/|\/admin\/").is_match(file_path);
+        let has_debug_code =
+            jre!(r"debug.*endpoint|test.*endpoint|dev.*only|development.*only").is_match(content);
         let has_debug_headers = jre!(r"x-debug|x-test-|x-internal").is_match(content);
         let has_env_gate = jre!(
             r#"process\.env\.NODE_ENV\s*[!=]==?\s*['"]production['"]|process\.env\.NODE_ENV\s*[!=]==?\s*['"]development['"]"#
@@ -68,12 +70,12 @@ impl Matcher for DebugEndpoint {
                         if is_debug_path { "path" } else { "code" }
                     )
                 } else {
-                    "Debug/test endpoint WITHOUT env gate — may be reachable in production".to_owned()
+                    "Debug/test endpoint WITHOUT env gate — may be reachable in production"
+                        .to_owned()
                 };
                 return vec![hit_win("debug-endpoint", &lines, i, 1, 3, &label)];
             }
         }
         Vec::new()
     }
-
 }

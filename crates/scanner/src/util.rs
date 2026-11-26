@@ -26,7 +26,14 @@ pub fn hit(slug: &str, lines: &[&str], i: usize, label: &str) -> CandidateMatch 
 
 /// A candidate for line `i` whose snippet is
 /// `lines.slice(max(0, i - before), min(len, i + after)).join("\n")`.
-pub fn hit_win(slug: &str, lines: &[&str], i: usize, before: usize, after: usize, label: &str) -> CandidateMatch {
+pub fn hit_win(
+    slug: &str,
+    lines: &[&str],
+    i: usize,
+    before: usize,
+    after: usize,
+    label: &str,
+) -> CandidateMatch {
     let start = i.saturating_sub(before);
     let end = (i + after).min(lines.len());
     let snippet = if start < end { lines[start..end].join("\n") } else { String::new() };
@@ -136,7 +143,12 @@ pub fn first_per_line(
 /// (first pattern per line), the first hit's snippet, and up to `max`
 /// distinct labels in first-seen order joined by ", ". The shape of R1's
 /// wide-net matchers.
-pub fn labeled_lines(slug: &str, patterns: &[(&Regex, &str)], content: &str, max: usize) -> Vec<CandidateMatch> {
+pub fn labeled_lines(
+    slug: &str,
+    patterns: &[(&Regex, &str)],
+    content: &str,
+    max: usize,
+) -> Vec<CandidateMatch> {
     labeled_lines_win(slug, patterns, content, max, 2, 3)
 }
 
@@ -195,8 +207,14 @@ pub fn around(lines: &[&str], i: usize, before: usize, after: usize) -> String {
 pub fn is_js_space(c: char) -> bool {
     matches!(
         c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}'
-            | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}'
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
     )
 }
 

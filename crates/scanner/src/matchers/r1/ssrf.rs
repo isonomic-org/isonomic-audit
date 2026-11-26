@@ -62,7 +62,10 @@ impl Matcher for Ssrf {
             &[
                 (jre!(concat!(r"fetch\s*\(\s*", user_input!())), "fetch with request-derived URL"),
                 (
-                    jre!(concat!(r"axios\.(get|post|put|delete|patch|request)\s*\(\s*", user_input!())),
+                    jre!(concat!(
+                        r"axios\.(get|post|put|delete|patch|request)\s*\(\s*",
+                        user_input!()
+                    )),
                     "axios with request-derived URL",
                 ),
                 (
@@ -89,7 +92,8 @@ impl Matcher for Ssrf {
             content,
         );
         let lines = lines(content);
-        let constant_base = jre!(r"VERCEL_API_URL|API_BASE|API_URL|INTERNAL_URL|process\.env\.\w+_URL");
+        let constant_base =
+            jre!(r"VERCEL_API_URL|API_BASE|API_URL|INTERNAL_URL|process\.env\.\w+_URL");
         let rules = [
             (jre!(r"fetch\s*\(\s*`[^`]*\$\{"), "fetch with interpolated URL (non-constant base)"),
             (jre!(r"https?:\/\/[^`]*\$\{"), "string-built URL via template interpolation"),
@@ -107,7 +111,6 @@ impl Matcher for Ssrf {
         }
         out
     }
-
 }
 
 /// R1's `USER_INPUT_TOKEN`: tokens that mark an argument as request input.

@@ -56,7 +56,10 @@ impl Matcher for InsecureCrypto {
                     jre!(r"===?\s*.{0,40}\bhmac\b|\bhmac\b.{0,40}===?"),
                     "Timing-unsafe HMAC comparison (use timingSafeEqual)",
                 ),
-                (jre!(r"===?\s*.{0,40}\bdigest\b|\bdigest\b.{0,40}===?"), "Timing-unsafe digest comparison"),
+                (
+                    jre!(r"===?\s*.{0,40}\bdigest\b|\bdigest\b.{0,40}===?"),
+                    "Timing-unsafe digest comparison",
+                ),
                 (
                     jre!(r"===?\s*.{0,40}\bsignature\b|\bsignature\b.{0,40}===?"),
                     "Timing-unsafe signature comparison",
@@ -64,8 +67,10 @@ impl Matcher for InsecureCrypto {
             ],
             content,
         );
-        let security_context =
-            jre!(r"\b(token|secret|key|password|nonce|salt|session|csrf|auth|credential|hash)\b", "i");
+        let security_context = jre!(
+            r"\b(token|secret|key|password|nonce|salt|session|csrf|auth|credential|hash)\b",
+            "i"
+        );
         if security_context.is_match(content) {
             out.extend(regex_matcher(
                 "insecure-crypto",
@@ -75,5 +80,4 @@ impl Matcher for InsecureCrypto {
         }
         out
     }
-
 }

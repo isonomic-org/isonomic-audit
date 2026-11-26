@@ -59,7 +59,8 @@ impl Matcher for RateLimitBypass {
         if !sensitive.iter().any(|p| p.is_match(content) || p.is_match(file_path)) {
             return Vec::new();
         }
-        if jre!(r"rateLimit|rate.limit|checkRateLimit|rateLimiter|throttle", "i").is_match(content) {
+        if jre!(r"rateLimit|rate.limit|checkRateLimit|rateLimiter|throttle", "i").is_match(content)
+        {
             return Vec::new();
         }
         let handlers = [
@@ -84,5 +85,4 @@ impl Matcher for RateLimitBypass {
         }
         Vec::new()
     }
-
 }

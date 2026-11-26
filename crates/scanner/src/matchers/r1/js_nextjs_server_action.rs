@@ -59,11 +59,13 @@ impl Matcher for JsNextjsServerAction {
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             let exported_fn = jre!(r"export\s+(async\s+)?function\s+\w+").is_match(line);
-            let exported_const = jre!(r"export\s+(const|let)\s+\w+\s*=\s*(async\s+)?\(").is_match(line);
+            let exported_const =
+                jre!(r"export\s+(const|let)\s+\w+\s*=\s*(async\s+)?\(").is_match(line);
             if !exported_fn && !exported_const {
                 continue;
             }
-            let inline = i + 1 < lines.len() && jre!(r#"['"]use server['"]"#).is_match(lines[i + 1]);
+            let inline =
+                i + 1 < lines.len() && jre!(r#"['"]use server['"]"#).is_match(lines[i + 1]);
             if !has_file_directive && !inline {
                 continue;
             }
@@ -81,5 +83,4 @@ impl Matcher for JsNextjsServerAction {
         }
         out
     }
-
 }

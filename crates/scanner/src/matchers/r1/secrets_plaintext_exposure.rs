@@ -75,7 +75,9 @@ impl Matcher for SecretsPlaintextExposure {
             if !plaintext.is_match(&window) {
                 continue;
             }
-            if jre!(r"plaintext\s*\.\s*length\b").is_match(&window) && !jre!(r"plaintext\s*[,)]").is_match(&window) {
+            if jre!(r"plaintext\s*\.\s*length\b").is_match(&window)
+                && !jre!(r"plaintext\s*[,)]").is_match(&window)
+            {
                 continue;
             }
             hit_lines.push(line_no(i));
@@ -91,5 +93,4 @@ impl Matcher for SecretsPlaintextExposure {
             None => Vec::new(),
         }
     }
-
 }

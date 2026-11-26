@@ -43,10 +43,13 @@ impl Matcher for JsNextjsMiddleware {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
             return Vec::new();
         }
-        let has_middleware = jre!(r"export\s+(default\s+|async\s+)?function\s+middleware", "i").is_match(content)
+        let has_middleware = jre!(r"export\s+(default\s+|async\s+)?function\s+middleware", "i")
+            .is_match(content)
             || jre!(r"export\s+(const|let)\s+middleware", "i").is_match(content)
             || jre!(r"export\s+default").is_match(content);
         if !has_middleware {
@@ -83,5 +86,4 @@ impl Matcher for JsNextjsMiddleware {
         }
         out
     }
-
 }

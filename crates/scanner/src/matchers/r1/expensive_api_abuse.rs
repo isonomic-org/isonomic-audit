@@ -65,7 +65,8 @@ impl Matcher for ExpensiveApiAbuse {
         {
             return Vec::new();
         }
-        let is_route = jre!(r"export\s+(async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b").is_match(content)
+        let is_route = jre!(r"export\s+(async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b")
+            .is_match(content)
             || jre!(r"export\s+(const|let)\s+(GET|POST|PUT|PATCH|DELETE)\s*=").is_match(content)
             || jre!(r"export\s+default\s+(async\s+)?function").is_match(content);
         let is_action = jre!(r#"['"]use server['"]"#).is_match(content);
@@ -111,5 +112,4 @@ impl Matcher for ExpensiveApiAbuse {
         }
         out
     }
-
 }

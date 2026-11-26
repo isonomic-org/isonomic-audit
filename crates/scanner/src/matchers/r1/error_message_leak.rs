@@ -42,7 +42,9 @@ impl Matcher for ErrorMessageLeak {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/").is_match(file_path)
+        {
             return Vec::new();
         }
         let patterns = [
@@ -51,17 +53,20 @@ impl Matcher for ErrorMessageLeak {
             (jre!(r"\.toString\(\)"), "error.toString() in response"),
             (jre!(r"String\(err"), "String(error) in response"),
         ];
-        let resp = jre!(r"Response\.json|NextResponse\.json|res\.json|res\.send|res\.status|new Response|json\s*\(");
+        let resp = jre!(
+            r"Response\.json|NextResponse\.json|res\.json|res\.send|res\.status|new Response|json\s*\("
+        );
         let lines = lines(content);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             let ctx = around(&lines, i, 3, 3);
-            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line) && resp.is_match(&ctx)) {
+            if let Some((_, label)) =
+                patterns.iter().find(|(re, _)| re.is_match(line) && resp.is_match(&ctx))
+            {
                 let label = format!("{label} — may leak internal details to client");
                 out.push(hit("error-message-leak", &lines, i, &label));
             }
         }
         out
     }
-
 }

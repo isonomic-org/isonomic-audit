@@ -42,12 +42,17 @@ impl Matcher for IamPermissions {
         per_line(
             "iam-permissions",
             &[
-                (jre!(r"withAuthentication\s*\("), "withAuthentication IAM wrapper (verify permissions)"),
-                (jre!(r"Action\.\w+.*Resource\.\w+"), "IAM Action/Resource pair (verify correctness)"),
+                (
+                    jre!(r"withAuthentication\s*\("),
+                    "withAuthentication IAM wrapper (verify permissions)",
+                ),
+                (
+                    jre!(r"Action\.\w+.*Resource\.\w+"),
+                    "IAM Action/Resource pair (verify correctness)",
+                ),
                 (jre!(r"permissions:\s*\["), "Permissions array (verify completeness)"),
             ],
             content,
         )
     }
-
 }

@@ -44,7 +44,8 @@ impl Matcher for JsNextjsPageDataFetch {
             return Vec::new();
         }
         let has_params = jre!(r"searchParams|params\.\w+").is_match(content);
-        let has_fetch = jre!(r"fetch\(|fetchApi|getServerSideProps|getStaticProps").is_match(content);
+        let has_fetch =
+            jre!(r"fetch\(|fetchApi|getServerSideProps|getStaticProps").is_match(content);
         if !has_params || !has_fetch {
             return Vec::new();
         }
@@ -65,5 +66,4 @@ impl Matcher for JsNextjsPageDataFetch {
         }
         Vec::new()
     }
-
 }

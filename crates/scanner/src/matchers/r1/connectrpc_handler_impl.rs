@@ -69,5 +69,4 @@ impl Matcher for ConnectrpcHandlerImpl {
             None => Vec::new(),
         }
     }
-
 }

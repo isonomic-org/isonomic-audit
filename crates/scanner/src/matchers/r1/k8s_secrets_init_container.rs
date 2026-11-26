@@ -41,12 +41,17 @@ impl Matcher for K8sSecretsInitContainer {
         }
         let patterns = [
             (jre!(r"\bsecrets-init-container\b"), "secrets-init-container image reference"),
-            (jre!(r"^\s*name\s*:\s*ENCRYPTED_V[12]_[A-Z0-9_]+"), "ENCRYPTED_V*_ env var (init-container consumer)"),
-            (jre!(r#"^\s*mountPath\s*:\s*["']?\/usr\/share["']?\s*$"#), "/usr/share decrypted-env mount"),
+            (
+                jre!(r"^\s*name\s*:\s*ENCRYPTED_V[12]_[A-Z0-9_]+"),
+                "ENCRYPTED_V*_ env var (init-container consumer)",
+            ),
+            (
+                jre!(r#"^\s*mountPath\s*:\s*["']?\/usr\/share["']?\s*$"#),
+                "/usr/share decrypted-env mount",
+            ),
             (jre!(r"\bdecrypted-env\b"), "decrypted-env volume reference"),
             (jre!(r"^\s*name\s*:\s*encrypted-v[12]-\S+"), "encrypted-v{1,2}-* secret name"),
         ];
         labeled_lines("k8s-secrets-init-container", &patterns, content, 5)
     }
-
 }

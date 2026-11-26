@@ -42,7 +42,9 @@ impl Matcher for JsNextjsUntrustedFetch {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+        {
             return Vec::new();
         }
         let framework = jre!(r"(?:^|\/)packages\/(?:next|next-server|next-mdx|next-codemod|next-bundle-analyzer)\/src\/")
@@ -76,5 +78,4 @@ impl Matcher for JsNextjsUntrustedFetch {
             None => Vec::new(),
         }
     }
-
 }

@@ -49,21 +49,29 @@ impl Matcher for DockerfileRunAsRoot {
         }
         let Some((stage, base)) = last else { return Vec::new() };
         if base == "scratch"
-            && !lines[stage + 1..].iter().any(|l| jre!(r"^\s*(CMD|ENTRYPOINT|RUN)\b", "i").is_match(l))
+            && !lines[stage + 1..]
+                .iter()
+                .any(|l| jre!(r"^\s*(CMD|ENTRYPOINT|RUN)\b", "i").is_match(l))
         {
             return Vec::new();
         }
         let user = jre!(r"^\s*USER\s+(\S+)", "i");
         let last_user = lines[stage + 1..]
             .iter()
-            .filter_map(|l| user.captures(l).and_then(|c| c.get(1)).map(|m| m.as_str()))
-            .last();
+            .rev()
+            .find_map(|l| user.captures(l).and_then(|c| c.get(1)).map(|m| m.as_str()));
         let label = match last_user {
             None => "Final stage has no USER directive".to_string(),
-            Some(u) if jre!(r"^(root|0)(:|\s|$)").is_match(u) => format!("Final stage ends with USER {u}"),
+            Some(u) if jre!(r"^(root|0)(:|\s|$)").is_match(u) => {
+                format!("Final stage ends with USER {u}")
+            }
             Some(_) => return Vec::new(),
         };
-        vec![CandidateMatch::new("dockerfile-run-as-root", &[line_no(stage)], span(&lines, stage, stage + 3), &label)]
+        vec![CandidateMatch::new(
+            "dockerfile-run-as-root",
+            &[line_no(stage)],
+            span(&lines, stage, stage + 3),
+            &label,
+        )]
     }
-
 }

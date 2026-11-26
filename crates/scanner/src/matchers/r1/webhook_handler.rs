@@ -51,11 +51,14 @@ impl Matcher for WebhookHandler {
         }
         let lines = lines(content);
         let has_verification =
-            jre!(r"verifySignature|verify.*signature|hmac|createHmac|timingSafeEqual", "i").is_match(content);
+            jre!(r"verifySignature|verify.*signature|hmac|createHmac|timingSafeEqual", "i")
+                .is_match(content);
         let label = "Webhook handler (verify signature validation)";
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
-            if jre!(r"webhook", "i").is_match(line) && jre!(r"export|handler|POST|route", "i").is_match(line) {
+            if jre!(r"webhook", "i").is_match(line)
+                && jre!(r"export|handler|POST|route", "i").is_match(line)
+            {
                 let pattern = if has_verification {
                     format!("{label} — has signature verification")
                 } else {
@@ -67,5 +70,4 @@ impl Matcher for WebhookHandler {
         }
         out
     }
-
 }

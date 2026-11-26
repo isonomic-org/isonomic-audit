@@ -35,8 +35,26 @@ impl Matcher for ZodPassthroughMassAssignment {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_ZOD = /\bfrom\s+["']zod[^"']*[
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let passthrough = jre!(r"\.\s*passthrough\s*\(");
+        if !jre!(r#"\bfrom\s+["']zod[^"']*["']|\bz\.\s*object\s*\("#).is_match(content)
+            || !passthrough.is_match(content)
+        {
+            return Vec::new();
+        }
+        let write =
+            jre!(r"\.\s*insert\s*\([^)]+\)\.\s*values\s*\(|\.\s*update\s*\([^)]+\)\.\s*set\s*\(")
+                .is_match(content);
+        let label = if write {
+            ".passthrough() in file with DB insert/update — mass-assignment risk"
+        } else {
+            ".passthrough() — verify parsed output trust boundary"
+        };
+        per_line_win("zod-passthrough-mass-assignment", &[(passthrough, label)], content, 2, 4)
     }
 }

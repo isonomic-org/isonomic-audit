@@ -67,7 +67,11 @@ impl Matcher for JsNextjsCatchallRouter {
         }
         if out.is_empty() {
             for (i, line) in lines.iter().enumerate() {
-                if jre!(r"export\s+(const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE)\b").is_match(line) {
+                if jre!(
+                    r"export\s+(const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE)\b"
+                )
+                .is_match(line)
+                {
                     out.push(hit_win(
                         "catchall-router",
                         &lines,
@@ -81,5 +85,4 @@ impl Matcher for JsNextjsCatchallRouter {
         }
         out
     }
-
 }

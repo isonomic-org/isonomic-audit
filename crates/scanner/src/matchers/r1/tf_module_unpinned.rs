@@ -67,10 +67,10 @@ impl Matcher for TfModuleUnpinned {
                     depth -= 1;
                 }
             }
-            if let Some(c) = jre!(r#"\bsource\s*=\s*"([^"]+)""#).captures(line) {
-                if source.is_empty() {
-                    source = c[1].to_string();
-                }
+            if let Some(c) = jre!(r#"\bsource\s*=\s*"([^"]+)""#).captures(line)
+                && source.is_empty()
+            {
+                source = c[1].to_string();
             }
             if jre!(r#"\bversion\s*=\s*"[^"]+""#).is_match(line) {
                 has_version = true;
@@ -80,11 +80,14 @@ impl Matcher for TfModuleUnpinned {
             }
             let src = source.as_str();
             let local = src.starts_with("./") || src.starts_with("../") || src.starts_with('/');
-            let remote = jre!(r"^(?:git::|github\.com\/|bitbucket\.org\/|https?:\/\/)", "i").is_match(src)
+            let remote = jre!(r"^(?:git::|github\.com\/|bitbucket\.org\/|https?:\/\/)", "i")
+                .is_match(src)
                 || jre!(r"^[\w.-]+@").is_match(src);
-            let registry = jre!(r"^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+(?:\/\/[\w/-]+)?$", "i").is_match(src)
+            let registry = jre!(r"^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+(?:\/\/[\w/-]+)?$", "i")
+                .is_match(src)
                 && !src.starts_with("git::");
-            let pinned = jre!(r"\?ref=[0-9a-f]{7,40}\b").is_match(src) || jre!(r"(\?|&)tag=[\w.-]+").is_match(src);
+            let pinned = jre!(r"\?ref=[0-9a-f]{7,40}\b").is_match(src)
+                || jre!(r"(\?|&)tag=[\w.-]+").is_match(src);
             let ok = local || (registry && has_version) || (remote && pinned);
             if !ok && (remote || (registry && !has_version)) {
                 hit_lines.push(line_no(module_start));
@@ -110,5 +113,4 @@ impl Matcher for TfModuleUnpinned {
             None => Vec::new(),
         }
     }
-
 }

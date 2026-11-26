@@ -90,5 +90,4 @@ impl Matcher for UnverifiedLookup {
         }
         out
     }
-
 }

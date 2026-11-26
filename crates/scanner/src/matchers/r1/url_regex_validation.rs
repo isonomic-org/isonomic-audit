@@ -48,7 +48,8 @@ impl Matcher for UrlRegexValidation {
                 || jre!(r"new RegExp\s*\(.*https?").is_match(line)
                 || jre!(r"\/\^?https?:.*\.\+.*\/").is_match(line);
             let unchecked = jre!(r"new\s+URL\s*\(").is_match(line)
-                && !jre!(r"\.hostname\s*===|\.host\s*===").is_match(&lines[i..(i + 5).min(lines.len())].join("\n"));
+                && !jre!(r"\.hostname\s*===|\.host\s*===")
+                    .is_match(&lines[i..(i + 5).min(lines.len())].join("\n"));
             if has_url_regex {
                 out.push(hit_win(
                     "url-regex-validation",
@@ -71,5 +72,4 @@ impl Matcher for UrlRegexValidation {
         }
         out
     }
-
 }

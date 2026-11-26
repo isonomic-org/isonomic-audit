@@ -41,12 +41,16 @@ impl Matcher for UnsafeRedirect {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
             return Vec::new();
         }
-        let has_redirect =
-            jre!(r"redirect\s*\(|NextResponse\.redirect|router\.push|router\.replace|window\.location", "i")
-                .is_match(content);
+        let has_redirect = jre!(
+            r"redirect\s*\(|NextResponse\.redirect|router\.push|router\.replace|window\.location",
+            "i"
+        )
+        .is_match(content);
         if !has_redirect {
             return Vec::new();
         }
@@ -58,7 +62,10 @@ impl Matcher for UnsafeRedirect {
                 "redirect() with request-derived URL",
             ),
             (jre!(r"redirect\s*\(\s*`[^`]*\$\{"), "redirect() with interpolated URL"),
-            (jre!(r"NextResponse\.redirect\s*\(\s*new\s+URL\s*\("), "NextResponse.redirect with dynamic URL"),
+            (
+                jre!(r"NextResponse\.redirect\s*\(\s*new\s+URL\s*\("),
+                "NextResponse.redirect with dynamic URL",
+            ),
             (
                 jre!(r"x-app-redirect-uri|redirect.uri|redirectUrl|returnUrl|returnTo", "i"),
                 "Redirect URL from header/param",
@@ -79,5 +86,4 @@ impl Matcher for UnsafeRedirect {
         }
         out
     }
-
 }

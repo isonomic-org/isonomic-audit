@@ -50,9 +50,11 @@ impl Matcher for TfIamWildcard {
             (jre!(r#"['"]Principal['"]\s*:\s*['"]\*['"]"#, "i"), r#"Principal = "*" (JSON)"#),
             (jre!(r#"['"]AWS['"]\s*:\s*['"]\*['"]"#, "i"), r#""AWS": "*" trust"#),
             (jre!(r#"\bidentifiers\s*=\s*\[\s*['"]\*['"]\s*\]"#, "i"), r#"identifiers = ["*"]"#),
-            (jre!(r#"\bassume_role_policy\s*=\s*[^"]*\bAWS['"]\s*:\s*['"]\*['"]"#, "i"), "assume_role with AWS:*"),
+            (
+                jre!(r#"\bassume_role_policy\s*=\s*[^"]*\bAWS['"]\s*:\s*['"]\*['"]"#, "i"),
+                "assume_role with AWS:*",
+            ),
         ];
         labeled_lines("tf-iam-wildcard", &patterns, content, 4)
     }
-
 }

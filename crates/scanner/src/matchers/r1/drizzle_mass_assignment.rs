@@ -63,7 +63,10 @@ impl Matcher for DrizzleMassAssignment {
                 jre_dyn!(format!(r"\.values\s*\(\s*\{{\s*\.\.\.{U}\b"), ""),
                 ".values({ ...untrusted }) — spread mass assignment",
             ),
-            (jre_dyn!(format!(r"\.set\s*\(\s*{U}\s*\)"), ""), ".set(untrusted) — update mass assignment"),
+            (
+                jre_dyn!(format!(r"\.set\s*\(\s*{U}\s*\)"), ""),
+                ".set(untrusted) — update mass assignment",
+            ),
             (
                 jre_dyn!(format!(r"\.set\s*\(\s*\{{\s*\.\.\.{U}\b"), ""),
                 ".set({ ...untrusted }) — spread update mass assignment",
@@ -71,5 +74,4 @@ impl Matcher for DrizzleMassAssignment {
         ];
         first_per_line("drizzle-mass-assignment", &patterns, content, 2, 3)
     }
-
 }

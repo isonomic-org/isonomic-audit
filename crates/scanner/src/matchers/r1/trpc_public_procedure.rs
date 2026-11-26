@@ -41,8 +41,39 @@ impl Matcher for TrpcPublicProcedure {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        if !jre!(r"\bpublicProcedure\b").is_match(content)
+            || jre!(r"\/procedures\/publicProcedure\.|\/publicViewer\/").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let session =
+            jre!(r"\bctx\.(?:session|user|userId|currentUser|prisma)|getSession\s*\(\s*ctx");
+        let authed_path = jre!(
+            r"\/(?:viewer|admin|organizations?|teams?|settings|billing|payments?|workflows?)\/"
+        )
+        .is_match(file_path);
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if !jre!(r"\bpublicProcedure\s*\.\s*(?:input|query|mutation|use)\b").is_match(line) {
+                continue;
+            }
+            let reaches = session.is_match(&around(&lines, i, 2, 12));
+            if !authed_path && !reaches {
+                continue;
+            }
+            let label = if reaches {
+                "publicProcedure used in router that looks authenticated (handler reads ctx.session/user) — verify intent"
+            } else {
+                "publicProcedure used in router that looks authenticated — verify intent"
+            };
+            out.push(hit_win("trpc-public-procedure", &lines, i, 2, 4, label));
+        }
+        out
     }
 }

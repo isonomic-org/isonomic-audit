@@ -49,7 +49,9 @@ impl Matcher for JsNextjsEdgeSandbox {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+        {
             return Vec::new();
         }
         let by_path = jre!(r"(?:^|\/)server\/web\/sandbox\/|(?:^|\/)server\/web\/(?:web-runtime|spec-extension|spec-compliant)\/|(?:^|\/)server\/(?:next-base-server|web-server)\.[tj]sx?$|(?:^|\/)server\/web\/edge-route-module-wrapper\.[tj]sx?$").is_match(file_path);
@@ -75,12 +77,17 @@ impl Matcher for JsNextjsEdgeSandbox {
             jre!(HINTS[7]),
         ];
         let labels: Vec<String> = HINTS.iter().map(|s| s.chars().take(40).collect()).collect();
-        let patterns: Vec<(&regex::Regex, &str)> = res.iter().zip(&labels).map(|(r, l)| (*r, l.as_str())).collect();
+        let patterns: Vec<(&regex::Regex, &str)> =
+            res.iter().zip(&labels).map(|(r, l)| (*r, l.as_str())).collect();
         let found = labeled_lines("framework-edge-sandbox", &patterns, content, 3);
         if found.is_empty() && by_path {
-            return vec![CandidateMatch::new("framework-edge-sandbox", &[1], span(&lines(content), 0, 5), "edge sandbox file (path)")];
+            return vec![CandidateMatch::new(
+                "framework-edge-sandbox",
+                &[1],
+                span(&lines(content), 0, 5),
+                "edge sandbox file (path)",
+            )];
         }
         found
     }
-
 }

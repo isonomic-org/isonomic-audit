@@ -51,7 +51,9 @@ impl Matcher for McpToolHandler {
         {
             return Vec::new();
         }
-        if !jre!(r#"\bfrom\s+["']@modelcontextprotocol\/sdk[^"']*["']|\bMcpServer\b|\bMcpAgent\b"#).is_match(content) {
+        if !jre!(r#"\bfrom\s+["']@modelcontextprotocol\/sdk[^"']*["']|\bMcpServer\b|\bMcpAgent\b"#)
+            .is_match(content)
+        {
             return Vec::new();
         }
         let patterns = [
@@ -64,10 +66,12 @@ impl Matcher for McpToolHandler {
             ),
             (jre!(r"\bnew McpServer\s*\("), "MCP server construction site"),
             (jre!(r"\bnew McpAgent\s*\("), "MCP agent construction site"),
-            (jre!(r"\bregisterResource\s*\(|\bserver\.\s*resource\s*\("), "MCP resource registration"),
+            (
+                jre!(r"\bregisterResource\s*\(|\bserver\.\s*resource\s*\("),
+                "MCP resource registration",
+            ),
             (jre!(r"\bregisterPrompt\s*\(|\bserver\.\s*prompt\s*\("), "MCP prompt registration"),
         ];
         first_per_line("mcp-tool-handler", &patterns, content, 1, 5)
     }
-
 }

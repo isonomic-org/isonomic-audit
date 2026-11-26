@@ -52,14 +52,19 @@ impl Matcher for GithubWorkflowSecurity {
 
     fn matches(&self, content: &str, _file_path: &str) -> Vec<CandidateMatch> {
         let patterns = [
-            (jre!(r"^\s*-\s*pull_request_target\b|^\s*pull_request_target\s*:"), "pull_request_target trigger"),
+            (
+                jre!(r"^\s*-\s*pull_request_target\b|^\s*pull_request_target\s*:"),
+                "pull_request_target trigger",
+            ),
             (jre!(r"^\s*-\s*workflow_run\b|^\s*workflow_run\s*:"), "workflow_run trigger"),
             (
                 jre!(r"\buses\s*:\s*[\w-]+\/[\w./-]+@(?:main|master|v?\d+|develop)\s*$", "m"),
                 "unpinned action ref (branch/major-tag)",
             ),
             (
-                jre!(r"\$\{\{\s*github\.event\.(?:pull_request|head_commit|comment|issue|review)\.\w+"),
+                jre!(
+                    r"\$\{\{\s*github\.event\.(?:pull_request|head_commit|comment|issue|review)\.\w+"
+                ),
                 "github.event interpolation in run:",
             ),
             (jre!(r"\$\{\{\s*github\.head_ref\s*\}\}"), "github.head_ref in script"),
@@ -75,7 +80,8 @@ impl Matcher for GithubWorkflowSecurity {
         }
         // Fallback: any workflow file is part of the supply chain.
         let lines = lines(content);
-        let Some(i) = lines.iter().position(|l| jre!(r"^\s*(?:on|jobs|name)\s*:").is_match(l)) else {
+        let Some(i) = lines.iter().position(|l| jre!(r"^\s*(?:on|jobs|name)\s*:").is_match(l))
+        else {
             return Vec::new();
         };
         vec![CandidateMatch::new(
@@ -85,5 +91,4 @@ impl Matcher for GithubWorkflowSecurity {
             "GitHub workflow file (path-based, no specific risk pattern)",
         )]
     }
-
 }

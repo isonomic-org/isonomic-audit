@@ -48,7 +48,8 @@ impl Matcher for JsNextjsUseServerExport {
         if !jre!(r#"['"]use server['"]"#).is_match(content) {
             return Vec::new();
         }
-        let identity = jre!(r"\b(owner|authenticatedOwner|user|auth|session|identity|actor|caller)\b", "i");
+        let identity =
+            jre!(r"\b(owner|authenticatedOwner|user|auth|session|identity|actor|caller)\b", "i");
         let lines = lines(content);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
@@ -68,5 +69,4 @@ impl Matcher for JsNextjsUseServerExport {
         }
         out
     }
-
 }

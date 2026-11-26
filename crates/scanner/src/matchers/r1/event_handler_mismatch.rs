@@ -44,10 +44,17 @@ impl Matcher for EventHandlerMismatch {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/").is_match(file_path)
+        {
             return Vec::new();
         }
-        if !jre!(r#"switch\s*\(.*event|case\s+['"].*\.(created|updated|deleted|removed|added)"#, "i").is_match(content) {
+        if !jre!(
+            r#"switch\s*\(.*event|case\s+['"].*\.(created|updated|deleted|removed|added)"#,
+            "i"
+        )
+        .is_match(content)
+        {
             return Vec::new();
         }
         const OPPOSITES: [(&str, &[&str]); 5] = [
@@ -64,16 +71,19 @@ impl Matcher for EventHandlerMismatch {
             let Some(c) = case.captures(line) else { continue };
             let name = &c[1];
             let lower = name.to_lowercase();
-            let Some((_, wrongs)) = OPPOSITES.iter().find(|(a, _)| lower.contains(a)) else { continue };
+            let Some((_, wrongs)) = OPPOSITES.iter().find(|(a, _)| lower.contains(a)) else {
+                continue;
+            };
             let window = span(&lines, i + 1, i + 6);
             if let Some(wrong) = wrongs.iter().find(|w| call_re(w).is_match(&window)) {
-                let label = format!("Event \"{name}\" calls function matching \"{wrong}\" — possible copy-paste bug");
+                let label = format!(
+                    "Event \"{name}\" calls function matching \"{wrong}\" — possible copy-paste bug"
+                );
                 out.push(hit_win("event-handler-mismatch", &lines, i, 1, 6, &label));
             }
         }
         out
     }
-
 }
 
 /// R1's `new RegExp(`\\b\\w*${wrong}\\w*\\s*\\(`, "i")`, compiled once per word.
@@ -82,6 +92,7 @@ fn call_re(word: &str) -> &'static regex::Regex {
     use std::sync::{Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<HashMap<String, &'static regex::Regex>>> = OnceLock::new();
     let mut map = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    map.entry(word.to_string())
-        .or_insert_with(|| Box::leak(Box::new(crate::jsre::must(&format!(r"\b\w*{word}\w*\s*\("), "i"))))
+    map.entry(word.to_string()).or_insert_with(|| {
+        Box::leak(Box::new(crate::jsre::must(&format!(r"\b\w*{word}\w*\s*\("), "i")))
+    })
 }

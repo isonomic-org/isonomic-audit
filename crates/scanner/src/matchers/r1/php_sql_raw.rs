@@ -44,8 +44,56 @@ impl Matcher for PhpSqlRaw {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const QSTR = `(?:"[^"]{0,400}"|'[^']{0,4
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\/(tests|vendor)\/").is_match(file_path) {
+            return Vec::new();
+        }
+        // Quoted-string class, spliced into the patterns as R1 does.
+        const Q: &str = r#"(?:"[^"]{0,400}"|'[^']{0,400}')"#;
+        let patterns = [
+            (
+                jre_dyn!(format!(r"\$\w+->query\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "PDO->query with string concat (SQL injection)",
+            ),
+            (
+                jre_dyn!(format!(r"\$\w+->exec\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "PDO->exec with string concat (SQL injection)",
+            ),
+            (
+                jre_dyn!(format!(r"\$\w+->prepare\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "PDO->prepare with concat (defeats parameterization)",
+            ),
+            (jre!(r"new\s+PDO\s*\("), "PDO connection (informational)"),
+            (
+                jre_dyn!(format!(r"mysqli_query\s*\(\s*[^,]+,\s*{Q}\s*\.\s*\$"), ""),
+                "mysqli_query with string concat (SQL injection)",
+            ),
+            (
+                jre!(r"mysqli_real_escape_string"),
+                "mysqli_real_escape_string (informational — manual escaping)",
+            ),
+            (
+                jre_dyn!(format!(r"\$\w+->executeQuery\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "Doctrine DBAL executeQuery with concat (SQL injection)",
+            ),
+            (
+                jre_dyn!(format!(r"\$\w+->executeStatement\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "Doctrine DBAL executeStatement with concat (SQL injection)",
+            ),
+            (
+                jre_dyn!(format!(r"\$\w+->createQuery\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "Doctrine ORM createQuery (DQL) with concat (injection)",
+            ),
+            (
+                jre_dyn!(format!(r"\$\w+->createNativeQuery\s*\(\s*{Q}\s*\.\s*\$"), ""),
+                "Doctrine ORM createNativeQuery with concat (SQL injection)",
+            ),
+            (
+                jre!(
+                    r#"(?:"\s*(?:SELECT|INSERT|UPDATE|DELETE)\s+[^"]{0,400}"|'\s*(?:SELECT|INSERT|UPDATE|DELETE)\s+[^']{0,400}')\s*\.\s*\$\w+"#
+                ),
+                "Raw SQL string with concat (SQL injection)",
+            ),
+        ];
+        regex_matcher("php-sql-raw", &patterns, content)
     }
 }

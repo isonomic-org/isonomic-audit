@@ -65,5 +65,4 @@ impl Matcher for GoEmbedAsset {
             None => Vec::new(),
         }
     }
-
 }

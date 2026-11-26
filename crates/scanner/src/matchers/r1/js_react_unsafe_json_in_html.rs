@@ -72,5 +72,4 @@ impl Matcher for JsReactUnsafeJsonInHtml {
         }
         out
     }
-
 }

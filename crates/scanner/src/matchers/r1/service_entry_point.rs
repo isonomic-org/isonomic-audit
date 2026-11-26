@@ -66,12 +66,17 @@ impl Matcher for ServiceEntryPoint {
                     jre!(r"eventConsumer|event-consumer|EventConsumer"),
                     "Event consumer entry point (weak candidate)",
                 ),
-                (jre!(r"createEndpoint|registerEndpoint"), "Service endpoint registration (weak candidate)"),
-                (jre!(r"handleRequest|routeHandler|createRouter"), "Request handler (weak candidate)"),
+                (
+                    jre!(r"createEndpoint|registerEndpoint"),
+                    "Service endpoint registration (weak candidate)",
+                ),
+                (
+                    jre!(r"handleRequest|routeHandler|createRouter"),
+                    "Request handler (weak candidate)",
+                ),
                 (jre!(r"withSchema\s*\("), "withSchema route handler (weak candidate)"),
             ],
             content,
         )
     }
-
 }

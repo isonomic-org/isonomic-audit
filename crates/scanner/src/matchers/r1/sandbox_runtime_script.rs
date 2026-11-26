@@ -55,8 +55,14 @@ impl Matcher for SandboxRuntimeScript {
             (jre!(r#"\$\{?[A-Z][A-Z0-9_]+\}?[^"'`)]"#), "unquoted env var expansion"),
             (jre!(r"\b(?:sudo|su\s|chmod|chown)\s"), "privilege/permission op"),
             (jre!(r"\b0\.0\.0\.0\b"), "binds 0.0.0.0"),
-            (jre!(r"\bgit\s+(?:config|credential|push|fetch|clone)\b"), "git credential / network op"),
-            (jre!(r"\b(?:TARGET|SANDBOX|CONTAINER)_[A-Z0-9_]+\b"), "TARGET_/SANDBOX_/CONTAINER_ env"),
+            (
+                jre!(r"\bgit\s+(?:config|credential|push|fetch|clone)\b"),
+                "git credential / network op",
+            ),
+            (
+                jre!(r"\b(?:TARGET|SANDBOX|CONTAINER)_[A-Z0-9_]+\b"),
+                "TARGET_/SANDBOX_/CONTAINER_ env",
+            ),
             (jre!(r"\bcurl\b[^|]*\|[\s]*(?:sh|bash)"), "curl | sh pattern"),
             (jre!(r"\b(?:nohup|&\s*$|disown)\b"), "background daemon launch"),
         ];
@@ -78,5 +84,4 @@ impl Matcher for SandboxRuntimeScript {
             "container-runtime script (path-based)",
         )]
     }
-
 }

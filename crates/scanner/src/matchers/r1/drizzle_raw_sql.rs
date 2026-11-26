@@ -47,7 +47,11 @@ impl Matcher for DrizzleRawSql {
         {
             return Vec::new();
         }
-        if !jre!(r#"\bfrom\s+["'](?:drizzle-orm[^"']*|@repo\/db[^"']*|drizzle-zod|drizzle-kit)["']"#).is_match(content) {
+        if !jre!(
+            r#"\bfrom\s+["'](?:drizzle-orm[^"']*|@repo\/db[^"']*|drizzle-zod|drizzle-kit)["']"#
+        )
+        .is_match(content)
+        {
             return Vec::new();
         }
         let patterns = [
@@ -64,5 +68,4 @@ impl Matcher for DrizzleRawSql {
         ];
         first_per_line("drizzle-raw-sql", &patterns, content, 1, 3)
     }
-
 }

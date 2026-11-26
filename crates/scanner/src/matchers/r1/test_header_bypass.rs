@@ -40,7 +40,9 @@ impl Matcher for TestHeaderBypass {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/").is_match(file_path)
+        {
             return Vec::new();
         }
         let patterns = [
@@ -60,12 +62,13 @@ impl Matcher for TestHeaderBypass {
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             let ctx = around(&lines, i, 3, 3);
-            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line) && skips.is_match(&ctx)) {
+            if let Some((_, label)) =
+                patterns.iter().find(|(re, _)| re.is_match(line) && skips.is_match(&ctx))
+            {
                 let label = format!("{label} — may bypass security in production");
                 out.push(hit("test-header-bypass", &lines, i, &label));
             }
         }
         out
     }
-
 }

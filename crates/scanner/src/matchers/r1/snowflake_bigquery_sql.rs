@@ -51,13 +51,18 @@ impl Matcher for SnowflakeBigquerySql {
         }
         let patterns = [
             (jre!(r"\bsqlText\s*:\s*`[^`]*\$\{"), "Snowflake sqlText with template interpolation"),
-            (jre!(r#"\bsqlText\s*:\s*["'][^"']*["']\s*\+"#), "Snowflake sqlText with string concatenation"),
+            (
+                jre!(r#"\bsqlText\s*:\s*["'][^"']*["']\s*\+"#),
+                "Snowflake sqlText with string concatenation",
+            ),
             (
                 jre!(r"\bcreateQueryJob\s*\(\s*\{[^}]*query\s*:\s*`[^`]*\$\{"),
                 "BigQuery createQueryJob with template interpolation",
             ),
             (
-                jre!(r"\b(?:bigquery|bq|clickhouse|client|connection)\.\s*query\s*\(\s*\{?\s*(?:query\s*:\s*)?`[^`]*\$\{"),
+                jre!(
+                    r"\b(?:bigquery|bq|clickhouse|client|connection)\.\s*query\s*\(\s*\{?\s*(?:query\s*:\s*)?`[^`]*\$\{"
+                ),
                 "Analytics .query() with template interpolation",
             ),
             (
@@ -67,5 +72,4 @@ impl Matcher for SnowflakeBigquerySql {
         ];
         first_per_line("snowflake-bigquery-sql", &patterns, content, 1, 3)
     }
-
 }

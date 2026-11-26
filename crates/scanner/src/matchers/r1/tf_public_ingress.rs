@@ -43,7 +43,9 @@ impl Matcher for TfPublicIngress {
         let sensitive_ports = jre!(
             r"\b(?:from_port|to_port|port)\s*=\s*(?:22|3389|5432|3306|6379|27017|9200|9300|11211|5601|8086|9092|2049|445|1433|5984|9300|9000|8080|3000|5000|8000|9090|9443|6443|10250|2375|2376|2377|7000|7001|9999|11210|13316)\b"
         );
-        let block_start = jre!(r#"^\s*(?:ingress|egress)\s*\{|resource\s+"aws_(?:security_group_rule|network_acl_rule)""#);
+        let block_start = jre!(
+            r#"^\s*(?:ingress|egress)\s*\{|resource\s+"aws_(?:security_group_rule|network_acl_rule)""#
+        );
         // Accumulate brace-balanced blocks (at most 40 lines each). As in R1,
         // a line is joined with "\n" only once the first `{` has been seen.
         let mut blocks: Vec<(usize, String)> = Vec::new();
@@ -57,7 +59,9 @@ impl Matcher for TfPublicIngress {
             let mut depth = 0i32;
             let mut started = false;
             let mut text = String::new();
-            'outer: for (j, line) in lines.iter().enumerate().take((start + 40).min(lines.len())).skip(start) {
+            'outer: for (j, line) in
+                lines.iter().enumerate().take((start + 40).min(lines.len())).skip(start)
+            {
                 if started {
                     text.push('\n');
                 }
@@ -91,7 +95,9 @@ impl Matcher for TfPublicIngress {
             }
         };
         for (start, text) in &blocks {
-            if !jre!(r#"\b(?:cidr_blocks|cidr_block)\s*=\s*\[?\s*['"]0\.0\.0\.0\/0['"]|::\/0"#).is_match(text) {
+            if !jre!(r#"\b(?:cidr_blocks|cidr_block)\s*=\s*\[?\s*['"]0\.0\.0\.0\/0['"]|::\/0"#)
+                .is_match(text)
+            {
                 continue;
             }
             let sensitive = sensitive_ports.is_match(text);
@@ -102,7 +108,9 @@ impl Matcher for TfPublicIngress {
                 continue;
             }
             let n = text.split('\n').count();
-            add(*start, "0.0.0.0/0 ingress on non-web port", &|| span(&lines, start.saturating_sub(1), start + n + 1));
+            add(*start, "0.0.0.0/0 ingress on non-web port", &|| {
+                span(&lines, start.saturating_sub(1), start + n + 1)
+            });
         }
         for (j, line) in lines.iter().enumerate() {
             if jre!(r"\bendpoint_public_access\s*=\s*true").is_match(line)
@@ -119,5 +127,4 @@ impl Matcher for TfPublicIngress {
             None => Vec::new(),
         }
     }
-
 }

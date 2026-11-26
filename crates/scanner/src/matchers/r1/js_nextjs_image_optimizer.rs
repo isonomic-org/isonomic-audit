@@ -46,7 +46,9 @@ impl Matcher for JsNextjsImageOptimizer {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+        {
             return Vec::new();
         }
         let by_path = jre!(r"(?:^|\/)(?:image-optimizer|image-blur-svg|is-private-ip|match-remote-pattern|match-host|image-config|image-config-context\.shared-runtime|image-content-disposition|require-fonts|next-image-loader)\.[tj]sx?$").is_match(file_path);
@@ -60,12 +62,17 @@ impl Matcher for JsNextjsImageOptimizer {
         ];
         let res = [jre!(HINTS[0]), jre!(HINTS[1]), jre!(HINTS[2]), jre!(HINTS[3]), jre!(HINTS[4])];
         let labels: Vec<String> = HINTS.iter().map(|s| s.chars().take(40).collect()).collect();
-        let patterns: Vec<(&regex::Regex, &str)> = res.iter().zip(&labels).map(|(r, l)| (*r, l.as_str())).collect();
+        let patterns: Vec<(&regex::Regex, &str)> =
+            res.iter().zip(&labels).map(|(r, l)| (*r, l.as_str())).collect();
         let found = labeled_lines("framework-image-optimizer", &patterns, content, 3);
         if found.is_empty() && by_path {
-            return vec![CandidateMatch::new("framework-image-optimizer", &[1], span(&lines(content), 0, 5), "image optimizer file (path)")];
+            return vec![CandidateMatch::new(
+                "framework-image-optimizer",
+                &[1],
+                span(&lines(content), 0, 5),
+                "image optimizer file (path)",
+            )];
         }
         found
     }
-
 }

@@ -58,5 +58,4 @@ impl Matcher for UnixSocketListener {
         ];
         labeled_lines("unix-socket-listener", &patterns, content, 4)
     }
-
 }

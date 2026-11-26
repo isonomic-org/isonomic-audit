@@ -57,14 +57,23 @@ impl Matcher for SlackSigningVerification {
             return Vec::new();
         }
         let patterns = [
-            (jre!(r"\bexport\s+(?:async\s+)?function\s+(?:POST|GET|handle)\b"), "Slack-context HTTP handler"),
-            (jre!(r"\bnew\s+App\s*\(\s*\{[^}]*signingSecret\s*:", "m"), "Slack Bolt App construction"),
+            (
+                jre!(r"\bexport\s+(?:async\s+)?function\s+(?:POST|GET|handle)\b"),
+                "Slack-context HTTP handler",
+            ),
+            (
+                jre!(r"\bnew\s+App\s*\(\s*\{[^}]*signingSecret\s*:", "m"),
+                "Slack Bolt App construction",
+            ),
             (jre!(r"\bapp\.\s*command\s*\("), "Slack Bolt slash-command handler"),
             (jre!(r"\bapp\.\s*action\s*\("), "Slack Bolt action handler"),
             (jre!(r"\bapp\.\s*event\s*\("), "Slack Bolt event handler"),
             (jre!(r"\bapp\.\s*view\s*\("), "Slack Bolt view (modal) handler"),
             (jre!(r"\bapp\.\s*shortcut\s*\("), "Slack Bolt shortcut handler"),
-            (jre!(r"\bawsLambdaReceiver\b|\bExpressReceiver\b|\bAwsLambdaReceiver\b"), "Slack Bolt receiver wiring"),
+            (
+                jre!(r"\bawsLambdaReceiver\b|\bExpressReceiver\b|\bAwsLambdaReceiver\b"),
+                "Slack Bolt receiver wiring",
+            ),
             (jre!(r"\bverifySlackRequest\s*\("), "Manual Slack signature verification"),
             (
                 jre!(r#"\bcrypto\.\s*createHmac\s*\(\s*["']sha256["'].*?(?:slack|signing)"#, "i"),
@@ -73,5 +82,4 @@ impl Matcher for SlackSigningVerification {
         ];
         first_per_line("slack-signing-verification", &patterns, content, 1, 6)
     }
-
 }

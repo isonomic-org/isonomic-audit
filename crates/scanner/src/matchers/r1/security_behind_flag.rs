@@ -44,7 +44,10 @@ impl Matcher for SecurityBehindFlag {
             return Vec::new();
         }
         let flags = [
-            jre!(r"feature_?flag|featureFlag|LaunchDarkly|variation\s*\(|statsig|flag_enabled", "i"),
+            jre!(
+                r"feature_?flag|featureFlag|LaunchDarkly|variation\s*\(|statsig|flag_enabled",
+                "i"
+            ),
             jre!(r"isEnabled\s*\(|isFeatureEnabled"),
             jre!(r"experiment\s*\(|getFlag\s*\("),
         ];
@@ -74,5 +77,4 @@ impl Matcher for SecurityBehindFlag {
         }
         out
     }
-
 }

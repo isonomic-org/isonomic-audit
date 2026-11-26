@@ -60,7 +60,10 @@ impl Matcher for DockerfileCurlPipeUnverified {
             i += 1;
         }
         let pipe = jre!(r"\b(curl|wget)\b[^|\n]*\|\s*(?:sh|bash|zsh|tar\b|gunzip\b|unzip\b)", "i");
-        let verify = jre!(r"(sha256sum|sha1sum|shasum|gpg\s+--?verify|cosign\s+verify|minisign|openssl\s+dgst)", "i");
+        let verify = jre!(
+            r"(sha256sum|sha1sum|shasum|gpg\s+--?verify|cosign\s+verify|minisign|openssl\s+dgst)",
+            "i"
+        );
         let mut hit_lines = Vec::new();
         let mut first = None;
         for (start, text) in &statements {
@@ -81,5 +84,4 @@ impl Matcher for DockerfileCurlPipeUnverified {
             None => Vec::new(),
         }
     }
-
 }

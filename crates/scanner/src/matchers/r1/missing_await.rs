@@ -69,7 +69,6 @@ impl Matcher for MissingAwait {
         }
         out
     }
-
 }
 
 /// Whether `re` matches `line` at a position not preceded by `await\s` or

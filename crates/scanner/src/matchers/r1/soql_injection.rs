@@ -59,11 +59,15 @@ impl Matcher for SoqlInjection {
         }
         let patterns = [
             (
-                jre!(r"\b(?:sf|salesforce|conn|sfConn|tooling)\.\s*query(?:All|More)?\s*\(\s*`[^`]*\$\{"),
+                jre!(
+                    r"\b(?:sf|salesforce|conn|sfConn|tooling)\.\s*query(?:All|More)?\s*\(\s*`[^`]*\$\{"
+                ),
                 "SOQL via template literal — possible SOQL injection",
             ),
             (
-                jre!(r#"\b(?:sf|salesforce|conn|sfConn|tooling)\.\s*query(?:All|More)?\s*\(\s*["'][^"']*["']\s*\+"#),
+                jre!(
+                    r#"\b(?:sf|salesforce|conn|sfConn|tooling)\.\s*query(?:All|More)?\s*\(\s*["'][^"']*["']\s*\+"#
+                ),
                 "SOQL via string concat — possible SOQL injection",
             ),
             (
@@ -73,5 +77,4 @@ impl Matcher for SoqlInjection {
         ];
         first_per_line("soql-injection", &patterns, content, 1, 3)
     }
-
 }

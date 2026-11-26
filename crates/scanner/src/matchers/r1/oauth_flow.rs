@@ -53,7 +53,8 @@ impl Matcher for OauthFlow {
         }
         let is_oauth_path = jre!(r"oauth|callback|authorize", "i").is_match(file_path);
         let has_oauth_code =
-            jre!(r"redirect_uri|authorization_code|code_verifier|state=|code=|access_token").is_match(content);
+            jre!(r"redirect_uri|authorization_code|code_verifier|state=|code=|access_token")
+                .is_match(content);
         if !is_oauth_path && !has_oauth_code {
             return Vec::new();
         }
@@ -65,11 +66,13 @@ impl Matcher for OauthFlow {
                 (jre!(r"code_verifier|code_challenge"), "PKCE flow"),
                 (jre!(r"state=.{0,80}redirect|redirect.{0,80}state="), "OAuth state + redirect"),
                 (jre!(r"\?code=|&code="), "Authorization code in URL"),
-                (jre!(r"access_token.{0,80}redirect|redirect.{0,80}access_token"), "Token in redirect URL"),
+                (
+                    jre!(r"access_token.{0,80}redirect|redirect.{0,80}access_token"),
+                    "Token in redirect URL",
+                ),
                 (jre!(r"callback.{0,80}token|token.{0,80}callback"), "Token in callback"),
             ],
             content,
         )
     }
-
 }

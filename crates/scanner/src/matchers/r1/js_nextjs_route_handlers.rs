@@ -44,13 +44,16 @@ impl Matcher for JsNextjsRouteHandlers {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
             return Vec::new();
         }
         let lines = lines(content);
         let mut out = Vec::new();
-        let named =
-            jre!(r"export\s+(?:const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b");
+        let named = jre!(
+            r"export\s+(?:const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b"
+        );
         for (i, line) in lines.iter().enumerate() {
             let Some(c) = named.captures(line) else {
                 continue;
@@ -79,5 +82,4 @@ impl Matcher for JsNextjsRouteHandlers {
         }
         out
     }
-
 }

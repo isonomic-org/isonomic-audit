@@ -47,13 +47,16 @@ impl Matcher for CronSecretCheck {
             return Vec::new();
         }
         let has_handler =
-            jre!(r"export\s+(async\s+)?function\s+(GET|POST)|export\s+(const\s+)?(GET|POST)").is_match(content);
+            jre!(r"export\s+(async\s+)?function\s+(GET|POST)|export\s+(const\s+)?(GET|POST)")
+                .is_match(content);
         let lines = lines(content);
         let mut out = Vec::new();
         if is_cron_route && has_handler {
             if !has_secret {
                 for (i, line) in lines.iter().enumerate() {
-                    if jre!(r"export\s+(async\s+)?function|export\s+(const\s+)?(GET|POST)").is_match(line) {
+                    if jre!(r"export\s+(async\s+)?function|export\s+(const\s+)?(GET|POST)")
+                        .is_match(line)
+                    {
                         out.push(hit_win(
                             "cron-secret-check",
                             &lines,
@@ -80,5 +83,4 @@ impl Matcher for CronSecretCheck {
         }
         out
     }
-
 }

@@ -46,7 +46,9 @@ impl Matcher for JsNextjsInternalHeader {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+        {
             return Vec::new();
         }
         let re = jre!(
@@ -74,5 +76,4 @@ impl Matcher for JsNextjsInternalHeader {
             None => Vec::new(),
         }
     }
-
 }

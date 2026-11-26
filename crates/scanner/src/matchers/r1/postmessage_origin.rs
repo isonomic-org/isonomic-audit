@@ -44,11 +44,13 @@ impl Matcher for PostmessageOrigin {
         let lines = lines(content);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
-            if jre!(r#"addEventListener\s*\(\s*['"]message['"]"#).is_match(line) || jre!(r"\.onmessage\s*=").is_match(line)
+            if jre!(r#"addEventListener\s*\(\s*['"]message['"]"#).is_match(line)
+                || jre!(r"\.onmessage\s*=").is_match(line)
             {
                 let window = span(&lines, i, i + 10);
                 let checked =
-                    jre!(r"event\.origin|\.origin\s*[!=]==?|origin.*check|validat.*origin").is_match(&window);
+                    jre!(r"event\.origin|\.origin\s*[!=]==?|origin.*check|validat.*origin")
+                        .is_match(&window);
                 let label = if checked {
                     "postMessage handler with origin check (verify strictness)"
                 } else {
@@ -59,5 +61,4 @@ impl Matcher for PostmessageOrigin {
         }
         out
     }
-
 }
