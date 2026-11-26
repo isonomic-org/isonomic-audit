@@ -36,8 +36,27 @@ impl Matcher for NonAtomicReadDelete {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+            return Vec::new();
+        }
+        const SLUG: &str = "non-atomic-read-delete";
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r"redis\.(get|hget|hgetall)\s*\(").is_match(line)
+                && jre!(r"redis\.(del|hdel|set|hset|expire)\s*\(").is_match(&span(&lines, i, i + 10))
+                && !jre!(r"\.multi\s*\(|\.pipeline\s*\(|\.transaction\s*\(|WATCH").is_match(&around(&lines, i, 5, 15))
+            {
+                out.push(hit_win(SLUG, &lines, i, 1, 5, "Redis get-then-delete/set without transaction — TOCTOU race"));
+            }
+            if jre!(r"\b(SELECT|findFirst|findUnique|findOne)\b", "i").is_match(line)
+                && jre!(r"\b(DELETE|UPDATE|destroy|remove|deleteMany)\b", "i").is_match(&span(&lines, i, i + 15))
+                && !jre!(r"\$transaction\s*\(|BEGIN|SERIALIZABLE|\.transaction\s*\(").is_match(&around(&lines, i, 5, 20))
+            {
+                out.push(hit_win(SLUG, &lines, i, 1, 5, "Read-then-modify without transaction — potential TOCTOU race"));
+            }
+        }
+        out
     }
+
 }

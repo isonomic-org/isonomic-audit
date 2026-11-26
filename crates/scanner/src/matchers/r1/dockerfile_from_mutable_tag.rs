@@ -40,9 +40,29 @@ impl Matcher for DockerfileFromMutableTag {
         ]
     }
 
-    fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+    fn matches(&self, content: &str, _file_path: &str) -> Vec<CandidateMatch> {
+        let from = jre!(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+\S+)?\s*$", "i");
+        let lines = lines(content);
+        let mut hit_lines = Vec::new();
+        let mut first = None;
+        for (i, line) in lines.iter().enumerate() {
+            let Some(c) = from.captures(line) else { continue };
+            let image = &c[1];
+            if image.starts_with('$') || image == "scratch" || image.contains("@sha256:") {
+                continue;
+            }
+            hit_lines.push(line_no(i));
+            first.get_or_insert_with(|| around(&lines, i, 1, 2));
+        }
+        match first {
+            Some(snippet) => vec![CandidateMatch::new(
+                "dockerfile-from-mutable-tag",
+                &hit_lines,
+                snippet,
+                "FROM without @sha256 digest",
+            )],
+            None => Vec::new(),
+        }
     }
+
 }

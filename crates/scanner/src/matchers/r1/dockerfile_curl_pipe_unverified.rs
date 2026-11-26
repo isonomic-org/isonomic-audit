@@ -39,9 +39,47 @@ impl Matcher for DockerfileCurlPipeUnverified {
         ]
     }
 
-    fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+    fn matches(&self, content: &str, _file_path: &str) -> Vec<CandidateMatch> {
+        let lines = lines(content);
+        // Coalesce `RUN ... \` continuation lines into logical statements.
+        let mut statements: Vec<(usize, String)> = Vec::new();
+        let mut i = 0;
+        while i < lines.len() {
+            if !jre!(r"^\s*RUN\b", "i").is_match(lines[i]) {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            let mut text = lines[i].to_string();
+            while text.trim_end_matches(is_js_space).ends_with('\\') && i + 1 < lines.len() {
+                i += 1;
+                text.push('\n');
+                text.push_str(lines[i]);
+            }
+            statements.push((start, text));
+            i += 1;
+        }
+        let pipe = jre!(r"\b(curl|wget)\b[^|\n]*\|\s*(?:sh|bash|zsh|tar\b|gunzip\b|unzip\b)", "i");
+        let verify = jre!(r"(sha256sum|sha1sum|shasum|gpg\s+--?verify|cosign\s+verify|minisign|openssl\s+dgst)", "i");
+        let mut hit_lines = Vec::new();
+        let mut first = None;
+        for (start, text) in &statements {
+            if !pipe.is_match(text) || verify.is_match(text) {
+                continue;
+            }
+            hit_lines.push(line_no(*start));
+            let n = text.split('\n').count();
+            first.get_or_insert_with(|| span(&lines, start.saturating_sub(1), start + n + 1));
+        }
+        match first {
+            Some(snippet) => vec![CandidateMatch::new(
+                "dockerfile-curl-pipe-unverified",
+                &hit_lines,
+                snippet,
+                "curl|wget | sh/tar with no checksum check",
+            )],
+            None => Vec::new(),
+        }
     }
+
 }

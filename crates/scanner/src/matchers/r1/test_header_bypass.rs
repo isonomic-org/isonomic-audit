@@ -40,8 +40,32 @@ impl Matcher for TestHeaderBypass {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"x-automated-test", "i"), "x-automated-test header"),
+            (jre!(r"x-test-", "i"), "x-test-* header"),
+            (jre!(r"x-debug", "i"), "x-debug header"),
+            (jre!(r"x-internal", "i"), "x-internal header"),
+            (jre!(r"x-bypass", "i"), "x-bypass header"),
+            (jre!(r"x-skip-auth", "i"), "x-skip-auth header"),
+            (jre!(r"x-no-rate-limit", "i"), "x-no-rate-limit header"),
+            (jre!(r"x-admin", "i"), "x-admin header"),
+            (jre!(r#"['"]test['"].{0,40}===.{0,40}headers"#, "i"), "test value in header check"),
+            (jre!(r#"headers.{0,80}['"]test['"]"#, "i"), "header compared to test"),
+        ];
+        let skips = jre!(r"if\s*\(|skip|bypass|disable|return\s+(true|next)|continue");
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let ctx = around(&lines, i, 3, 3);
+            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line) && skips.is_match(&ctx)) {
+                let label = format!("{label} — may bypass security in production");
+                out.push(hit("test-header-bypass", &lines, i, &label));
+            }
+        }
+        out
     }
+
 }

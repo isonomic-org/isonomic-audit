@@ -45,8 +45,33 @@ impl Matcher for CacheKeyScope {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path) || jre!(r"node_modules|\.next|dist\/").is_match(file_path) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"redis\.(get|set|hget|hset|setex)\s*\(\s*`"), "Redis template key"),
+            (jre!(r#"redis\.(get|set|hget|hset|setex)\s*\(\s*['"]"#), "Redis string key"),
+            (jre!(r"cache\.(get|set|has)\s*\(\s*`"), "cache template key"),
+            (jre!(r#"cache\.(get|set|has)\s*\(\s*['"]"#), "cache string key"),
+            (jre!(r"cacheKey\s*=\s*`"), "cacheKey template literal"),
+            (jre!(r"cache_key\s*=\s*`"), "cache_key template literal"),
+            (jre!(r"\.get\s*\(\s*`[^`]*:"), "KV get with colon-separated key"),
+        ];
+        let scope = jre!(
+            r"userId|user_id|teamId|team_id|ownerId|owner_id|auth\.|session\.|projectId|project_id",
+            "i"
+        );
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line)) {
+                if !scope.is_match(&around(&lines, i, 1, 2)) {
+                    let label = format!("{label} — no user/team scoping visible in key construction");
+                    out.push(hit("cache-key-scope", &lines, i, &label));
+                }
+            }
+        }
+        out
     }
+
 }
