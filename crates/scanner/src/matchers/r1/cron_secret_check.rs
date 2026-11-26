@@ -38,8 +38,47 @@ impl Matcher for CronSecretCheck {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let is_cron_route = jre!(r"cron", "i").is_match(file_path);
+        let has_secret = jre!(r"CRON_SECRET").is_match(content);
+        if !is_cron_route && !has_secret {
+            return Vec::new();
+        }
+        let has_handler =
+            jre!(r"export\s+(async\s+)?function\s+(GET|POST)|export\s+(const\s+)?(GET|POST)").is_match(content);
+        let lines = lines(content);
+        let mut out = Vec::new();
+        if is_cron_route && has_handler {
+            if !has_secret {
+                for (i, line) in lines.iter().enumerate() {
+                    if jre!(r"export\s+(async\s+)?function|export\s+(const\s+)?(GET|POST)").is_match(line) {
+                        out.push(hit_win(
+                            "cron-secret-check",
+                            &lines,
+                            i,
+                            1,
+                            3,
+                            "Cron route handler without CRON_SECRET validation",
+                        ));
+                        break;
+                    }
+                }
+            } else {
+                for (i, line) in lines.iter().enumerate() {
+                    if jre!(r"CRON_SECRET").is_match(line) {
+                        out.push(hit(
+                            "cron-secret-check",
+                            &lines,
+                            i,
+                            "CRON_SECRET check (verify not bypassable when env var unset)",
+                        ));
+                    }
+                }
+            }
+        }
+        out
     }
+
 }

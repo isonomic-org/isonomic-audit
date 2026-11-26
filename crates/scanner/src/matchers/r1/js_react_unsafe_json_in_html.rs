@@ -41,8 +41,36 @@ impl Matcher for JsReactUnsafeJsonInHtml {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const usesSafe = /safeJsonStringify/.tes
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let uses_safe = jre!(r"safeJsonStringify").is_match(content);
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let has_json = jre!(r"JSON\.stringify").is_match(line);
+            let has_dangerous = jre!(r"dangerouslySetInnerHTML").is_match(line);
+            let context = around(&lines, i, 3, 3);
+            let ctx_json = jre!(r"JSON\.stringify").is_match(&context);
+            let ctx_dangerous = jre!(r"dangerouslySetInnerHTML").is_match(&context);
+            let ctx_script = jre!(r"<script").is_match(&context);
+            if has_json && (ctx_dangerous || ctx_script) {
+                let label = if uses_safe {
+                    "JSON.stringify near HTML injection point (safeJsonStringify in scope — verify usage)"
+                } else {
+                    "JSON.stringify into dangerouslySetInnerHTML/script — use safeJsonStringify to escape </script>"
+                };
+                out.push(hit("unsafe-json-in-html", &lines, i, label));
+            } else if has_dangerous && ctx_json {
+                let label = if uses_safe {
+                    "dangerouslySetInnerHTML with JSON data (safeJsonStringify in scope)"
+                } else {
+                    "dangerouslySetInnerHTML with JSON.stringify — XSS via </script> in data"
+                };
+                out.push(hit("unsafe-json-in-html", &lines, i, label));
+            }
+        }
+        out
     }
+
 }

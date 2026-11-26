@@ -37,8 +37,39 @@ impl Matcher for PathTraversal {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const _userInputPattern =       /req\.|r
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        regex_matcher(
+            "path-traversal",
+            &[
+                (
+                    jre!(r"readFile(Sync)?\s*\(\s*(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    "readFile with request-derived path",
+                ),
+                (
+                    jre!(r"readFile(Sync)?\s*\(\s*`[^`]*(req\.|request\.|params\.|query\.|body\.)"),
+                    "readFile with request-derived interpolation",
+                ),
+                (
+                    jre!(r"writeFile(Sync)?\s*\(\s*(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    "writeFile with request-derived path",
+                ),
+                (
+                    jre!(r"writeFile(Sync)?\s*\(\s*`[^`]*(req\.|request\.|params\.|query\.|body\.)"),
+                    "writeFile with request-derived interpolation",
+                ),
+                (
+                    jre!(r"path\.join\s*\([^)]*\b(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    "path.join with request-derived input",
+                ),
+                (
+                    jre!(r"path\.resolve\s*\([^)]*\b(req\.|request\.|params\.|query\.|body\.|parsed\.)"),
+                    "path.resolve with request-derived input",
+                ),
+            ],
+            content,
+        )
     }
+
 }

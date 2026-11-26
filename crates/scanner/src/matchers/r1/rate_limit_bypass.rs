@@ -44,8 +44,45 @@ impl Matcher for RateLimitBypass {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let sensitive = [
+            jre!(r"login|signin|sign.in|authenticate", "i"),
+            jre!(r"password|passwd|reset.*password", "i"),
+            jre!(r"billing|charge|payment|refund|invoice", "i"),
+            jre!(r"delete.*account|remove.*user|deactivate", "i"),
+            jre!(r"export|download.*data|bulk", "i"),
+            jre!(r"api.key|token.*create|generate.*token", "i"),
+            jre!(r"invite|add.*member|transfer.*ownership", "i"),
+        ];
+        if !sensitive.iter().any(|p| p.is_match(content) || p.is_match(file_path)) {
+            return Vec::new();
+        }
+        if jre!(r"rateLimit|rate.limit|checkRateLimit|rateLimiter|throttle", "i").is_match(content) {
+            return Vec::new();
+        }
+        let handlers = [
+            jre!(r"export\s+(const\s+)?(GET|POST|PUT|DELETE|PATCH)\s*="),
+            jre!(r"export\s+(async\s+)?function\s+(GET|POST|PUT|DELETE|PATCH)"),
+            jre!(r"export\s+default"),
+            jre!(r"withSchema\s*\("),
+            jre!(r"withAuthentication\s*\("),
+        ];
+        let lines = lines(content);
+        for (i, line) in lines.iter().enumerate() {
+            if handlers.iter().any(|p| p.is_match(line)) {
+                return vec![hit_win(
+                    "rate-limit-bypass",
+                    &lines,
+                    i,
+                    1,
+                    4,
+                    "Sensitive endpoint without rate limiting",
+                )];
+            }
+        }
         Vec::new()
     }
+
 }

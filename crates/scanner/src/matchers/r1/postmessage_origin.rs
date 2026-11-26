@@ -35,8 +35,29 @@ impl Matcher for PostmessageOrigin {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        if !jre!(r"addEventListener.*message|onmessage").is_match(content) {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r#"addEventListener\s*\(\s*['"]message['"]"#).is_match(line) || jre!(r"\.onmessage\s*=").is_match(line)
+            {
+                let window = span(&lines, i, i + 10);
+                let checked =
+                    jre!(r"event\.origin|\.origin\s*[!=]==?|origin.*check|validat.*origin").is_match(&window);
+                let label = if checked {
+                    "postMessage handler with origin check (verify strictness)"
+                } else {
+                    "postMessage handler WITHOUT origin validation"
+                };
+                out.push(hit_win("postmessage-origin", &lines, i, 1, 5, label));
+            }
+        }
+        out
     }
+
 }

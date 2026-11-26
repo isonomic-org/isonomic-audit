@@ -37,8 +37,39 @@ impl Matcher for UrlRegexValidation {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let has_url_regex = (jre!(r"https?.*\.\+|https?.*\.\*").is_match(line)
+                && jre!(r"RegExp|\/.*\/|\.test|\.match").is_match(line))
+                || jre!(r"new RegExp\s*\(.*https?").is_match(line)
+                || jre!(r"\/\^?https?:.*\.\+.*\/").is_match(line);
+            let unchecked = jre!(r"new\s+URL\s*\(").is_match(line)
+                && !jre!(r"\.hostname\s*===|\.host\s*===").is_match(&lines[i..(i + 5).min(lines.len())].join("\n"));
+            if has_url_regex {
+                out.push(hit_win(
+                    "url-regex-validation",
+                    &lines,
+                    i,
+                    1,
+                    3,
+                    "URL validation regex with greedy wildcard (.+ or .*) — may be bypassable",
+                ));
+            } else if unchecked && jre!(r"req\.|params\.|query\.|body\.|parsed\.").is_match(line) {
+                out.push(hit_win(
+                    "url-regex-validation",
+                    &lines,
+                    i,
+                    1,
+                    3,
+                    "new URL() from request input without hostname validation",
+                ));
+            }
+        }
+        out
     }
+
 }

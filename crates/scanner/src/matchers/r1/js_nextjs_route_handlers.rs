@@ -44,8 +44,40 @@ impl Matcher for JsNextjsRouteHandlers {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let mut out = Vec::new();
+        let named =
+            jre!(r"export\s+(?:const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b");
+        for (i, line) in lines.iter().enumerate() {
+            let Some(c) = named.captures(line) else {
+                continue;
+            };
+            let method = c.get(1).map_or("", |m| m.as_str());
+            out.push(hit_win(
+                "all-route-handlers",
+                &lines,
+                i,
+                1,
+                4,
+                &format!("{method} route handler — HTTP entry point (weak candidate)"),
+            ));
+        }
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r"export\s+default\s+(async\s+)?(function\s*)?\(").is_match(line) {
+                out.push(hit_win(
+                    "all-route-handlers",
+                    &lines,
+                    i,
+                    1,
+                    4,
+                    "Default export route handler — HTTP entry point (weak candidate)",
+                ));
+            }
+        }
+        out
     }
+
 }

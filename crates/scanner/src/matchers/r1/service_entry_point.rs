@@ -48,8 +48,30 @@ impl Matcher for ServiceEntryPoint {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        per_line(
+            "service-entry-point",
+            &[
+                (
+                    jre!(r"export\s+default\s+(async\s+)?(function\s*)?\("),
+                    "Lambda default export handler (weak candidate)",
+                ),
+                (
+                    jre!(r"export\s+default\s+async\s+function\b"),
+                    "Lambda default export handler (weak candidate)",
+                ),
+                (
+                    jre!(r"eventConsumer|event-consumer|EventConsumer"),
+                    "Event consumer entry point (weak candidate)",
+                ),
+                (jre!(r"createEndpoint|registerEndpoint"), "Service endpoint registration (weak candidate)"),
+                (jre!(r"handleRequest|routeHandler|createRouter"), "Request handler (weak candidate)"),
+                (jre!(r"withSchema\s*\("), "withSchema route handler (weak candidate)"),
+            ],
+            content,
+        )
     }
+
 }

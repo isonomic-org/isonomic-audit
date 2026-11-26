@@ -48,8 +48,28 @@ impl Matcher for OauthFlow {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const isOAuthPath = /oauth|callback|auth
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let is_oauth_path = jre!(r"oauth|callback|authorize", "i").is_match(file_path);
+        let has_oauth_code =
+            jre!(r"redirect_uri|authorization_code|code_verifier|state=|code=|access_token").is_match(content);
+        if !is_oauth_path && !has_oauth_code {
+            return Vec::new();
+        }
+        regex_matcher(
+            "oauth-flow",
+            &[
+                (jre!(r"redirect_uri"), "OAuth redirect_uri handling"),
+                (jre!(r"authorization_code|grant_type"), "OAuth authorization code flow"),
+                (jre!(r"code_verifier|code_challenge"), "PKCE flow"),
+                (jre!(r"state=.{0,80}redirect|redirect.{0,80}state="), "OAuth state + redirect"),
+                (jre!(r"\?code=|&code="), "Authorization code in URL"),
+                (jre!(r"access_token.{0,80}redirect|redirect.{0,80}access_token"), "Token in redirect URL"),
+                (jre!(r"callback.{0,80}token|token.{0,80}callback"), "Token in callback"),
+            ],
+            content,
+        )
     }
+
 }

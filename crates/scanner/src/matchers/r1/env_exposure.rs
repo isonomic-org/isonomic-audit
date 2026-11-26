@@ -38,8 +38,44 @@ impl Matcher for EnvExposure {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let mut out = Vec::new();
+        let use_client = jre!(r#"['"]use client['"]"#).is_match(content);
+        let env_file = jre!(r"\.env").is_match(file_path);
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r"NEXT_PUBLIC_.*(SECRET|KEY|TOKEN|PASSWORD|CREDENTIAL)", "i").is_match(line) {
+                out.push(hit_win("env-exposure", &lines, i, 1, 2, "NEXT_PUBLIC_ variable with secret-like name"));
+            }
+            if jre!(r"process\.env\.\w*(SECRET|KEY|TOKEN|PASSWORD|CREDENTIAL|PRIVATE)", "i").is_match(line)
+                && use_client
+            {
+                out.push(hit_win(
+                    "env-exposure",
+                    &lines,
+                    i,
+                    1,
+                    2,
+                    "Secret env var accessed in 'use client' component",
+                ));
+            }
+            if env_file
+                && jre!(r"^[A-Z_]+=.{8,}").is_match(line)
+                && !jre!(r"^#").is_match(line)
+                && !jre!(r"<|placeholder|example|xxx", "i").is_match(line)
+                && jre!(r"(SECRET|KEY|TOKEN|PASSWORD|CREDENTIAL|PRIVATE)", "i").is_match(line)
+            {
+                out.push(CandidateMatch::new(
+                    "env-exposure",
+                    &[line_no(i)],
+                    (*line).to_owned(),
+                    "Secret value in committed .env file",
+                ));
+            }
+        }
+        out
     }
+
 }

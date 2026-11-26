@@ -51,8 +51,30 @@ impl Matcher for CrossTenantId {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        per_line(
+            "cross-tenant-id",
+            &[
+                (
+                    jre!(r"get\w+By(Id|Uid)\s*\(\s*(parsed\.(body|query|params)|req\.(body|query|params))"),
+                    "DB lookup with user-supplied ID from request",
+                ),
+                (
+                    jre!(
+                        r"(teamId|ownerId|userId|installationId|configurationId|integrationConfigurationId)\s*[:=]\s*(parsed|req)\.(body|query|params)"
+                    ),
+                    "Tenant/user ID extracted from request input",
+                ),
+                (
+                    jre!(r"getTeamById\s*\(\s*\w+\.(ownerId|teamId)"),
+                    "getTeamById with potentially unverified ownerId",
+                ),
+                (jre!(r"find(One)?By(Id|Uid)\s*\(\s*(parsed|req)\."), "findById with user-supplied ID"),
+            ],
+            content,
+        )
     }
+
 }

@@ -41,8 +41,44 @@ impl Matcher for JsNextjsServerActionNoAuth {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"content\/|docs\/|\.mdx?$", "i").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let has_file_directive = jre!(r#"^['"]use server['"]"#).is_match(js_trim(content));
+        let auth_calls = [
+            jre!(r"getSession\s*\("),
+            jre!(r"auth\s*\(\s*\)"),
+            jre!(r"requireAuth"),
+            jre!(r"withAuth"),
+            jre!(r"verifyToken"),
+            jre!(r"authUserAndTeamByAuthAPI"),
+            jre!(r"isAuthenticated"),
+            jre!(r"assertAuth"),
+            jre!(r"checkAuth"),
+            jre!(r"parseAuthToken"),
+            jre!(r"withOidcTokenAuth"),
+        ];
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let inline = i + 1 < lines.len()
+                && jre!(r#"['"]use server['"]"#).is_match(lines[i + 1])
+                && jre!(r"export\s+(async\s+)?function").is_match(line);
+            let file_export = has_file_directive && jre!(r"export\s+(async\s+)?function\s+\w+").is_match(line);
+            if !inline && !file_export {
+                continue;
+            }
+            let body = span(&lines, i, i + 30);
+            let has_auth = auth_calls.iter().any(|p| p.is_match(&body));
+            let label = if has_auth {
+                "Server Action with auth call (verify correctness)"
+            } else {
+                "Server Action WITHOUT any auth call — publicly callable"
+            };
+            out.push(hit_win("server-action-no-auth", &lines, i, 1, 4, label));
+        }
+        out
     }
+
 }

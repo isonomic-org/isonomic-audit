@@ -36,8 +36,18 @@ impl Matcher for IamPermissions {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        per_line(
+            "iam-permissions",
+            &[
+                (jre!(r"withAuthentication\s*\("), "withAuthentication IAM wrapper (verify permissions)"),
+                (jre!(r"Action\.\w+.*Resource\.\w+"), "IAM Action/Resource pair (verify correctness)"),
+                (jre!(r"permissions:\s*\["), "Permissions array (verify completeness)"),
+            ],
+            content,
+        )
     }
+
 }

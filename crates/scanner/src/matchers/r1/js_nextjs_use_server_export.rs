@@ -42,8 +42,31 @@ impl Matcher for JsNextjsUseServerExport {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        if !jre!(r#"['"]use server['"]"#).is_match(content) {
+            return Vec::new();
+        }
+        let identity = jre!(r"\b(owner|authenticatedOwner|user|auth|session|identity|actor|caller)\b", "i");
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r"export\s+(async\s+)?function\s+\w+").is_match(line) {
+                let sig = lines[i..(i + 5).min(lines.len())].join(" ");
+                if identity.is_match(&sig) {
+                    out.push(hit_win(
+                        "use-server-export",
+                        &lines,
+                        i,
+                        1,
+                        4,
+                        "Server Action exports function accepting identity/auth parameter — client can supply arbitrary values",
+                    ));
+                }
+            }
+        }
+        out
     }
+
 }

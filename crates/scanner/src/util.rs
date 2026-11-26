@@ -24,6 +24,15 @@ pub fn hit(slug: &str, lines: &[&str], i: usize, label: &str) -> CandidateMatch 
     CandidateMatch::new(slug, &[line_no(i)], snippet(lines, i), label)
 }
 
+/// A candidate for line `i` whose snippet is
+/// `lines.slice(max(0, i - before), min(len, i + after)).join("\n")`.
+pub fn hit_win(slug: &str, lines: &[&str], i: usize, before: usize, after: usize, label: &str) -> CandidateMatch {
+    let start = i.saturating_sub(before);
+    let end = (i + after).min(lines.len());
+    let snippet = if start < end { lines[start..end].join("\n") } else { String::new() };
+    CandidateMatch::new(slug, &[line_no(i)], snippet, label)
+}
+
 /// A 0-based index as a 1-based line number.
 pub fn line_no(i: usize) -> u32 {
     u32::try_from(i + 1).unwrap_or(u32::MAX)
@@ -76,6 +85,66 @@ fn collect<'a, F: Fn(&str) -> bool>(
         }
     }
     out
+}
+
+/// One candidate per hit line, pattern by pattern: the loop R1's
+/// hand-written matchers repeat.
+pub fn per_line(slug: &str, patterns: &[(&Regex, &str)], content: &str) -> Vec<CandidateMatch> {
+    per_line_win(slug, patterns, content, 2, 3)
+}
+
+/// [`per_line`] with the snippet window of [`hit_win`].
+pub fn per_line_win(
+    slug: &str,
+    patterns: &[(&Regex, &str)],
+    content: &str,
+    before: usize,
+    after: usize,
+) -> Vec<CandidateMatch> {
+    let lines = lines(content);
+    let mut out = Vec::new();
+    for (re, label) in patterns {
+        for (i, line) in lines.iter().enumerate() {
+            if re.is_match(line) {
+                out.push(hit_win(slug, &lines, i, before, after, label));
+            }
+        }
+    }
+    out
+}
+
+/// JavaScript's `lines.slice(start, end).join("\n")`, with JavaScript's
+/// clamping of out-of-range bounds.
+pub fn join_range(lines: &[&str], start: isize, end: isize) -> String {
+    let len = lines.len() as isize;
+    let clamp = |v: isize| if v < 0 { (len + v).max(0) } else { v.min(len) };
+    let (s, e) = (clamp(start), clamp(end));
+    if s >= e { String::new() } else { lines[s as usize..e as usize].join("\n") }
+}
+
+/// `lines.slice(start, min(len, end)).join("\n")` for non-negative bounds.
+pub fn span(lines: &[&str], start: usize, end: usize) -> String {
+    let end = end.min(lines.len());
+    if start >= end { String::new() } else { lines[start..end].join("\n") }
+}
+
+/// Lines `i - before .. i + after` (clamped), joined by `\n`.
+pub fn around(lines: &[&str], i: usize, before: usize, after: usize) -> String {
+    span(lines, i.saturating_sub(before), i + after)
+}
+
+/// JavaScript's whitespace, for `trim()`.
+pub fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}'
+            | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}'
+    )
+}
+
+/// JavaScript's `String.prototype.trim`.
+pub fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_space)
 }
 
 /// The number of `\n`-separated lines before byte offset `at`, plus one:

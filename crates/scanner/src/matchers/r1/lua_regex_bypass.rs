@@ -36,8 +36,26 @@ impl Matcher for LuaRegexBypass {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"_test\.lua$|_spec\.lua$").is_match(file_path) {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let has_url_regex = (jre!(r"ngx\.re\.match\s*\(").is_match(line)
+                && jre!(r"https?|host|domain|\.com|\.sh").is_match(line))
+                || (jre!(r"string\.(match|find)\s*\(").is_match(line) && jre!(r"https?|host|domain").is_match(line));
+            let greedy = jre!(r"\.\+|\.\*|%.+").is_match(line);
+            if has_url_regex || (greedy && jre!(r"url|host|domain|redirect", "i").is_match(line)) {
+                let label = if has_url_regex {
+                    "URL/host validation regex (verify not bypassable)"
+                } else {
+                    "Greedy pattern in URL/host context"
+                };
+                out.push(hit("lua-regex-bypass", &lines, i, label));
+            }
+        }
+        out
     }
+
 }

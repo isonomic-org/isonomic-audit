@@ -42,8 +42,42 @@ impl Matcher for JsNextjsServerActions {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+            || jre!(r"content\/|docs\/|\.mdx?$", "i").is_match(file_path)
+            || !jre!(r#"['"]use server['"]"#).is_match(content)
+        {
+            return Vec::new();
+        }
+        let directive = jre!(r#"['"]use server['"]"#);
+        let has_file_directive = jre!(r#"^['"]use server['"]"#).is_match(js_trim(content));
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let is_export = jre!(r"export\s+(async\s+)?function\s+\w+").is_match(line)
+                || jre!(r"export\s+(const|let)\s+\w+\s*=\s*(async\s+)?\(").is_match(line);
+            if !is_export {
+                continue;
+            }
+            let inline = i + 1 < lines.len() && directive.is_match(lines[i + 1]);
+            let body = !inline && lines[(i + 1).min(lines.len())..(i + 6).min(lines.len())].iter().any(|l| directive.is_match(l));
+            if !has_file_directive && !inline && !body {
+                continue;
+            }
+            let name = jre!(r"(?:function|const|let)\s+(\w+)")
+                .captures(line)
+                .and_then(|c| c.get(1))
+                .map_or("anonymous", |m| m.as_str());
+            out.push(hit_win(
+                "all-server-actions",
+                &lines,
+                i,
+                1,
+                4,
+                &format!("Server Action export: {name} — public POST endpoint (weak candidate)"),
+            ));
+        }
+        out
     }
+
 }

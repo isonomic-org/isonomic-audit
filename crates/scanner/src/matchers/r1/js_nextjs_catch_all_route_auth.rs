@@ -48,8 +48,41 @@ impl Matcher for JsNextjsCatchAllRouteAuth {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let is_catch_all = jre!(r"\[\[\.\.\.|\[\.\.\.").is_match(file_path);
+        let is_payload = jre!(r"\(payload\)|payload.*graphql|GRAPHQL_POST|GRAPHQL_GET").is_match(content)
+            || jre!(r"\(payload\)").is_match(file_path);
+        let is_graphql = jre!(r"graphql", "i").is_match(file_path);
+        if !is_catch_all && !is_payload && !is_graphql {
+            return Vec::new();
+        }
+        let has_auth = [
+            jre!(r"withAuthentication\s*\("),
+            jre!(r"withSchema\s*\("),
+            jre!(r"getSession\s*\("),
+            jre!(r"auth\s*\(\s*\)"),
+            jre!(r"requireAuth"),
+            jre!(r"verifyToken"),
+        ]
+        .iter()
+        .any(|p| p.is_match(content));
+        let lines = lines(content);
+        let handler = jre!(
+            r"export\s+(async\s+)?function\s+(GET|POST|PUT|DELETE|PATCH)|export\s+(const\s+)?(GET|POST|PUT|DELETE|PATCH)\s*="
+        );
+        for (i, line) in lines.iter().enumerate() {
+            if handler.is_match(line) {
+                let label = if is_catch_all {
+                    format!("Catch-all route handler{}", if has_auth { " (has auth)" } else { " — NO auth on catch-all" })
+                } else {
+                    format!("Payload/GraphQL endpoint{}", if has_auth { " (has auth)" } else { " — NO auth" })
+                };
+                return vec![hit_win("catch-all-route-auth", &lines, i, 1, 3, &label)];
+            }
+        }
         Vec::new()
     }
+
 }

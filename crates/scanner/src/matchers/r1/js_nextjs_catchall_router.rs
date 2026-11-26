@@ -48,8 +48,38 @@ impl Matcher for JsNextjsCatchallRouter {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let routers = [
+            (jre!(r#"from\s+['"]elysia['"]|new\s+Elysia"#), "Elysia router in catch-all route"),
+            (jre!(r#"from\s+['"]hono['"]|new\s+Hono"#), "Hono router in catch-all route"),
+            (jre!(r#"from\s+['"]express['"]|express\(\)"#), "Express router in catch-all route"),
+            (jre!(r#"from\s+['"]itty-router['"]|Router\(\)"#), "itty-router in catch-all route"),
+            (jre!(r"createRouter|handleRequest"), "Custom router in catch-all route"),
+        ];
+        let mut out = Vec::new();
+        for (re, label) in routers {
+            if let Some(i) = lines.iter().position(|l| re.is_match(l)) {
+                out.push(hit_win("catchall-router", &lines, i, 1, 4, label));
+            }
+        }
+        if out.is_empty() {
+            for (i, line) in lines.iter().enumerate() {
+                if jre!(r"export\s+(const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE)\b").is_match(line) {
+                    out.push(hit_win(
+                        "catchall-router",
+                        &lines,
+                        i,
+                        1,
+                        4,
+                        "Catch-all route handler — all sub-paths funneled here",
+                    ));
+                }
+            }
+        }
+        out
     }
+
 }

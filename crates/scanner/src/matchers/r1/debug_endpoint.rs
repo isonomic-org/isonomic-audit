@@ -43,8 +43,37 @@ impl Matcher for DebugEndpoint {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const isDebugPath = /\/debug|\/test\/|\/
-        let _ = (content, file_path);
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let is_debug_path = jre!(r"\/debug|\/test\/|\/dev\/|\/internal\/|\/admin\/").is_match(file_path);
+        let has_debug_code = jre!(r"debug.*endpoint|test.*endpoint|dev.*only|development.*only").is_match(content);
+        let has_debug_headers = jre!(r"x-debug|x-test-|x-internal").is_match(content);
+        let has_env_gate = jre!(
+            r#"process\.env\.NODE_ENV\s*[!=]==?\s*['"]production['"]|process\.env\.NODE_ENV\s*[!=]==?\s*['"]development['"]"#
+        )
+        .is_match(content);
+        if !is_debug_path && !has_debug_code && !has_debug_headers {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let handler = jre!(
+            r"export\s+(async\s+)?function\s+(GET|POST|PUT|DELETE)|export\s+(const\s+)?(GET|POST|PUT|DELETE)\s*="
+        );
+        for (i, line) in lines.iter().enumerate() {
+            if handler.is_match(line) {
+                let label = if has_env_gate {
+                    format!(
+                        "Debug/test endpoint with env gate (verify {} not reachable in prod)",
+                        if is_debug_path { "path" } else { "code" }
+                    )
+                } else {
+                    "Debug/test endpoint WITHOUT env gate — may be reachable in production".to_owned()
+                };
+                return vec![hit_win("debug-endpoint", &lines, i, 1, 3, &label)];
+            }
+        }
         Vec::new()
     }
+
 }

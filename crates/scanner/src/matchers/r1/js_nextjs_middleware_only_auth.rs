@@ -46,8 +46,46 @@ impl Matcher for JsNextjsMiddlewareOnlyAuth {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const isRoute = /route\.(ts|tsx)$/.test(
-        let _ = (content, file_path);
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        if !jre!(r"route\.(ts|tsx)$").is_match(file_path) {
+            return Vec::new();
+        }
+        let handler = jre!(
+            r"export\s+(async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)|export\s+(const\s+)?(GET|POST|PUT|PATCH|DELETE)\s*="
+        );
+        if !handler.is_match(content) {
+            return Vec::new();
+        }
+        let has_backend_auth = [
+            jre!(r"withSchema\s*\("),
+            jre!(r"withAuthentication\s*\("),
+            jre!(r"getSession\s*\("),
+            jre!(r"auth\s*\(\s*\)"),
+            jre!(r"requireAuth"),
+            jre!(r"verifyToken"),
+            jre!(r"authMiddleware"),
+            jre!(r"withAuth\s*\("),
+        ]
+        .iter()
+        .any(|p| p.is_match(content));
+        if has_backend_auth {
+            return Vec::new();
+        }
+        let protected = jre!(r"\(protected\)|\(dashboard\)|\(auth\)").is_match(file_path);
+        let lines = lines(content);
+        for (i, line) in lines.iter().enumerate() {
+            if handler.is_match(line) {
+                let label = if protected {
+                    "Route in protected group with no backend auth — relies solely on Next.js middleware"
+                } else {
+                    "API route without backend auth check (weak candidate)"
+                };
+                return vec![hit_win("nextjs-middleware-only-auth", &lines, i, 1, 3, label)];
+            }
+        }
         Vec::new()
     }
+
 }

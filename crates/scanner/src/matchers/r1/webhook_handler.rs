@@ -40,8 +40,32 @@ impl Matcher for WebhookHandler {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let is_webhook = jre!(r"webhook", "i").is_match(file_path)
+            || jre!(r"webhook", "i").is_match(content)
+            || jre!(r"hook.*route", "i").is_match(file_path);
+        if !is_webhook {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let has_verification =
+            jre!(r"verifySignature|verify.*signature|hmac|createHmac|timingSafeEqual", "i").is_match(content);
+        let label = "Webhook handler (verify signature validation)";
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r"webhook", "i").is_match(line) && jre!(r"export|handler|POST|route", "i").is_match(line) {
+                let pattern = if has_verification {
+                    format!("{label} — has signature verification")
+                } else {
+                    format!("{label} — NO signature verification found")
+                };
+                out.push(hit("webhook-handler", &lines, i, &pattern));
+                break;
+            }
+        }
+        out
     }
+
 }

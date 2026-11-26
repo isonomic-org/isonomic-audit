@@ -40,8 +40,39 @@ impl Matcher for SecurityBehindFlag {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let flags = [
+            jre!(r"feature_?flag|featureFlag|LaunchDarkly|variation\s*\(|statsig|flag_enabled", "i"),
+            jre!(r"isEnabled\s*\(|isFeatureEnabled"),
+            jre!(r"experiment\s*\(|getFlag\s*\("),
+        ];
+        let security = [
+            jre!(r"sanitize|strip.*header|clear_header|remove.*header", "i"),
+            jre!(r"auth|verify|validate.*token|check.*permission", "i"),
+            jre!(r"waf|firewall|block|deny|reject", "i"),
+            jre!(r"rate.?limit|throttle", "i"),
+            jre!(r"csrf|cors|xss|injection", "i"),
+            jre!(r"encrypt|decrypt|sign|hmac", "i"),
+        ];
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if !flags.iter().any(|p| p.is_match(line)) {
+                continue;
+            }
+            let context = around(&lines, i, 3, 4);
+            if security.iter().any(|p| p.is_match(&context)) {
+                out.push(hit(
+                    "security-behind-flag",
+                    &lines,
+                    i,
+                    "Security operation gated by feature flag — verify fail-safe when flag is off",
+                ));
+            }
+        }
+        out
     }
+
 }

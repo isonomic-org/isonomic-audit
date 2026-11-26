@@ -40,8 +40,30 @@ impl Matcher for JsNextjsPageDataFetch {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const hasParams = /searchParams|params\.
-        let _ = (content, file_path);
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) {
+            return Vec::new();
+        }
+        let has_params = jre!(r"searchParams|params\.\w+").is_match(content);
+        let has_fetch = jre!(r"fetch\(|fetchApi|getServerSideProps|getStaticProps").is_match(content);
+        if !has_params || !has_fetch {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        for (i, line) in lines.iter().enumerate() {
+            if jre!(r"searchParams\.get|searchParams\[|params\.\w+").is_match(line)
+                && jre!(r"fetch|Api|query").is_match(&span(&lines, i, i + 10))
+            {
+                return vec![hit_win(
+                    "page-data-fetch",
+                    &lines,
+                    i,
+                    1,
+                    4,
+                    "Page reads URL params and fetches data — verify auth scoping",
+                )];
+            }
+        }
         Vec::new()
     }
+
 }
