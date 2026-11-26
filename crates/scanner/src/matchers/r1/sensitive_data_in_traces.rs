@@ -38,8 +38,40 @@ impl Matcher for SensitiveDataInTraces {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"addTagsToCurrentSpan\s*\("), "Datadog span tags"),
+            (jre!(r"tracer\.trace\s*\("), "Datadog tracer"),
+            (jre!(r"span\.setTag\s*\("), "Datadog span tag"),
+            (jre!(r"Sentry\.captureException\s*\("), "Sentry exception capture"),
+            (jre!(r"Sentry\.setContext\s*\("), "Sentry context"),
+            (jre!(r"Sentry\.setExtra\s*\("), "Sentry extra data"),
+            (jre!(r"span\.setAttribute\s*\("), "OTel span attribute"),
+            (jre!(r"span\.addEvent\s*\("), "OTel span event"),
+        ];
+        let sensitive = jre!(
+            r"password|secret|token|apiKey|api_key|credential|private.?key|client.?secret|access.?token",
+            "i"
+        )
+        .is_match(content)
+            || jre!(r"payment|billing|invoice|stripe|credit.?card", "i").is_match(content)
+            || jre!(r"req\.body|request\.body|rawReqData|requestPayload", "i").is_match(content);
+        if !sensitive {
+            return Vec::new();
+        }
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line)) {
+                let label = format!("{label} in file with sensitive data — check what's being traced");
+                out.push(hit("sensitive-data-in-traces", &lines, i, &label));
+            }
+        }
+        out
     }
+
 }

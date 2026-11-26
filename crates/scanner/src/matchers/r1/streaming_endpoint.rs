@@ -41,8 +41,24 @@ impl Matcher for StreamingEndpoint {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+            return Vec::new();
+        }
+        per_line(
+            "streaming-endpoint",
+            &[
+                (jre!(r"streamText\s*\("), "AI SDK streamText — streaming LLM endpoint"),
+                (jre!(r"streamObject\s*\("), "AI SDK streamObject — streaming structured output"),
+                (jre!(r"generateText\s*\("), "AI SDK generateText — LLM generation endpoint"),
+                (jre!(r"StreamingTextResponse"), "StreamingTextResponse — legacy streaming pattern"),
+                (jre!(r"new\s+ReadableStream"), "ReadableStream — raw streaming response"),
+                (jre!(r"TransformStream"), "TransformStream — streaming pipeline"),
+                (jre!(r"openai.{0,80}stream.{0,40}true|stream:\s*true", "i"), "LLM API call with streaming enabled"),
+                (jre!(r"\.chat\.completions\.create[^)]{0,200}stream", "i"), "OpenAI chat completion stream"),
+                (jre!(r"\/api\/chat|\/api\/completion|\/api\/generate", "i"), "AI chat/completion API route"),
+            ],
+            content,
+        )
     }
+
 }

@@ -35,8 +35,20 @@ impl Matcher for ProcessEnvAccess {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/|\.d\.ts$").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let re = jre!(r#"process\.env\.(\w+)|process\.env\[['"](\w+)['"]\]"#);
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let Some(c) = re.captures(line) else { continue };
+            let var = c.get(1).or_else(|| c.get(2)).map_or("", |m| m.as_str());
+            out.push(hit_win("process-env-access", &lines, i, 1, 2, &format!("process.env.{var}")));
+        }
+        out
     }
+
 }

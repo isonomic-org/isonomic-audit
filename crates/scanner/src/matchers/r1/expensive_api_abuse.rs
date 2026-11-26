@@ -60,8 +60,56 @@ impl Matcher for ExpensiveApiAbuse {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const isRouteHandler =       /export\s+(
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec|mock|stub)\.", "i").is_match(file_path)
+            || jre!(r"node_modules|\.next|dist\/").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let is_route = jre!(r"export\s+(async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b").is_match(content)
+            || jre!(r"export\s+(const|let)\s+(GET|POST|PUT|PATCH|DELETE)\s*=").is_match(content)
+            || jre!(r"export\s+default\s+(async\s+)?function").is_match(content);
+        let is_action = jre!(r#"['"]use server['"]"#).is_match(content);
+        if !is_route && !is_action {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"\bgenerateText\s*\("), "AI SDK generateText"),
+            (jre!(r"\bstreamText\s*\("), "AI SDK streamText"),
+            (jre!(r"\bgenerateObject\s*\("), "AI SDK generateObject"),
+            (jre!(r"\bstreamObject\s*\("), "AI SDK streamObject"),
+            (jre!(r"\bembed\s*\("), "AI SDK embed"),
+            (jre!(r"\bembedMany\s*\("), "AI SDK embedMany"),
+            (jre!(r"openai\.chat\.completions\.create"), "OpenAI chat completion"),
+            (jre!(r"openai\.completions\.create"), "OpenAI completion"),
+            (jre!(r"openai\.embeddings\.create"), "OpenAI embedding"),
+            (jre!(r"openai\.images\.generate"), "OpenAI image generation"),
+            (jre!(r"anthropic\.messages\.create"), "Anthropic messages"),
+            (jre!(r"anthropic\.completions\.create"), "Anthropic completion"),
+            (jre!(r"ai-gateway\.vercel\.sh"), "Vercel AI Gateway"),
+            (jre!(r"\/v1\/chat\/completions"), "Chat completions API"),
+            (jre!(r"\/v1\/completions"), "Completions API"),
+            (jre!(r"\/v1\/embeddings"), "Embeddings API"),
+            (jre!(r"\/v1\/images\/generations"), "Image generation API"),
+            (jre!(r"\bsendgrid\b.*\.send\b", "i"), "SendGrid email"),
+            (jre!(r"\bresend\b.*\.send\b", "i"), "Resend email"),
+            (jre!(r"\btwilio\b.*\.create\b", "i"), "Twilio SMS"),
+            (jre!(r"\bstripe\b.*\.create\b", "i"), "Stripe API"),
+        ];
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (re, label) in patterns {
+            if let Some(i) = lines.iter().position(|l| re.is_match(l)) {
+                out.push(hit(
+                    "expensive-api-abuse",
+                    &lines,
+                    i,
+                    &format!(
+                        "Expensive API call: {label} — check for abuse protection (auth, rate limit, captcha)"
+                    ),
+                ));
+            }
+        }
+        out
     }
+
 }

@@ -43,8 +43,49 @@ impl Matcher for DevAuthBypass {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const matches: CandidateMatch[] = [];
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.", "i").is_match(file_path) || jre!(r"node_modules").is_match(file_path) {
+            return Vec::new();
+        }
+        let patterns = [
+            (
+                jre!(r"\/auth\/dev|\/api\/dev|\/dev\/login|\/test\/auth"),
+                "Dev/test auth endpoint — may be reachable in production",
+            ),
+            (
+                jre!(r"NODE_ENV.{0,40}(?:development|test).{0,80}(?:skip|bypass|disable|return|mock).{0,40}auth", "i"),
+                "Auth skipped in development/test — check production guard",
+            ),
+            (
+                jre!(r"(?:skip|bypass|disable|mock).{0,40}auth.{0,80}NODE_ENV", "i"),
+                "Auth bypass gated by NODE_ENV — check production guard",
+            ),
+            (
+                jre!(r"if\s*\(\s*(?:!?\s*)?(?:isDev|isTest|isLocal|IS_DEV|IS_TEST)"),
+                "Auth conditional on isDev/isTest flag — fails open risk",
+            ),
+            (
+                jre!(r"test[_-]?(?:token|bearer|api[_-]?key|secret)", "i"),
+                "Test token/secret reference — may be accepted in production",
+            ),
+            (
+                jre!(r"mock[_-]?(?:session|user|auth)|auto[_-]?login|fake[_-]?auth", "i"),
+                "Mock session/auth pattern — check production guard",
+            ),
+        ];
+        let lines = lines(content);
+        let mut out = Vec::new();
+        for (re, label) in patterns {
+            for (i, line) in lines.iter().enumerate() {
+                if re.is_match(line) {
+                    let t = js_trim(line);
+                    if t.starts_with("//") || t.starts_with('*') {
+                        continue;
+                    }
+                    out.push(hit("dev-auth-bypass", &lines, i, label));
+                }
+            }
+        }
+        out
     }
+
 }
