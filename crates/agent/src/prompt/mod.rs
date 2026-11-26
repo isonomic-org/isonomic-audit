@@ -12,6 +12,8 @@ use std::collections::HashSet;
 
 use isonomic_audit_core::types::FileRecord;
 
+use crate::js::{js_len, js_trim};
+
 pub use data::{
     CORE_PROMPT, PROMPT_VERSION, REFUSAL_FOLLOWUP_PROMPT, TECH_HIGHLIGHTS, TechHighlight,
     WRAPPER_DIFFERENCES, highlight_for_tag, note_for_slug, slug_note_count,
@@ -21,31 +23,9 @@ pub use language::{language_for_file, languages_for_batch};
 /// R1's `FRAMEWORK_SECTION_CHAR_BUDGET`, in UTF-16 code units as in R1.
 const FRAMEWORK_SECTION_CHAR_BUDGET: usize = 6000;
 
-/// JavaScript's `String.prototype.length`.
-fn js_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
 /// R1's `approxTokens`: four UTF-16 units to a token, rounded up.
 fn approx_tokens(s: &str) -> usize {
     js_len(s).div_ceil(4)
-}
-
-/// JavaScript's `String.prototype.trim`.
-fn js_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| {
-        matches!(
-            c,
-            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-                ..='\u{200a}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202f}'
-                    | '\u{205f}'
-                    | '\u{3000}'
-                    | '\u{feff}'
-        )
-    })
 }
 
 /// R1's `AssembleParams`.
@@ -213,11 +193,11 @@ pub fn build_investigate_prompt(
     )
 }
 
-use data::INVESTIGATE_TEMPLATE;
+pub(crate) use data::{FIELD_REPAIR_TEMPLATE, INVESTIGATE_TEMPLATE, JSON_REPAIR_TEMPLATE};
 
 /// Fills each marker once, in one pass, so text inside a value is never
 /// read as a marker.
-fn fill(template: &str, values: &[(&str, &str)]) -> String {
+pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut out =
         String::with_capacity(template.len() + values.iter().map(|v| v.1.len()).sum::<usize>());
     let mut rest = template;
@@ -237,9 +217,7 @@ mod tests {
 
     #[test]
     fn js_helpers() {
-        assert_eq!(js_len("é😀"), 3);
         assert_eq!(approx_tokens("abcde"), 2);
-        assert_eq!(js_trim("\u{feff} x \u{3000}\n"), "x");
         assert_eq!(fill("a{{x}}b{{y}}c", &[("{{x}}", "{{y}}"), ("{{y}}", "Y")]), "a{{y}}bYc");
     }
 }

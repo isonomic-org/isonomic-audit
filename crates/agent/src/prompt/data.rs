@@ -23,6 +23,12 @@ pub const REFUSAL_FOLLOWUP_PROMPT: &str = include_str!("../../prompts/refusal.md
 /// R1's investigate wrapper as a template, with the listed differences.
 pub(crate) const INVESTIGATE_TEMPLATE: &str = include_str!("../../prompts/investigate.md");
 
+/// R1's JSON repair follow-up, with `{{files}}`.
+pub(crate) const JSON_REPAIR_TEMPLATE: &str = include_str!("../../prompts/json-repair.md");
+
+/// R1's field repair follow-up, with `{{count}}` and `{{findings}}`.
+pub(crate) const FIELD_REPAIR_TEMPLATE: &str = include_str!("../../prompts/field-repair.md");
+
 /// The wrapper differences, for the parity test and the docs.
 pub const WRAPPER_DIFFERENCES: &str = include_str!("../../prompts/wrapper-differences.json");
 

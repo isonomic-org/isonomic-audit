@@ -10,7 +10,8 @@
 //   slug-notes/r1-*.json  R1's per-slug notes, chunked;
 //   investigate.md        R1's investigate wrapper as a template, with
 //                         wrapper-differences.json applied;
-//   refusal.md            R1's refusal follow-up prompt, exact.
+//   refusal.md            R1's refusal follow-up prompt, exact;
+//   json-repair.md, field-repair.md  R1's repair follow-ups as templates.
 // Hand-written files (highlights/isonomic.json, wrapper-differences.json)
 // are read, never written.
 //
@@ -90,6 +91,23 @@ for (const [from, to] of diffs) {
   wrapper = wrapper.replace(from, to);
 }
 write(`${promptsDir}/investigate.md`, wrapper);
+
+// Repair prompts as templates. The JSON repair lists the batch's files;
+// the field repair takes a count and the rendered invalid findings (the
+// per-finding layout stays in code, as in R1).
+const F = "\u0001F\u0001";
+const jsonRepair: string = shared.buildInvestigateJsonRepairPrompt([{ filePath: F }]);
+const once = (text: string, from: string, to: string) => {
+  if (text.split(from).length !== 2) throw new Error(`marker not found once: ${from}`);
+  return text.replace(from, to);
+};
+write(`${promptsDir}/json-repair.md`, once(jsonRepair, `- ${F}`, "{{files}}"));
+const one = [{ filePath: F, raw: F, issues: F }];
+let fieldRepair: string = shared.buildInvestigateFieldRepairPrompt(one);
+const rendered = `### Invalid finding 1 (filePath: ${JSON.stringify(F)})\n\nValidation errors: ${F}\n\nAs you emitted it:\n\`\`\`json\n${JSON.stringify(F, null, 2)}\n\`\`\``;
+fieldRepair = once(fieldRepair, rendered, "{{findings}}");
+fieldRepair = once(fieldRepair, "but 1 finding(s)", "but {{count}} finding(s)");
+write(`${promptsDir}/field-repair.md`, fieldRepair);
 
 // Parity cases.
 fs.mkdirSync(samplesDir, { recursive: true });
