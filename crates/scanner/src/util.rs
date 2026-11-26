@@ -118,6 +118,18 @@ pub fn per_line_win(
 /// distinct labels in first-seen order joined by ", ". The shape of R1's
 /// wide-net matchers.
 pub fn labeled_lines(slug: &str, patterns: &[(&Regex, &str)], content: &str, max: usize) -> Vec<CandidateMatch> {
+    labeled_lines_win(slug, patterns, content, max, 2, 3)
+}
+
+/// [`labeled_lines`] with the snippet window of [`hit_win`].
+pub fn labeled_lines_win(
+    slug: &str,
+    patterns: &[(&Regex, &str)],
+    content: &str,
+    max: usize,
+    before: usize,
+    after: usize,
+) -> Vec<CandidateMatch> {
     let lines = lines(content);
     let mut hit_lines = Vec::new();
     let mut labels: Vec<&str> = Vec::new();
@@ -128,7 +140,7 @@ pub fn labeled_lines(slug: &str, patterns: &[(&Regex, &str)], content: &str, max
             if !labels.contains(label) {
                 labels.push(label);
             }
-            first.get_or_insert_with(|| snippet(&lines, i));
+            first.get_or_insert_with(|| around(&lines, i, before, after));
         }
     }
     match first {
