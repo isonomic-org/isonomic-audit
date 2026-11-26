@@ -61,8 +61,78 @@ impl Matcher for CryptoUsage {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"_test\.go$").is_match(file_path)
+            || jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"(?:^|\/)__tests__\/").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"(?:^|\/)gen\/").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let patterns = [
+            // Imports.
+            (
+                jre!(r#""crypto\/(?:aes|cipher|des|dsa|ecdh|ecdsa|ed25519|elliptic|hmac|md5|rand|rc4|rsa|sha1|sha256|sha512|subtle|x509|tls)""#),
+                "Go crypto/* import",
+            ),
+            (jre!(r#""golang\.org\/x\/crypto\/"#), "Go golang.org/x/crypto import"),
+            (jre!(r#"(?:require|from)\s*\(?\s*['"](?:node:)?crypto['"]"#), "Node crypto import"),
+            (
+                jre!(r#"(?:require|from)\s*\(?\s*['"](?:crypto-js|tweetnacl|@noble\/[\w-]+|jose|jsonwebtoken|bcrypt|bcryptjs|argon2|scrypt|tweetsodium|libsodium-wrappers|node-forge|elliptic|sjcl)['"]"#),
+                "JS crypto library import",
+            ),
+            (jre!(r"crypto\.subtle\.\w+"), "Web Crypto API (crypto.subtle.*)"),
+            (
+                jre!(r"^\s*(?:from|import)\s+(?:cryptography|hashlib|hmac|secrets|Crypto|nacl|jwt|passlib|bcrypt|argon2|pycryptodome)\b", "m"),
+                "Python crypto import",
+            ),
+            // Call sites.
+            (jre!(r"\bed25519\.(Sign|Verify|GenerateKey|NewKeyFromSeed)\s*\("), "Go ed25519 op"),
+            (jre!(r"\brsa\.(Encrypt|Decrypt|Sign|Verify)\w*\s*\("), "Go RSA op"),
+            (jre!(r"\becdsa\.(Sign|Verify|GenerateKey)\w*\s*\("), "Go ECDSA op"),
+            (jre!(r"\bhmac\.(New|Equal)\s*\("), "Go HMAC op"),
+            (jre!(r"\baes\.NewCipher\s*\("), "Go AES init"),
+            (
+                jre!(r"\bcipher\.New(?:GCM|CBCEncrypter|CBCDecrypter|CFBEncrypter|CFBDecrypter|CTR|OFB)\s*\("),
+                "Go cipher mode",
+            ),
+            (jre!(r"\bsubtle\.ConstantTime(?:Compare|Eq|Select|ByteEq|Copy|LessOrEq)\s*\("), "Go subtle compare"),
+            (jre!(r"\bx509\.(Parse|Create|Verify)\w*\s*\("), "Go x509 op"),
+            (jre!(r"\btls\.(Config|Certificate|Dial|Listen|Server|Client)\s*[({]"), "Go TLS op"),
+            (jre!(r"\b(?:sha256|sha512|sha1|md5)\.(?:New|Sum\d*)\s*\("), "Go hash op"),
+            (
+                jre!(r"\bcreate(?:Hash|Hmac|Cipher(?:iv)?|Decipher(?:iv)?|Sign|Verify|PrivateKey|PublicKey|SecretKey|DiffieHellman|ECDH)\s*\("),
+                "Node crypto.create*",
+            ),
+            (jre!(r"\brandomBytes\s*\("), "Node randomBytes"),
+            (jre!(r"\brandomUUID\s*\("), "Node randomUUID"),
+            (jre!(r"\bpbkdf2(?:Sync)?\s*\("), "Node pbkdf2"),
+            (jre!(r"\bscrypt(?:Sync)?\s*\("), "Node scrypt"),
+            (jre!(r"\btimingSafeEqual\s*\("), "Node timingSafeEqual"),
+            (
+                jre!(r"\bcrypto\.(?:sign|verify|hkdf|generateKeyPair(?:Sync)?|diffieHellman)\s*\("),
+                "Node crypto op",
+            ),
+            (jre!(r"\bjwt\.(sign|verify|decode)\s*\("), "JWT sign/verify"),
+            (
+                jre!(r"\bjose\.(SignJWT|jwtVerify|importJWK|importSPKI|importPKCS8|compactSign|compactVerify|flattenedSign|flattenedVerify|generalSign|generalVerify|EncryptJWT|jwtDecrypt|EncryptSHE|compactDecrypt|flattenedDecrypt|generalDecrypt|CompactEncrypt|FlattenedEncrypt|GeneralEncrypt)\b"),
+                "jose lib",
+            ),
+            (
+                jre!(r"\bcrypto\.subtle\.(encrypt|decrypt|sign|verify|digest|generateKey|deriveKey|deriveBits|importKey|exportKey|wrapKey|unwrapKey)\s*\("),
+                "Web Crypto subtle.*",
+            ),
+            (
+                jre!(r"\bhashlib\.(?:md5|sha1|sha224|sha256|sha384|sha512|blake2\w*|pbkdf2_hmac)\s*\("),
+                "Python hashlib",
+            ),
+            (jre!(r"\bhmac\.(?:new|compare_digest|HMAC)\s*\("), "Python hmac"),
+            (
+                jre!(r"\bsecrets\.(token_bytes|token_hex|token_urlsafe|randbelow|choice|compare_digest|SystemRandom)\s*\("),
+                "Python secrets",
+            ),
+        ];
+        labeled_lines("crypto-usage", &patterns, content)
     }
+
 }
