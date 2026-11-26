@@ -1,0 +1,48 @@
+{
+  "name": "05-polyglot-typescript-batch-filters-other-techs",
+  "detectedTags": [
+    "nextjs",
+    "react",
+    "express",
+    "django",
+    "rails",
+    "node"
+  ],
+  "files": [
+    {
+      "path": "apps/web/app/api/login/route.ts",
+      "candidates": [
+        {
+          "slug": "all-server-actions",
+          "lines": [
+            9
+          ],
+          "pattern": "POST handler — auth check"
+        }
+      ]
+    },
+    {
+      "path": "apps/api/src/server.ts",
+      "candidates": [
+        {
+          "slug": "js-express-route",
+          "lines": [
+            12,
+            18,
+            24
+          ],
+          "pattern": "app/router method registration"
+        },
+        {
+          "slug": "xss",
+          "lines": [
+            40
+          ],
+          "pattern": "innerHTML"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

@@ -1,0 +1,31 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! `cargo xtask prompts <R1 checkout>` (docs/parity.md, "Prompts").
+//!
+//! Re-extracts R1's prompt data into `crates/agent/prompts/` and the
+//! prompt-sample parity cases into
+//! `crates/agent/tests/fixtures/prompt-samples/`, checking each case
+//! against the sample R1 commits.
+
+use std::process::Command;
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let Some(r1) = args.first() else {
+        return Err("usage: cargo xtask prompts <R1 checkout>".into());
+    };
+    let abs = |p: &str| std::path::absolute(p).map_err(|e| e.to_string());
+    let r1 = abs(r1)?;
+    let tsx = r1.join("node_modules/.bin/tsx");
+    let status = Command::new(&tsx)
+        .arg(abs("xtask/r1/prompts.mts")?)
+        .arg(&r1)
+        .arg(abs("crates/agent/prompts")?)
+        .arg(abs("crates/agent/tests/fixtures/prompt-samples")?)
+        .current_dir(&r1)
+        .status()
+        .map_err(|e| {
+            format!("{}: {e} (run the R1 checkout's package install first)", tsx.display())
+        })?;
+    if status.success() { Ok(()) } else { Err("R1 prompt extraction failed".into()) }
+}

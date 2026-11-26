@@ -1,0 +1,253 @@
+[
+  {
+    "tag": "poem",
+    "title": "Poem",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "`#[handler]` functions have type-driven extractors (`Json`, `Query`, `Path`) — extractors validate structure, not content",
+      "Endpoint composition via `.with(middleware)` and `.around(handler_fn)` — middleware must wrap the auth path",
+      "`OpenApiService` exposes the schema — confirm prod doesn't ship Swagger UI on a sensitive route"
+    ]
+  },
+  {
+    "tag": "tonic",
+    "title": "Tonic (gRPC)",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "Per-method auth via `Interceptor` is the right gate; absent or method-skipping interceptors leave RPCs unauthenticated",
+      "`Request<T>` body deserializes via prost — type-safe, but unbounded `repeated`/`bytes` fields can DoS the server",
+      "Streaming RPCs (`tonic::Streaming<T>`) — auth check at stream open, not on each message",
+      "`Status::unauthenticated()` / `permission_denied()` are the canonical denials — confirm code uses them, not generic `internal`"
+    ]
+  },
+  {
+    "tag": "lambda-rs",
+    "title": "Rust AWS Lambda",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "`LambdaEvent<T>::payload` is API Gateway / SQS / etc. payload — type-driven but content is user-supplied",
+      "`event.payload.request_context.authorizer` carries claims when API Gateway authorizer is configured — handler must verify",
+      "Cold-start global state (lazy_static / OnceCell) survives across invocations — credentials/state leakage between tenants"
+    ]
+  },
+  {
+    "tag": "spring",
+    "title": "Spring",
+    "languages": [
+      "java",
+      "kotlin"
+    ],
+    "bullets": [
+      "`SecurityFilterChain` / `HttpSecurity.authorizeHttpRequests` is the gate — `permitAll()` on a sensitive path is the bug",
+      "`@PreAuthorize(\"...SpEL...\")` evaluates against the authenticated principal; flag handlers without it",
+      "`@RequestParam` / `@PathVariable` / `@RequestBody` are user input — Bean validation (`@Valid`) only checks structure",
+      "`@ResponseBody` returning entity classes can over-expose DB columns; use a DTO",
+      "CORS config (`@CrossOrigin(\"*\")`) with credentials enabled is CSRF-via-fetch"
+    ]
+  },
+  {
+    "tag": "ktor",
+    "title": "Ktor",
+    "languages": [
+      "kotlin"
+    ],
+    "bullets": [
+      "`authenticate(\"jwt\") { ... }` blocks are the gate — routes outside them are public",
+      "`call.receive<T>()` deserializes user input — `kotlinx.serialization` is structure-validating, not content-validating",
+      "`call.parameters` / `call.request.queryParameters` are user input",
+      "Status pages plugin handles errors — confirm prod config doesn't echo exceptions to the response"
+    ]
+  },
+  {
+    "tag": "micronaut",
+    "title": "Micronaut",
+    "languages": [
+      "java",
+      "kotlin"
+    ],
+    "bullets": [
+      "`@Secured(SecurityRule.IS_AUTHENTICATED)` on controller is the gate; `@PermitAll` opens it back up",
+      "`@Body` / `@QueryValue` / `@PathVariable` are user input",
+      "Reactive endpoints return `Mono`/`Flux` — auth check must be in the reactive chain, not just the handler signature",
+      "Bean introspection (compile-time DI) means runtime config can't easily swap auth — flag config-driven gates"
+    ]
+  },
+  {
+    "tag": "jaxrs",
+    "title": "JAX-RS (Jersey/Quarkus/RESTEasy)",
+    "languages": [
+      "java",
+      "kotlin"
+    ],
+    "bullets": [
+      "`@RolesAllowed`/`@DenyAll`/`@PermitAll` are the gate; absence on a `@Path` resource is public",
+      "`@QueryParam`/`@PathParam`/`@FormParam`/`@HeaderParam` are user input",
+      "`@RequestScoped` provider classes can leak per-request state if held by `@ApplicationScoped` resources",
+      "`Response.ok(entity)` with raw JPA entities over-fetches columns; use a DTO"
+    ]
+  },
+  {
+    "tag": "dotnet",
+    "title": ".NET / ASP.NET Core",
+    "languages": [
+      "csharp"
+    ],
+    "bullets": [
+      "`[Authorize]` is the gate; `[AllowAnonymous]` on a sensitive action opens it back up — confirm intent",
+      "`[FromQuery]` / `[FromBody]` / `[FromRoute]` are user input — model binding is structure-only",
+      "`[ApiController]` adds automatic 400 on model-state errors; absence means the handler MUST check `ModelState.IsValid`",
+      "Razor `@Html.Raw(x)` on user input is XSS; bare `@x` HTML-encodes (safe)",
+      "Minimal API `app.MapGet(...).RequireAuthorization()` is the gate — flag chains without it on sensitive routes",
+      "EF Core `FromSqlRaw($\"... {x} ...\")` is SQLi; `FromSqlInterpolated($\"... {x} ...\")` parameterizes correctly"
+    ]
+  },
+  {
+    "tag": "azure-functions",
+    "title": "Azure Functions",
+    "languages": [
+      "csharp",
+      "javascript",
+      "typescript",
+      "python"
+    ],
+    "bullets": [
+      "`AuthorizationLevel.Anonymous` on `HttpTrigger` is a public endpoint — confirm intent; `Function`/`Admin` require a function key",
+      "Function keys are NOT user identity — they authenticate the *caller app*, not a user; for user auth use Easy Auth or App Service Authentication",
+      "Triggers (Queue/ServiceBus/Blob) are reached via Azure infra — payloads are still user input if any web caller can write to the queue",
+      "Bindings (e.g. `[Blob(\"path/{queueTrigger}\")]`) interpolate input into resource paths — can be path traversal across containers"
+    ]
+  },
+  {
+    "tag": "phoenix",
+    "title": "Phoenix (Elixir)",
+    "languages": [
+      "elixir"
+    ],
+    "bullets": [
+      "Pipelines (`pipeline :api do plug :auth_token end`) are the gate; routes in a `scope` without the right pipeline are public",
+      "`conn.params` / `conn.body_params` are user input; raw `Repo.query!(\"... #{x}\")` is SQLi (`Ecto.Adapters.SQL.query!` parameterized form is the safe one)",
+      "`Phoenix.HTML.raw(x)` skips escaping — XSS sink",
+      "LiveView `handle_event(\"name\", params, socket)` runs server-side — flag handlers that don't authorize the action against `socket.assigns.current_user`",
+      "Routes can use `live_session` with `on_mount` for auth — verify the on_mount auth check actually runs"
+    ]
+  },
+  {
+    "tag": "kemal",
+    "title": "Crystal Kemal",
+    "languages": [],
+    "bullets": [
+      "No built-in auth — every `get '/path' do ... end` is public unless a `before_*` filter intercepts",
+      "`env.params.url[\"x\"]` / `env.params.json[\"x\"]` / `env.params.body[\"x\"]` are user input",
+      "Crystal's macro-driven JSON parsing is type-safe but content-unvalidated; bounds checks on collections matter"
+    ]
+  },
+  {
+    "tag": "clojure",
+    "title": "Clojure (Ring/Compojure)",
+    "languages": [],
+    "bullets": [
+      "Ring middleware composes via `wrap-*`; auth must be in the chain BEFORE the route handler",
+      "`wrap-anti-forgery` (CSRF) is opt-in — flag apps using session cookies without it",
+      "Compojure `(GET \"/x\" [id] ...)` destructures params; `(get-in request [:params :x])` is the same — both untrusted",
+      "`ring.util.response/redirect` to user-controlled paths is open-redirect without an allowlist"
+    ]
+  },
+  {
+    "tag": "erlang",
+    "title": "Erlang (Cowboy)",
+    "languages": [],
+    "bullets": [
+      "`init/2` is the cowboy entry — auth check must happen before any state-changing call",
+      "`cowboy_req:binding(name, Req)` / `read_body/1` / `parse_qs/1` are user input",
+      "Erlang term decoding from external sources via `binary_to_term/1` is unsafe deserialization — use `binary_to_term/2` with `[safe]`",
+      "Process-per-request model isolates handler crashes, but supervision-tree restart strategies can hide errors"
+    ]
+  },
+  {
+    "tag": "vapor",
+    "title": "Swift Vapor",
+    "languages": [],
+    "bullets": [
+      "Auth via middleware: `app.grouped(User.guardMiddleware()).get(...)` — routes outside the grouped scope are public",
+      "`req.parameters.get(\"x\")` / `req.query` / `req.content.decode(...)` are user input",
+      "Fluent (Vapor's ORM) — raw SQL via `req.db.raw(\"... \\(x)\")` is injection; `.where(\\.$name == x)` is parameterized",
+      "Sessions (`req.session.data`) and JWTs (`req.jwt.verify(...)`) — verify signature algorithm pinning"
+    ]
+  },
+  {
+    "tag": "dart",
+    "title": "Dart (Shelf)",
+    "languages": [],
+    "bullets": [
+      "Shelf has no built-in auth — `Pipeline().addMiddleware()` is the gate, registration order matters",
+      "`request.url.queryParameters` / `request.readAsString()` are user input",
+      "`Response.ok(body)` doesn't HTML-escape; templates need explicit escape if rendering HTML",
+      "`io.serve(handler, ...)` exposes the handler directly — no framework gates beyond what you write"
+    ]
+  },
+  {
+    "tag": "apex",
+    "title": "Apex (Salesforce)",
+    "languages": [],
+    "bullets": [
+      "`without sharing` classes BYPASS row-level security — confirm every `without sharing` is intentional and that the methods can't be invoked by unprivileged users",
+      "`@AuraEnabled` methods are reachable from Lightning components without extra auth — same surface as REST",
+      "`Database.query('SELECT ... WHERE ... = \\'' + userInput + '\\'')` is SOQL injection; `[SELECT ... WHERE id = :userInput]` is bound and safe",
+      "FLS / CRUD checks (`Schema.sObjectType.X.isAccessible()`) are NOT automatic — flag DML on sObjects without explicit checks",
+      "`@RestResource(urlMapping='...')` exposes the class on `/services/apexrest/` — public to authenticated Salesforce users; confirm the data filter"
+    ]
+  },
+  {
+    "tag": "aws-lambda",
+    "title": "AWS Lambda",
+    "languages": [],
+    "bullets": [
+      "API Gateway authorizer claims live on `event.requestContext.authorizer` — handlers that don't read them are unauthenticated",
+      "`event.body` is JSON-string in proxy integrations — JSON.parse failures should NOT echo `event` (leaks request data into logs)",
+      "IAM role on the function determines blast radius — over-permissioned roles + RCE = account takeover",
+      "Cold-start global state is shared across invocations on the same container — credentials/PII can leak between tenants",
+      "Lambda timeouts default to 3s but can be 15min — long-running handlers without per-call rate limits enable cost amplification"
+    ]
+  },
+  {
+    "tag": "gcp-cloud-functions",
+    "title": "GCP Cloud Functions",
+    "languages": [],
+    "bullets": [
+      "Allow-unauthenticated invocations (`--allow-unauthenticated`) make the function public — confirm via deploy config",
+      "IAM-based auth (Cloud IAM) is invoker-level; for user identity, integrate Identity Platform / Firebase Auth in the handler",
+      "Function URLs include the project ID and region — leakage of these is information disclosure",
+      "Background functions (Pub/Sub, Storage triggers) — payload comes from the GCP infra but is still ATTACKER-INFLUENCED if any web path can write to the bucket/topic"
+    ]
+  },
+  {
+    "tag": "android",
+    "title": "Android",
+    "languages": [],
+    "bullets": [
+      "`android:exported=\"true\"` on Activity/Service/Receiver/Provider exposes the component to other apps — confirm with intent + permission",
+      "Implicit `<intent-filter>` makes a component exported on pre-API-31 even without `android:exported=\"true\"` — flag legacy code",
+      "Deeplink schemes (`<data android:scheme=\"...\"/>`) — review URL handling for SSRF (WebView), file:// loads, JS bridges",
+      "`WebView` with `setJavaScriptEnabled(true)` + `addJavascriptInterface` is RCE if the loaded URL is attacker-controlled",
+      "ContentProvider exported without permission grants reads/writes to any app — `android:grantUriPermissions=\"true\"` widens scope further"
+    ]
+  },
+  {
+    "tag": "ios",
+    "title": "iOS",
+    "languages": [],
+    "bullets": [
+      "`CFBundleURLSchemes` registers your app as a URL handler — `application(_:open:)` / `scene(_:openURLContexts:)` receive attacker-controlled URLs",
+      "Universal Links via `apple-app-site-association` — host association determines which domains can open the app; misconfig is account-takeover-shaped",
+      "WKWebView with `loadHTMLString(html, baseURL:)` and a `file://` baseURL gives the page access to local files",
+      "Keychain access without `kSecAttrAccessibleWhenUnlocked` (or stricter) leaks credentials at app launch",
+      "App Transport Security exceptions in Info.plist (`NSAllowsArbitraryLoads`) downgrade TLS — flag any plist that opts out"
+    ]
+  }
+]

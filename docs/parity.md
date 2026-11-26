@@ -93,3 +93,31 @@ Other Milestone 1 checks: every example of every built-in fires; a tree
 scanned twice keeps every candidate; every built-in over a pathological
 input set stays inside its time budget; 2,000 files scan in under 15 s
 (about 1 s in a release build).
+
+## Prompts (Milestone 2 gate, first part)
+
+`crates/agent/tests/prompt.rs` rebuilds the full investigate prompt for
+each of R1's eleven committed prompt samples (core, tech highlights scoped
+to the batch's languages, the polyglot fallback, slug notes, INFO.md,
+promptAppend, the wrapper with the target files and the output contract)
+and compares it byte for byte with the prompt R1 builds, after applying
+the listed wrapper differences. All eleven match.
+
+The prompt text is data: `crates/agent/prompts/core.md`, `refusal.md`,
+`investigate.md`, `highlights/r1-*.json` and `slug-notes/r1-*.json` are
+extracted from R1 at the pin; the cases in
+`crates/agent/tests/fixtures/prompt-samples/` are R1's scenarios and the
+prompts R1 builds from them, each checked against the sample R1 commits.
+
+```
+cargo xtask prompts <R1 checkout>
+```
+
+Wrapper differences (`crates/agent/prompts/wrapper-differences.json`):
+
+| R1 | Ours | Why |
+|---|---|---|
+| using the Read tool | using the read_file tool | The agent's file reader is `read_file` |
+
+Ours only: `highlights/isonomic.json` (Rust, GPUI, Solidity). None of R1's
+scenarios carries those tags, so the samples are unaffected.

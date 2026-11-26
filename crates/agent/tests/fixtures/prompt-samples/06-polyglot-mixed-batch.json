@@ -1,0 +1,57 @@
+{
+  "name": "06-polyglot-mixed-batch",
+  "detectedTags": [
+    "nextjs",
+    "react",
+    "django",
+    "gin",
+    "node"
+  ],
+  "files": [
+    {
+      "path": "apps/web/app/actions.ts",
+      "candidates": [
+        {
+          "slug": "all-server-actions",
+          "lines": [
+            7
+          ],
+          "pattern": "Server Action export"
+        }
+      ]
+    },
+    {
+      "path": "services/api/views.py",
+      "candidates": [
+        {
+          "slug": "py-django-view",
+          "lines": [
+            11
+          ],
+          "pattern": "class-based view"
+        },
+        {
+          "slug": "sql-injection",
+          "lines": [
+            29
+          ],
+          "pattern": "f-string SQL"
+        }
+      ]
+    },
+    {
+      "path": "services/edge/main.go",
+      "candidates": [
+        {
+          "slug": "go-gin-route",
+          "lines": [
+            21
+          ],
+          "pattern": "Gin method registration"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

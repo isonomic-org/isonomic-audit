@@ -80,6 +80,12 @@ fn detect_tech_php_python_ruby_go() {
     );
     let t = tags(r);
     assert!(t.contains(&"gin".to_owned()) && t.contains(&"go".to_owned()), "{t:?}");
+
+    write(r, "Cargo.toml", "[workspace.dependencies]\ngpui = { git = \"x\" }\naxum = \"0.8\"\n");
+    let t = tags(r);
+    for want in ["rust", "axum", "gpui"] {
+        assert!(t.contains(&want.to_owned()), "{want} in {t:?}");
+    }
 }
 
 #[test]

@@ -1,0 +1,43 @@
+{
+  "name": "03-django-py-batch",
+  "detectedTags": [
+    "django",
+    "python"
+  ],
+  "files": [
+    {
+      "path": "app/views.py",
+      "candidates": [
+        {
+          "slug": "py-django-view",
+          "lines": [
+            22,
+            41
+          ],
+          "pattern": "function-based view (def view(request))"
+        },
+        {
+          "slug": "sql-injection",
+          "lines": [
+            55
+          ],
+          "pattern": "Model.objects.raw with f-string"
+        }
+      ]
+    },
+    {
+      "path": "app/settings.py",
+      "candidates": [
+        {
+          "slug": "secrets-exposure",
+          "lines": [
+            8
+          ],
+          "pattern": "SECRET_KEY hardcoded"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

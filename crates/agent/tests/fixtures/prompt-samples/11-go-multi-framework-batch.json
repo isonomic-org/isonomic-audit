@@ -1,0 +1,38 @@
+{
+  "name": "11-go-multi-framework-batch",
+  "detectedTags": [
+    "gin",
+    "chi",
+    "go"
+  ],
+  "files": [
+    {
+      "path": "cmd/server/main.go",
+      "candidates": [
+        {
+          "slug": "go-gin-route",
+          "lines": [
+            18
+          ],
+          "pattern": "Gin method registration"
+        },
+        {
+          "slug": "go-chi-route",
+          "lines": [
+            42
+          ],
+          "pattern": "Chi method registration"
+        },
+        {
+          "slug": "go-ssrf",
+          "lines": [
+            60
+          ],
+          "pattern": "http.Get with concatenated URL"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

@@ -1,0 +1,12 @@
+{
+  "name": "01-empty-project",
+  "detectedTags": [],
+  "files": [
+    {
+      "path": "src/index.ts",
+      "candidates": []
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

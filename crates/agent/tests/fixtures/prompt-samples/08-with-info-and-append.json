@@ -1,0 +1,30 @@
+{
+  "name": "08-with-info-and-append",
+  "detectedTags": [
+    "nextjs",
+    "react"
+  ],
+  "files": [
+    {
+      "path": "app/secrets.tsx",
+      "candidates": [
+        {
+          "slug": "xss",
+          "lines": [
+            22
+          ],
+          "pattern": "dangerouslySetInnerHTML"
+        },
+        {
+          "slug": "secret-in-fallback",
+          "lines": [
+            4
+          ],
+          "pattern": "process.env.X || \"...\""
+        }
+      ]
+    }
+  ],
+  "projectInfo": "## Project notes\n\n- Auth helper is `requireUser()` from `lib/auth.ts`.\n- Internal-only routes live under `app/(internal)/**`.",
+  "promptAppend": "Custom: also flag any logger that swallows errors silently — that is a known foot-gun in this repo."
+}
