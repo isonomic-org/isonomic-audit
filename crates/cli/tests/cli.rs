@@ -39,6 +39,11 @@ fn init_scan_status() {
     assert!(repo.join(".isonomic-audit/data/my-app/project.json").is_file());
     assert!(repo.join(".isonomic-audit/data/my-app/INFO.md").is_file());
     assert!(repo.join(".isonomic-audit/matchers").is_dir());
+    for sub in ["files", "runs", "reports", "setup"] {
+        assert!(repo.join(".isonomic-audit/data/my-app").join(sub).is_dir(), "{sub}");
+    }
+    let ignore = fs::read_to_string(repo.join(".isonomic-audit/.gitignore")).unwrap();
+    assert!(ignore.contains("data/*/project.json\n"), "{ignore}");
 
     let again = bin(&repo).arg("init").output().unwrap();
     assert!(!again.status.success(), "second init refuses without --force");
