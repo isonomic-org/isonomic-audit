@@ -2,7 +2,7 @@
 
 | Milestone | State |
 |---|---|
-| M0 Repo, workspace, core | Scaffold in. Core not started. |
+| M0 Repo, workspace, core | Built. Gate met: an R1 data directory is read and rewritten unchanged; property tests green. |
 | M1 Scanner, matchers, scan | Not started. |
 | M2 Model, agent, process | Not started. |
 | M3 Revalidate to SARIF | Not started. |

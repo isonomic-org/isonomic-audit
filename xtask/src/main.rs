@@ -5,8 +5,10 @@
 //!
 //! - `deps`: every crate depends only on the allow-list (docs/dependencies.md).
 //! - `sizes`: every source and document file stays under 20 KB.
+//! - `r1-data <R1 checkout> [--full]`: rebuilds the R1 data fixtures (docs/parity.md).
 
 mod checks;
+mod r1data;
 
 use std::process::ExitCode;
 
@@ -15,7 +17,8 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("deps") => checks::deps(),
         Some("sizes") => checks::sizes(),
-        _ => Err("usage: cargo xtask <deps|sizes>".to_owned()),
+        Some("r1-data") => r1data::run(&args[1..]),
+        _ => Err("usage: cargo xtask <deps|sizes|r1-data>".to_owned()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

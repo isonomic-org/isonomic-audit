@@ -13,6 +13,7 @@ Isonomic AI API, or a loopback model for development.
 
 | Crate | Role |
 |---|---|
+| `isonomic-audit-core` | Schemas, finding IDs, path safety, runs, the record store, claims, config, extension traits. |
 | `xtask` | Repository checks and fixture tools. |
 
 More crates land with each milestone (`docs/PROGRESS.md`).
