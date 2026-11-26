@@ -46,8 +46,33 @@ impl Matcher for JsNextjsInternalHeader {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+            return Vec::new();
+        }
+        let re = jre!(
+            r#"['"`](x-middleware-subrequest|x-middleware-prefetch|x-middleware-rewrite|x-middleware-redirect|x-middleware-next|x-middleware-cookie|x-middleware-set-cookie|x-middleware-override-headers|x-middleware-skip|x-next-prerender-bypass|x-next-revalidated-tags|x-next-cache-tags|x-next-debug-logging|__Next-Action|next-action-id|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|rsc|next-url)['"`]"#,
+            "i"
+        );
+        let lines = lines(content);
+        let mut hit_lines = Vec::new();
+        let mut labels: Vec<String> = Vec::new();
+        let mut first = None;
+        for (i, line) in lines.iter().enumerate() {
+            let Some(c) = re.captures(line) else { continue };
+            hit_lines.push(line_no(i));
+            let label = c[1].to_lowercase();
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+            first.get_or_insert_with(|| snippet(&lines, i));
+        }
+        match first {
+            Some(snippet) => {
+                let label = labels.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+                vec![CandidateMatch::new("framework-internal-header", &hit_lines, snippet, &label)]
+            }
+            None => Vec::new(),
+        }
     }
+
 }

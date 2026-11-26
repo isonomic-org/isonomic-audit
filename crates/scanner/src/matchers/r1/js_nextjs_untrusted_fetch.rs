@@ -42,8 +42,39 @@ impl Matcher for JsNextjsUntrustedFetch {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const isFrameworkPath =       /(?:^|\/)p
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+            return Vec::new();
+        }
+        let framework = jre!(r"(?:^|\/)packages\/(?:next|next-server|next-mdx|next-codemod|next-bundle-analyzer)\/src\/")
+            .is_match(file_path)
+            || jre!(r"(?:^|\/)src\/server\/").is_match(file_path)
+            || jre!(r"(?:^|\/)src\/lib\/router-utils\/").is_match(file_path);
+        if !framework {
+            return Vec::new();
+        }
+        let fetch = jre!(r"\b(?:globalThis\.|window\.)?fetch\s*\(");
+        let taint = jre!(
+            r"\b(?:req\.(?:url|query|headers|body)|request\.(?:url|nextUrl|headers|query|body)|searchParams\.get\b|new\s+URL\s*\(\s*req\b|nextUrl\.(?:searchParams|pathname)|getRequestMeta\b|request\.cookies)"
+        );
+        let lines = lines(content);
+        let mut hit_lines = Vec::new();
+        let mut first = None;
+        for (i, line) in lines.iter().enumerate() {
+            if !fetch.is_match(line) || !taint.is_match(&around(&lines, i, 8, 6)) {
+                continue;
+            }
+            hit_lines.push(line_no(i));
+            first.get_or_insert_with(|| around(&lines, i, 3, 4));
+        }
+        match first {
+            Some(snippet) => vec![CandidateMatch::new(
+                "framework-untrusted-fetch",
+                &hit_lines,
+                snippet,
+                "fetch in framework code with URL from req/headers/query/body",
+            )],
+            None => Vec::new(),
+        }
     }
+
 }

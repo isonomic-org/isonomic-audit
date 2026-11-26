@@ -48,8 +48,47 @@ impl Matcher for JsNextjsFwServerAction {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const PATH_HINT =       /(?:^|\/)action-
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path) || jre!(r"\.d\.ts$").is_match(file_path) {
+            return Vec::new();
+        }
+        let by_path = jre!(
+            r"(?:^|\/)action-(?:handler|async-storage|encryption|utils|errors)\.[tj]sx?$|(?:^|\/)server-actions?\.[tj]sx?$|(?:^|\/)decodeAction\.|(?:^|\/)decodeReply\."
+        )
+        .is_match(file_path);
+        // R1 labels each hint by the first 40 characters of its source.
+        const HINTS: [&str; 4] = [
+            r"\b(?:decodeReply|decodeAction|decodeFormState|encodeReply|parseAction|getActionFromManifest|callServer|parseActionId|registerServerReference)\s*\(",
+            r"\b__Next[-_]Action\b",
+            r#"\b['"]next-action(?:-id|-redirect)?['"]"#,
+            r"\baction\.id\s*===|actionManifest\b|actions\.json\b",
+        ];
+        let res = [jre!(HINTS[0]), jre!(HINTS[1]), jre!(HINTS[2]), jre!(HINTS[3])];
+        let lines = lines(content);
+        let mut hit_lines = Vec::new();
+        let mut labels: Vec<String> = Vec::new();
+        let mut first = None;
+        for (i, line) in lines.iter().enumerate() {
+            let Some(k) = res.iter().position(|re| re.is_match(line)) else { continue };
+            let label: String = HINTS[k].chars().take(40).collect();
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+            hit_lines.push(line_no(i));
+            first.get_or_insert_with(|| around(&lines, i, 2, 4));
+        }
+        match first {
+            Some(snippet) => {
+                let label = labels.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                vec![CandidateMatch::new("framework-server-action", &hit_lines, snippet, &label)]
+            }
+            None if by_path => vec![CandidateMatch::new(
+                "framework-server-action",
+                &[1],
+                span(&lines, 0, 5),
+                "action handler file (path)",
+            )],
+            None => Vec::new(),
+        }
     }
+
 }
