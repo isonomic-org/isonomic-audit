@@ -40,8 +40,38 @@ impl Matcher for SlackSigningVerification {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_SLACK =       /\bfrom\s+["'](?
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let has_slack = jre!(
+            r#"\bfrom\s+["'](?:@slack\/(?:bolt|web-api|events-api|interactive-messages|oauth)|slack-bolt)["']|\bSlackRequestVerifier\b|\bverifySlackRequest\b|\bslack_signing_secret\b|\bSLACK_SIGNING_SECRET\b"#
+        );
+        let path_hint = jre!(
+            r"(?:^|\/)(?:slack|bolt)(?:[-_./]|$)|\/slack-events|\/slack-actions|\/slack-commands|\/slack-interactivity",
+            "i"
+        );
+        if !has_slack.is_match(content) && !path_hint.is_match(file_path) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"\bexport\s+(?:async\s+)?function\s+(?:POST|GET|handle)\b"), "Slack-context HTTP handler"),
+            (jre!(r"\bnew\s+App\s*\(\s*\{[^}]*signingSecret\s*:", "m"), "Slack Bolt App construction"),
+            (jre!(r"\bapp\.\s*command\s*\("), "Slack Bolt slash-command handler"),
+            (jre!(r"\bapp\.\s*action\s*\("), "Slack Bolt action handler"),
+            (jre!(r"\bapp\.\s*event\s*\("), "Slack Bolt event handler"),
+            (jre!(r"\bapp\.\s*view\s*\("), "Slack Bolt view (modal) handler"),
+            (jre!(r"\bapp\.\s*shortcut\s*\("), "Slack Bolt shortcut handler"),
+            (jre!(r"\bawsLambdaReceiver\b|\bExpressReceiver\b|\bAwsLambdaReceiver\b"), "Slack Bolt receiver wiring"),
+            (jre!(r"\bverifySlackRequest\s*\("), "Manual Slack signature verification"),
+            (
+                jre!(r#"\bcrypto\.\s*createHmac\s*\(\s*["']sha256["'].*?(?:slack|signing)"#, "i"),
+                "Slack HMAC-SHA256 verification",
+            ),
+        ];
+        first_per_line("slack-signing-verification", &patterns, content, 1, 6)
     }
+
 }

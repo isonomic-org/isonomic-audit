@@ -43,8 +43,33 @@ impl Matcher for DrizzleMassAssignment {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_DRIZZLE = /\bfrom\s+["'](?:dri
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        if !jre!(r#"\bfrom\s+["'](?:drizzle-orm[^"']*|@repo\/db[^"']*)["']"#).is_match(content) {
+            return Vec::new();
+        }
+        // R1 splices UNTRUSTED's source into each pattern.
+        const U: &str = r"(?:req(?:uest)?\.body|body|payload|input|formData|data|json|args|params)";
+        let patterns = [
+            (
+                jre_dyn!(format!(r"\.values\s*\(\s*{U}\s*\)"), ""),
+                ".values(untrusted) — direct mass assignment",
+            ),
+            (
+                jre_dyn!(format!(r"\.values\s*\(\s*\{{\s*\.\.\.{U}\b"), ""),
+                ".values({ ...untrusted }) — spread mass assignment",
+            ),
+            (jre_dyn!(format!(r"\.set\s*\(\s*{U}\s*\)"), ""), ".set(untrusted) — update mass assignment"),
+            (
+                jre_dyn!(format!(r"\.set\s*\(\s*\{{\s*\.\.\.{U}\b"), ""),
+                ".set({ ...untrusted }) — spread update mass assignment",
+            ),
+        ];
+        first_per_line("drizzle-mass-assignment", &patterns, content, 2, 3)
     }
+
 }

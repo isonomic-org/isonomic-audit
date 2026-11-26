@@ -40,8 +40,37 @@ impl Matcher for SessionCookieConfig {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_AUTH_LIB =       /\bfrom\s+["'
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let has_auth = jre!(
+            r#"\bfrom\s+["'](?:better-auth|next-auth|@auth\/core|iron-session|lucia|@lucia-auth|@clerk\/(?:nextjs|backend))[^"']*["']|\bcookies\(\)\s*\.\s*set\s*\(|\bres\.\s*setHeader\s*\(\s*["']Set-Cookie"#,
+            "i"
+        );
+        if !has_auth.is_match(content) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"\bcookies\(\)\s*\.\s*set\s*\("), "next/headers cookies().set() — verify cookie options"),
+            (
+                jre!(r"\bres\.\s*cookie\s*\(|\bresponse\.\s*cookie\s*\("),
+                "res.cookie() — verify httpOnly+secure+sameSite",
+            ),
+            (
+                jre!(r"\bnew\s+(?:NextAuth|BetterAuth|Lucia)\s*\("),
+                "Auth library construction — review cookie config",
+            ),
+            (
+                jre!(r"\bsessionCookie\s*:\s*\{|\bcookieOptions\s*:\s*\{|\bcookies\s*:\s*\{"),
+                "Cookie options block",
+            ),
+            (jre!(r"\bironOptions\s*=\s*\{|\bironSession\s*\("), "iron-session config"),
+            (jre!(r#"\bsetHeader\s*\(\s*["']Set-Cookie["']"#), "Raw Set-Cookie header — verify flags"),
+        ];
+        first_per_line("session-cookie-config", &patterns, content, 1, 8)
     }
+
 }

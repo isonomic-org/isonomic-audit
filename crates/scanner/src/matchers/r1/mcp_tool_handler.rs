@@ -45,8 +45,29 @@ impl Matcher for McpToolHandler {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_MCP = /\bfrom\s+["']@modelcont
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        if !jre!(r#"\bfrom\s+["']@modelcontextprotocol\/sdk[^"']*["']|\bMcpServer\b|\bMcpAgent\b"#).is_match(content) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"\bserver\.\s*tool\s*\("), "MCP tool registration: server.tool(...)"),
+            (jre!(r"\bregisterTool\s*\("), "MCP registerTool(...)"),
+            (jre!(r"setRequestHandler\s*\(\s*CallToolRequestSchema"), "MCP CallTool handler"),
+            (
+                jre!(r"setRequestHandler\s*\(\s*ListToolsRequestSchema"),
+                "MCP ListTools handler — verify scope to authenticated client",
+            ),
+            (jre!(r"\bnew McpServer\s*\("), "MCP server construction site"),
+            (jre!(r"\bnew McpAgent\s*\("), "MCP agent construction site"),
+            (jre!(r"\bregisterResource\s*\(|\bserver\.\s*resource\s*\("), "MCP resource registration"),
+            (jre!(r"\bregisterPrompt\s*\(|\bserver\.\s*prompt\s*\("), "MCP prompt registration"),
+        ];
+        first_per_line("mcp-tool-handler", &patterns, content, 1, 5)
     }
+
 }
