@@ -4,10 +4,14 @@
 //! Isonomic Audit scanner: finds candidate code with regex matchers and
 //! merges the candidates into the record store (port of R1's scanner).
 
+pub mod gate;
 pub mod glob;
 pub mod jsre;
 pub mod matchers;
+pub mod scan;
+pub mod tech;
 pub mod util;
+pub mod walk;
 
 /// What every matcher module imports.
 pub(crate) mod prelude {
