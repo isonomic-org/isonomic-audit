@@ -1,0 +1,37 @@
+# Isonomic Audit
+
+An AI security review for Isonomic's own repositories, run in CI. Regex
+matchers find candidate code, a model investigates each candidate with
+read-only tools, a second pass re-checks what it found, and pull requests
+are gated on what survives.
+
+It is a Rust port of R1 (`docs/reference.md`), with the same pipeline and
+the same on-disk data format. The model is reached only through the
+Isonomic AI API, or a loopback model for development.
+
+## Layout
+
+| Crate | Role |
+|---|---|
+| `xtask` | Repository checks and fixture tools. |
+
+More crates land with each milestone (`docs/PROGRESS.md`).
+
+## Data
+
+A scanned repository keeps its state in `.isonomic-audit/`:
+
+```
+.isonomic-audit/
+  audit.toml                 config
+  data/<projectId>/
+    project.json  INFO.md  config.json
+    files/<source path>.json  one record per source file
+    runs/<runId>.json         one per run
+    reports/
+```
+
+## Rules
+
+See `CONTRIBUTING.md` for the working rules and `docs/status.md` for where things
+stand.
