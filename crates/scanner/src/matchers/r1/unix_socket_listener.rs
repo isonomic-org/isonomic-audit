@@ -44,8 +44,19 @@ impl Matcher for UnixSocketListener {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"_test\.go$").is_match(file_path) || jre!(r"(?:^|\/)gen\/").is_match(file_path) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r#"\bnet\.Listen\s*\(\s*"unix(?:packet|gram)?""#), "net.Listen unix socket"),
+            (jre!(r"\bnet\.ListenUnix\s*\("), "net.ListenUnix"),
+            (jre!(r"\bvsock\.(?:Listen|Dial|ListenContextID)\s*\("), "vsock listener/dial"),
+            (jre!(r#"\bnet\.ListenPacket\s*\(\s*"unix"#), "net.ListenPacket unix"),
+            (jre!(r"\bsyscall\.Umask\s*\("), "syscall.Umask (socket perm)"),
+            (jre!(r"\bos\.(?:Remove|RemoveAll)\s*\([^)]*[Ss]ocket"), "socket file removal"),
+            (jre!(r"\bfsnotify\.\w+|inotify\.|watcher\.Add\s*\("), "filesystem watcher"),
+        ];
+        labeled_lines("unix-socket-listener", &patterns, content, 4)
     }
+
 }

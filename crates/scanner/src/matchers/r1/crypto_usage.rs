@@ -132,7 +132,7 @@ impl Matcher for CryptoUsage {
                 "Python secrets",
             ),
         ];
-        labeled_lines("crypto-usage", &patterns, content)
+        labeled_lines("crypto-usage", &patterns, content, 5)
     }
 
 }

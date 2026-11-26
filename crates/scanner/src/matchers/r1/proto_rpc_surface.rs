@@ -43,9 +43,30 @@ impl Matcher for ProtoRpcSurface {
         ]
     }
 
-    fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+    fn matches(&self, content: &str, _file_path: &str) -> Vec<CandidateMatch> {
+        let patterns = [
+            (jre!(r"^\s*service\s+\w+\s*\{"), "service block"),
+            (jre!(r"^\s*rpc\s+\w+\s*\("), "rpc method"),
+            (
+                jre!(r"\b(?:source|destination|path|target_path|source_url|url|digest|command|arguments|args|env|environment|mode|owner|group|uid|gid|key_id|kernel_args|rootfs|cmdline)\s*=\s*\d+\s*;"),
+                "sensitive field",
+            ),
+        ];
+        let found = labeled_lines("proto-rpc-surface", &patterns, content, 3);
+        if !found.is_empty() {
+            return found;
+        }
+        // Fallback: message/enum-only files are still wire format.
+        let lines = lines(content);
+        let Some(i) = lines.iter().position(|l| jre!(r"^\s*(?:message|enum)\s+\w+").is_match(l)) else {
+            return Vec::new();
+        };
+        vec![CandidateMatch::new(
+            "proto-rpc-surface",
+            &[line_no(i)],
+            around(&lines, i, 1, 4),
+            "proto message/enum (no service block)",
+        )]
     }
+
 }

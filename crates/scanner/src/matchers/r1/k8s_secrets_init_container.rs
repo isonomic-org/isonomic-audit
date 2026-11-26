@@ -46,7 +46,7 @@ impl Matcher for K8sSecretsInitContainer {
             (jre!(r"\bdecrypted-env\b"), "decrypted-env volume reference"),
             (jre!(r"^\s*name\s*:\s*encrypted-v[12]-\S+"), "encrypted-v{1,2}-* secret name"),
         ];
-        labeled_lines("k8s-secrets-init-container", &patterns, content)
+        labeled_lines("k8s-secrets-init-container", &patterns, content, 5)
     }
 
 }

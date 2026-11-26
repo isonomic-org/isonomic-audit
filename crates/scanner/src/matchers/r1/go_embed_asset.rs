@@ -40,8 +40,30 @@ impl Matcher for GoEmbedAsset {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"_test\.go$").is_match(file_path) || jre!(r"(?:^|\/)gen\/").is_match(file_path) {
+            return Vec::new();
+        }
+        let embed = jre!(r"^\s*\/\/go:embed\s+(.+?)\s*$");
+        let lines = lines(content);
+        let mut hit_lines = Vec::new();
+        let mut labels: Vec<String> = Vec::new();
+        let mut first = None;
+        for (i, line) in lines.iter().enumerate() {
+            let Some(c) = embed.captures(line) else { continue };
+            hit_lines.push(line_no(i));
+            let label: String = c[1].chars().take(60).collect();
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+            first.get_or_insert_with(|| around(&lines, i, 2, 4));
+        }
+        match first {
+            Some(snippet) => {
+                let label = labels.iter().take(3).cloned().collect::<Vec<_>>().join(" | ");
+                vec![CandidateMatch::new("go-embed-asset", &hit_lines, snippet, &label)]
+            }
+            None => Vec::new(),
+        }
     }
+
 }

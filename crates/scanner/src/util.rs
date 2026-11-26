@@ -114,10 +114,10 @@ pub fn per_line_win(
 }
 
 /// One candidate for the whole file: every line where some pattern hits
-/// (first pattern per line), the first hit's snippet, and up to five
+/// (first pattern per line), the first hit's snippet, and up to `max`
 /// distinct labels in first-seen order joined by ", ". The shape of R1's
 /// wide-net matchers.
-pub fn labeled_lines(slug: &str, patterns: &[(&Regex, &str)], content: &str) -> Vec<CandidateMatch> {
+pub fn labeled_lines(slug: &str, patterns: &[(&Regex, &str)], content: &str, max: usize) -> Vec<CandidateMatch> {
     let lines = lines(content);
     let mut hit_lines = Vec::new();
     let mut labels: Vec<&str> = Vec::new();
@@ -133,7 +133,7 @@ pub fn labeled_lines(slug: &str, patterns: &[(&Regex, &str)], content: &str) -> 
     }
     match first {
         Some(snippet) => {
-            let label = labels.iter().take(5).copied().collect::<Vec<_>>().join(", ");
+            let label = labels.iter().take(max).copied().collect::<Vec<_>>().join(", ");
             vec![CandidateMatch::new(slug, &hit_lines, snippet, &label)]
         }
         None => Vec::new(),

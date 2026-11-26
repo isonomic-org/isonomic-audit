@@ -40,8 +40,34 @@ impl Matcher for ConnectrpcHandlerImpl {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"_test\.go$").is_match(file_path) || jre!(r"(?:^|\/)gen\/").is_match(file_path) {
+            return Vec::new();
+        }
+        let func_open = jre!(r"^\s*func\s*\([^)]+\)\s+[A-Z]\w*\s*\(");
+        let connect_type = jre!(r"\bconnect\.(?:Request|ClientStream|BidiStream|ServerStream)\b");
+        let lines = lines(content);
+        let mut hit_lines = Vec::new();
+        let mut first = None;
+        for (i, line) in lines.iter().enumerate() {
+            if !func_open.is_match(line) {
+                continue;
+            }
+            let window = span(&lines, i, i + 8);
+            if !jre!(r"\bcontext\.Context\b").is_match(&window) || !connect_type.is_match(&window) {
+                continue;
+            }
+            hit_lines.push(line_no(i));
+            first.get_or_insert_with(|| around(&lines, i, 1, 7));
+        }
+        match first {
+            Some(snippet) => vec![CandidateMatch::new(
+                "connectrpc-handler-impl",
+                &hit_lines,
+                snippet,
+                "ConnectRPC handler method body",
+            )],
+            None => Vec::new(),
+        }
     }
+
 }
