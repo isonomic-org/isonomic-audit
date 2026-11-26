@@ -36,6 +36,7 @@ isonomic-audit-core = { path = "crates/core" }
 isonomic-audit-scanner = { path = "crates/scanner" }
 isonomic-audit-model = { path = "crates/model" }
 isonomic-audit-testkit = { path = "crates/testkit" }
+isonomic-audit-agent = { path = "crates/agent" }
 # Pinned to a commit of isonomic-inference (docs/dependencies.md).
 isonomic-model-protocol = { git = "https://github.com/isonomic-org/isonomic-inference", rev = "354809646d26189764f0dac7ef877bcc76969b06" }
 

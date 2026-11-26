@@ -795,6 +795,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "isonomic-audit-agent"
+version = "0.1.0"
+dependencies = [
+ "isonomic-audit-core",
+ "isonomic-audit-model",
+ "isonomic-audit-scanner",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "isonomic-audit-core"
 version = "0.1.0"
 dependencies = [
