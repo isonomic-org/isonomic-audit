@@ -41,9 +41,18 @@ impl Matcher for TfIamWildcard {
         ]
     }
 
-    fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+    fn matches(&self, content: &str, _file_path: &str) -> Vec<CandidateMatch> {
+        let patterns = [
+            (jre!(r#"^\s*actions\s*=\s*\[\s*['"]\*['"]\s*\]"#, "i"), r#"actions = ["*"]"#),
+            (jre!(r#"['"]Action['"]\s*:\s*['"]\*['"]"#, "i"), r#"Action = "*" (JSON)"#),
+            (jre!(r#"^\s*resources\s*=\s*\[\s*['"]\*['"]\s*\]"#, "i"), r#"resources = ["*"]"#),
+            (jre!(r#"['"]Resource['"]\s*:\s*['"]\*['"]"#, "i"), r#"Resource = "*" (JSON)"#),
+            (jre!(r#"['"]Principal['"]\s*:\s*['"]\*['"]"#, "i"), r#"Principal = "*" (JSON)"#),
+            (jre!(r#"['"]AWS['"]\s*:\s*['"]\*['"]"#, "i"), r#""AWS": "*" trust"#),
+            (jre!(r#"\bidentifiers\s*=\s*\[\s*['"]\*['"]\s*\]"#, "i"), r#"identifiers = ["*"]"#),
+            (jre!(r#"\bassume_role_policy\s*=\s*[^"]*\bAWS['"]\s*:\s*['"]\*['"]"#, "i"), "assume_role with AWS:*"),
+        ];
+        labeled_lines("tf-iam-wildcard", &patterns, content, 4)
     }
+
 }

@@ -50,9 +50,40 @@ impl Matcher for GithubWorkflowSecurity {
         ]
     }
 
-    fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const lines = content.split("\n");
-        let _ = (content, file_path);
-        Vec::new()
+    fn matches(&self, content: &str, _file_path: &str) -> Vec<CandidateMatch> {
+        let patterns = [
+            (jre!(r"^\s*-\s*pull_request_target\b|^\s*pull_request_target\s*:"), "pull_request_target trigger"),
+            (jre!(r"^\s*-\s*workflow_run\b|^\s*workflow_run\s*:"), "workflow_run trigger"),
+            (
+                jre!(r"\buses\s*:\s*[\w-]+\/[\w./-]+@(?:main|master|v?\d+|develop)\s*$", "m"),
+                "unpinned action ref (branch/major-tag)",
+            ),
+            (
+                jre!(r"\$\{\{\s*github\.event\.(?:pull_request|head_commit|comment|issue|review)\.\w+"),
+                "github.event interpolation in run:",
+            ),
+            (jre!(r"\$\{\{\s*github\.head_ref\s*\}\}"), "github.head_ref in script"),
+            (jre!(r"\bsecrets\.[A-Z_][A-Z0-9_]+"), "secret reference"),
+            (jre!(r"^\s*permissions\s*:\s*write-all\b"), "permissions: write-all"),
+            (jre!(r"\bid-token\s*:\s*write\b"), "id-token: write (OIDC)"),
+            (jre!(r"\brun\s*:\s*\|.*\$\{\{[^}]*\}\}", "s"), "run block interpolating expression"),
+            (jre!(r"\bcurl\s+[^|]*\|\s*(?:sh|bash)\b"), "curl | sh in workflow"),
+        ];
+        let found = labeled_lines("github-workflow-security", &patterns, content, 4);
+        if !found.is_empty() {
+            return found;
+        }
+        // Fallback: any workflow file is part of the supply chain.
+        let lines = lines(content);
+        let Some(i) = lines.iter().position(|l| jre!(r"^\s*(?:on|jobs|name)\s*:").is_match(l)) else {
+            return Vec::new();
+        };
+        vec![CandidateMatch::new(
+            "github-workflow-security",
+            &[line_no(i)],
+            span(&lines, i, i + 5),
+            "GitHub workflow file (path-based, no specific risk pattern)",
+        )]
     }
+
 }
