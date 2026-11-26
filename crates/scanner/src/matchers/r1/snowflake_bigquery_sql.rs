@@ -37,8 +37,35 @@ impl Matcher for SnowflakeBigquerySql {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_ANALYTICS =       /\bfrom\s+["
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        let has = jre!(
+            r#"\bfrom\s+["'](?:snowflake-sdk|@google-cloud\/bigquery|@clickhouse\/client|@clickhouse\/client-web|@databricks\/sql|duckdb|@duckdb\/[^"']*)["']"#
+        );
+        if !has.is_match(content) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"\bsqlText\s*:\s*`[^`]*\$\{"), "Snowflake sqlText with template interpolation"),
+            (jre!(r#"\bsqlText\s*:\s*["'][^"']*["']\s*\+"#), "Snowflake sqlText with string concatenation"),
+            (
+                jre!(r"\bcreateQueryJob\s*\(\s*\{[^}]*query\s*:\s*`[^`]*\$\{"),
+                "BigQuery createQueryJob with template interpolation",
+            ),
+            (
+                jre!(r"\b(?:bigquery|bq|clickhouse|client|connection)\.\s*query\s*\(\s*\{?\s*(?:query\s*:\s*)?`[^`]*\$\{"),
+                "Analytics .query() with template interpolation",
+            ),
+            (
+                jre!(r"\b(?:connection|conn|client|db)\.\s*execute\s*\(\s*`[^`]*\$\{"),
+                ".execute() with template interpolation in analytics context",
+            ),
+        ];
+        first_per_line("snowflake-bigquery-sql", &patterns, content, 1, 3)
     }
+
 }

@@ -113,6 +113,25 @@ pub fn per_line_win(
     out
 }
 
+/// One candidate per line where some pattern hits, labelled by the first
+/// pattern that does, with the snippet window of [`hit_win`].
+pub fn first_per_line(
+    slug: &str,
+    patterns: &[(&Regex, &str)],
+    content: &str,
+    before: usize,
+    after: usize,
+) -> Vec<CandidateMatch> {
+    let lines = lines(content);
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        if let Some((_, label)) = patterns.iter().find(|(re, _)| re.is_match(line)) {
+            out.push(hit_win(slug, &lines, i, before, after, label));
+        }
+    }
+    out
+}
+
 /// One candidate for the whole file: every line where some pattern hits
 /// (first pattern per line), the first hit's snippet, and up to `max`
 /// distinct labels in first-seen order joined by ", ". The shape of R1's

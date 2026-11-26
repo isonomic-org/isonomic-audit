@@ -41,8 +41,28 @@ impl Matcher for DrizzleRawSql {
     }
 
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch> {
-        // PORT-PENDING: statement const HAS_DRIZZLE =       /\bfrom\s+["']
-        let _ = (content, file_path);
-        Vec::new()
+        if jre!(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$").is_match(file_path)
+            || jre!(r"\.d\.ts$").is_match(file_path)
+            || jre!(r"node_modules").is_match(file_path)
+        {
+            return Vec::new();
+        }
+        if !jre!(r#"\bfrom\s+["'](?:drizzle-orm[^"']*|@repo\/db[^"']*|drizzle-zod|drizzle-kit)["']"#).is_match(content) {
+            return Vec::new();
+        }
+        let patterns = [
+            (jre!(r"\bsql\.\s*raw\s*\("), "sql.raw() — bypasses parameterization"),
+            (jre!(r"\bsql\.\s*unsafe\s*\("), "sql.unsafe() — bypasses parameterization"),
+            (
+                jre!(r"\bsql`[^`]*\$\{[^}]*\+[^}]*\}"),
+                "sql`` interpolates concatenated string — verify parameter binding",
+            ),
+            (
+                jre!(r"\bsql`[^`]*\$\{`[^`]*\$\{"),
+                "sql`` interpolates concatenated string — verify parameter binding",
+            ),
+        ];
+        first_per_line("drizzle-raw-sql", &patterns, content, 1, 3)
     }
+
 }
