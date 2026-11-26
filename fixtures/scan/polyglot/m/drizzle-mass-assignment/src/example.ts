@@ -1,0 +1,16 @@
+import { users } from "drizzle-orm";
+await db.insert(users).values(req.body);
+import { users } from "drizzle-orm";
+await db.insert(users).values({ ...req.body });
+import { posts } from "drizzle-orm";
+await db.insert(posts).values(payload);
+import { posts } from "drizzle-orm";
+await db.insert(posts).values({ ...input });
+import { users } from "drizzle-orm";
+await db.update(users).set(body);
+import { users } from "drizzle-orm";
+await db.update(users).set({ ...request.body });
+import { users } from "@repo/db";
+await db.insert(users).values({ ...formData });
+import { users } from "drizzle-orm";
+await db.update(users).set({ ...data });

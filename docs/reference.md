@@ -16,7 +16,7 @@ what changed in R1 between the two commits.
 
 ## How to port
 
-1. Read the R1 files a module names (architecture v0.2, section 4) at the pin.
+1. Read the R1 files a module names (architecture v0.3, section 4) at the pin.
 2. Write the Rust equivalent with the same behaviour, field names and edge
    cases. R1's code wins over its docs and over the spec's summaries of it.
 3. Only the spec's "Isonomic change" items differ. Each one is listed below
@@ -35,6 +35,22 @@ what changed in R1 between the two commits.
 | `matchers.only` and `matchers.exclude` are applied (R1 documents them but its code at the pin does not read them) | `crates/core/src/config.rs` |
 | Extension points are compiled-in traits, not loaded plugins | `crates/core/src/registry.rs` |
 | A backend-specific stderr field on analysis entries is kept as read and never written | `crates/core/src/types.rs` |
+| The walk ignores `.isonomic-audit/data` in place of R1's own data directory | `crates/scanner/src/walk.rs` |
+| Symlinked directories are never entered; a symlinked file is kept only when its target is inside the root | `crates/scanner/src/walk.rs` |
+| Regexes run on a linear-time engine; R1's JavaScript patterns are translated, and look-behind is emulated in code | `crates/scanner/src/jsre.rs`, matchers |
+| Project matchers are declarative TOML in `.isonomic-audit/matchers/*.toml`, one spec per file, R1's field names and validation; no code plugins | `crates/scanner/src/declarative.rs` |
+| The Isonomic pack (seven Rust matchers) runs after R1's built-ins, kept in its own directory | `crates/scanner/src/matchers/isonomic/` |
+| `init` writes `.isonomic-audit/audit.toml` in the codebase (or adds to one above the current directory); no workspace, package install or interactive setup | `crates/cli/src/commands/init.rs` |
+| CLI colours go to a terminal only and honour `NO_COLOR` | `crates/cli/src/style.rs` |
+
+## Matcher data
+
+R1's matchers name frameworks, libraries and services in their regexes,
+labels, descriptions and examples (a route helper, a package name, a
+hosted endpoint). These are kept verbatim: they are what the matchers
+match, and changing them would change behaviour. The rule against naming
+outside products applies to this repository's own prose, not to matcher
+data copied from R1 or to the fixtures built from it.
 
 ## Where R1's code differs from the spec's summary
 

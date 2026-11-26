@@ -1,0 +1,13 @@
+local s = os.getenv("API_SECRET")
+local s = os.getenv("HMAC_SECRET")
+local k = os.getenv("DB_MASTER_KEY")
+local k = os.getenv("KMS_MASTER_KEY")
+local a = os.getenv("AWS_SECRET_ACCESS_KEY")
+local p = os.getenv("RSA_PRIVATE_KEY")
+s := os.Getenv("API_SECRET")
+k := os.Getenv("DB_MASTER_KEY")
+a := os.Getenv("AWS_SECRET_ACCESS_KEY")
+const s = process.env.JWT_SECRET;
+const j = process.env.JWE_SECRET;
+const p = process.env.PURGE_API_SECRET;
+const c = process.env.COSMOSDB_MASTER_KEY;

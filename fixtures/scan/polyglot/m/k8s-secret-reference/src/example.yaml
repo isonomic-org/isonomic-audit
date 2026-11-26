@@ -1,0 +1,33 @@
+env:
+  - name: DB_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: db
+        key: password
+volumes:
+  - name: certs
+    secret:
+      secretName: tls-certs
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db
+type: Opaque
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: db
+metadata:
+  annotations:
+    vault.hashicorp.com/agent-inject: "true"
+spec:
+  containers:
+    - image: ghcr.io/example/secrets-init-container:v1
+      name: init
+apiVersion: v1
+kind: Secret
+stringData:
+  password: hunter2-very-secret
+env:
+  - name: API_TOKEN
+    value: "AKIAIOSFODNN7EXAMPLE_aws_access_key"

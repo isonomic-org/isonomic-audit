@@ -1,0 +1,25 @@
+service ControllerService {
+  rpc ExecCommand(ExecRequest) returns (ExecResponse);
+}
+service Sandbox {
+  rpc Run(RunRequest) returns (RunResponse);
+  rpc Stream(StreamRequest) returns (stream Event);
+}
+message ExecRequest {
+  string command = 1;
+  repeated string args = 2;
+  string path = 3;
+}
+message FileOp {
+  string source = 1;
+  string destination = 2;
+  uint32 mode = 3;
+}
+message Image {
+  string url = 1;
+  string digest = 2;
+}
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_RW = 1;
+}

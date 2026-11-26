@@ -1,0 +1,11 @@
+const subreq = headers.get('x-middleware-subrequest');
+res.headers.set('x-middleware-rewrite', target);
+res.headers.set('x-middleware-redirect', loc);
+if (req.headers.get('x-middleware-prefetch')) return;
+headers['x-next-prerender-bypass'] = token;
+const tags = res.headers.get('x-next-cache-tags');
+if (req.headers['__Next-Action']) handle();
+const id = req.headers.get('next-action-id');
+const tree = req.headers.get('next-router-state-tree');
+if (req.headers.get('rsc')) return rscResponse();
+const original = req.headers.get('next-url');

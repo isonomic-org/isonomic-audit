@@ -90,7 +90,7 @@ pub fn by_slugs(all: &[Arc<dyn Matcher>], slugs: &[String]) -> Vec<Arc<dyn Match
 }
 
 /// The glob patterns that keep the tool's own data out of a scan: R1's
-/// `deepsecDataIgnoreGlobs`. Only project directories whose `project.json`
+/// data-ignore globs. Only project directories whose `project.json`
 /// names them are ignored, under the active data root and under `root/data`.
 pub fn data_ignore_globs(root: &Path, data_root: &Path) -> Vec<String> {
     let abs_root = std::path::absolute(root).unwrap_or_else(|_| root.to_owned());

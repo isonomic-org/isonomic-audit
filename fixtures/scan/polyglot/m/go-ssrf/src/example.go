@@ -1,0 +1,7 @@
+resp, err := http.Get(baseURL + path)
+resp, err := http.Post(host + "/api", "application/json", body)
+resp, err := http.Head("https://" + target)
+req, err := http.NewRequest("GET", fmt.Sprintf("https://%s/api", host), nil)
+req, err := http.NewRequest("POST", baseURL + path, body)
+u, err := url.Parse(scheme + "://" + host)
+endpoint := fmt.Sprintf("https://api.example.com/users/%s", userID)

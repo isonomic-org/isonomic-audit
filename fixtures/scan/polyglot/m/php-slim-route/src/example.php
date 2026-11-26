@@ -1,0 +1,12 @@
+$app->get('/users', function ($request, $response) { return $response; });
+$app->post("/login", LoginAction::class);
+$app->put('/items/{id}', $handler);
+$app->patch('/items/{id}', $handler);
+$app->delete('/items/{id}', $handler);
+$app->any('/health', $healthHandler);
+$app->map(['GET', 'POST'], '/x', $h);
+$app->group('/api', function ($group) { /* ... */ })->add(new AuthMiddleware());
+$app->add(new SessionMiddleware($settings));
+$body = $request->getParsedBody();
+$id = $request->getAttribute('id');
+$q = $request->getQueryParams();

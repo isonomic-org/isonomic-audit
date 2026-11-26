@@ -1,0 +1,8 @@
+r := mux.NewRouter()
+r.HandleFunc("/users", listUsers)
+router.HandleFunc("/login", login).Methods("POST")
+s.HandleFunc("/items/{id}", updateItem).Methods("PUT")
+r.HandleFunc("/items/{id}", patchItem).Methods("PATCH")
+r.HandleFunc("/items/{id}", deleteItem).Methods("DELETE")
+api := r.PathPrefix("/api").Subrouter()
+vars := mux.Vars(r)

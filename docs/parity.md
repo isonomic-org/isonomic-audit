@@ -40,3 +40,56 @@ Allowed differences, each explained:
   R1's.
 - One record in R1's directory was last written by something other than R1
   (it escapes non-ASCII characters). It is held to the content check only.
+
+## Scanner (Milestone 1 gate)
+
+Three layers of vectors, each computed by R1's own code at the pin from an
+R1 checkout with its packages installed. The tests need no R1 checkout.
+
+1. **Globs** (`crates/scanner/tests/glob_vectors.rs`). Every pattern R1's
+   scanner uses, plus edge cases, against a path table, with and without
+   dot-file matching. Rebuild: `tsx xtask/r1/glob-vectors.mts <R1> crates/scanner/tests/vectors`.
+2. **Matchers** (`crates/scanner/tests/matcher_vectors.rs`). Per matcher, a
+   hash of its candidates over a corpus built from every matcher's
+   examples at R1's sample paths and at eight other paths. All 198 match.
+   Rebuild: `tsx xtask/r1/matcher-vectors.mts <R1> crates/scanner/tests/vectors/matchers.json`.
+3. **Whole scans** (`crates/scanner/tests/scan_vectors.rs`). R1's `scan()`
+   over the committed fixtures in `fixtures/scan/`: R1's own
+   `vulnerable-app` fixture, and a polyglot tree holding every matcher's
+   examples at its sample path. The polyglot tree is scanned twice, with
+   the default selection (some gates open, most shut) and with every slug
+   named. Each case checks detected tech, active and dormant matchers, the
+   file count, the language table and every record's candidates.
+
+```
+cargo xtask scan-vectors <R1 checkout>      # rebuilds fixtures/scan and the vectors
+```
+
+The same check over any real codebase, not committed:
+
+```
+cargo xtask scan-vectors <R1 checkout> --extra=<dir>
+ISONOMIC_AUDIT_SCAN_VECTORS=$PWD/target/scan-vectors/cases \
+  cargo test -p isonomic-audit-scanner --test scan_vectors
+```
+
+Run over R1's own checkout at the pin (321 TypeScript files, 280 records)
+on 26 Nov 2026: identical.
+
+Allowed differences, none of which the fixtures exercise:
+
+- The data directory ignored in every walk is `.isonomic-audit/data`, not
+  R1's own.
+- A symlinked directory is never entered, and a symlinked file is kept
+  only when its target is inside the root. R1 follows the glob library's
+  default.
+- Regexes are run by a linear-time engine after translation from
+  JavaScript syntax (`crates/scanner/src/jsre.rs`); a pattern the
+  translator cannot express exactly is refused at build time, and none of
+  the 198 is. Look-behind in R1's patterns is emulated in code, per
+  matcher.
+
+Other Milestone 1 checks: every example of every built-in fires; a tree
+scanned twice keeps every candidate; every built-in over a pathological
+input set stays inside its time budget; 2,000 files scan in under 15 s
+(about 1 s in a release build).

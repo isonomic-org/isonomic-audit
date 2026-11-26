@@ -1,0 +1,12 @@
+const merged = Object.assign({}, req.body);
+Object.assign({ }, params, defaults);
+const out = _.merge({}, defaults, req.body);
+lodash.merge(target, source);
+import { merge } from "lodash/merge";
+const out = lodash.merge(target, userInput);
+deepMerge(target, payload);
+_.defaultsDeep(opts, userOpts);
+defaultsDeep(target, source);
+obj[req.query] = "value";
+body[userKey] = req.params.id;
+params[someKey] = 1;

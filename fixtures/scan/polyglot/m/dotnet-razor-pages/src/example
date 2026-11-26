@@ -1,0 +1,11 @@
+public class IndexModel : PageModel
+public class LoginModel : PageModel {
+public Task OnGet() {
+public Task<IActionResult> OnPost() {
+public async Task OnGetAsync() {
+public async Task<IActionResult> OnPostAsync() {
+public async Task OnPutAsync() {
+public Task<IActionResult> OnDeleteAsync() {
+[BindProperty]
+[BindProperty(SupportsGet = true)]
+[ValidateAntiForgeryToken]

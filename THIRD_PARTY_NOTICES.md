@@ -29,3 +29,8 @@ permits.
 Test fixtures under `crates/core/tests/fixtures/r1-data/` were derived from
 the data directory kept in R1's repository at the commit above, with names
 and people replaced.
+
+`fixtures/scan/vulnerable-app/` is a copy of R1's `fixtures/vulnerable-app`
+at the commit above. `fixtures/scan/polyglot/` is generated from the
+examples in R1's matchers at that commit (`xtask/r1/scan-vectors.mts`).
+Both are used only as test input.

@@ -1,0 +1,10 @@
+if (req.headers["x-automated-test"]) skip();
+if (req.headers["x-test-bypass"]) return next();
+if (headers.get("x-debug")) bypass();
+if (req.headers["x-internal"]) skipAuth();
+if (req.headers["x-bypass"]) disable();
+if (req.headers["x-skip-auth"]) return next();
+if (req.headers["x-no-rate-limit"]) skip();
+if (req.headers["x-admin"]) bypass();
+if ("test" === headers["x-mode"]) return true;
+if (headers["x-something"] === "test") skip();

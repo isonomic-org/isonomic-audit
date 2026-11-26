@@ -1,0 +1,12 @@
+register_rest_route('myplugin/v1', '/items', ['methods' => 'GET', 'callback' => 'my_cb']);
+register_rest_route( 'myplugin/v1', '/users/(?P<id>\d+)', array( 'methods' => 'POST', 'callback' => 'cb' ) );
+add_action('wp_ajax_save_settings', 'my_save_settings');
+add_action("wp_ajax_nopriv_get_data", 'public_get_data');
+add_shortcode('my_widget', 'render_my_widget');
+add_shortcode("featured_posts", "render_featured");
+register_rest_route('ns/v1', '/public', ['permission_callback' => '__return_true', 'callback' => 'cb']);
+$id = $_GET['id'];
+$body = $_POST;
+$ua = $_SERVER['HTTP_USER_AGENT'];
+$token = $_COOKIE['token'];
+$val = $_REQUEST['x'];

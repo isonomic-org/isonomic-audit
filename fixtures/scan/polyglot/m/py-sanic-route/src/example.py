@@ -1,0 +1,11 @@
+@app.route("/")
+@bp.route("/items", methods=["GET", "POST"])
+@blueprint.route("/x")
+@app.get("/health")
+@app.post('/login')
+@bp.put("/items/<id:int>")
+@app.websocket("/ws")
+app = Sanic("my-app")
+data = request.json
+name = request.args.get("name")
+f = request.files.get("upload")

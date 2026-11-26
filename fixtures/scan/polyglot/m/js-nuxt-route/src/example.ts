@@ -1,0 +1,7 @@
+export default defineEventHandler(async (event) => {})
+export default eventHandler((event) => ({ ok: true }))
+const id = getRouterParam(event, "id")
+const params = getRouterParams(event)
+const q = getQuery(event)
+const body = await readBody(event)
+throw createError({ statusCode: 401, message: "nope" })

@@ -1,0 +1,14 @@
+import jsforce from "jsforce";
+await conn.query(`SELECT Id FROM Account WHERE Name = '${name}'`);
+import jsforce from "jsforce";
+await conn.queryAll(`SELECT Id FROM Lead WHERE Email = '${email}'`);
+import jsforce from "jsforce";
+await conn.query("SELECT Id FROM Account WHERE Id = " + id);
+import { Connection } from "@jsforce/jsforce-node";
+await sf.query(`SELECT Id FROM Account WHERE Id = '${id}'`);
+import jsforce from "jsforce";
+await tooling.query(`SELECT Id FROM ApexClass WHERE Name = '${name}'`);
+import { something } from "@salesforce/api";
+const soql = `SELECT Id FROM Account WHERE Name = '${name}'`;
+import jsforce from "jsforce";
+await sfConn.queryMore(`SELECT Id FROM Lead WHERE Status = '${status}'`);

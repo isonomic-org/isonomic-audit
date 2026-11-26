@@ -1,0 +1,11 @@
+app.router.add_get("/users", handler)
+app.router.add_post("/login", login_handler)
+app.router.add_put("/items/{id}", update_item)
+app.router.add_route("GET", "/x", handle)
+@routes.get("/health")
+@routes.post('/submit')
+   @routes.view("/items")
+app = web.Application(middlewares=[auth_middleware])
+data = await request.json()
+q = request.query.get("q")
+pk = request.match_info["id"]

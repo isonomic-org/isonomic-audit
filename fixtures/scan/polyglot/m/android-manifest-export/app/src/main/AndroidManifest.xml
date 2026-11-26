@@ -1,0 +1,11 @@
+<activity android:name=".MainActivity" android:exported="true"/>
+<service android:name=".SyncService" android:exported="true"/>
+<receiver android:name=".BootReceiver" android:exported="true"/>
+<provider android:name=".DataProvider" android:exported="true" android:authorities="com.example"/>
+<intent-filter>
+    <action android:name="android.intent.action.VIEW"/>
+</intent-filter>
+<activity android:name=".X" android:permission="com.example.PERM"/>
+<service android:name=".S" android:permission="android.permission.BIND_JOB_SERVICE"/>
+<data android:scheme="myapp"/>
+<data android:scheme="https" android:host="example.com"/>

@@ -1,0 +1,14 @@
+import snowflake from "snowflake-sdk";
+connection.execute({ sqlText: `SELECT * FROM users WHERE id = ${id}` });
+import snowflake from "snowflake-sdk";
+connection.execute({ sqlText: "SELECT * FROM users WHERE id = " + id });
+import { BigQuery } from "@google-cloud/bigquery";
+await bigquery.query(`SELECT * FROM users WHERE id = ${id}`);
+import { BigQuery } from "@google-cloud/bigquery";
+await bigquery.createQueryJob({ query: `SELECT * FROM ${tableName}` });
+import { createClient } from "@clickhouse/client";
+await clickhouse.query(`SELECT * FROM users WHERE id = ${id}`);
+import { createClient } from "@clickhouse/client";
+await client.query({ query: `SELECT * FROM ${table}` });
+import duckdb from "duckdb";
+await connection.execute(`SELECT * FROM ${table}`);
