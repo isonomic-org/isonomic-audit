@@ -22,6 +22,11 @@ use crate::glob::{Glob, GlobError};
 use crate::tech::{DetectedTech, detect_tech, read_tech_json, write_tech_json};
 use crate::walk::{IGNORE_DIRS, IgnoreSet, filter_files, walk_files};
 
+mod lang;
+
+pub use lang::LanguageStats;
+use lang::language_stats;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ScanError {
     #[error("No matchers selected")]
@@ -39,9 +44,25 @@ pub enum ScanError {
 /// Progress events, as R1's `ScanProgress`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScanProgress {
-    MatcherStarted { slug: String, message: String },
-    MatcherDone { slug: String, matches: usize, message: String },
-    FileScanned { file_path: String, matches: usize, message: String },
+    /// `index` and `total` (1-based) are set for matchers, not for globs.
+    MatcherStarted {
+        slug: String,
+        message: String,
+        index: Option<usize>,
+        total: Option<usize>,
+    },
+    MatcherDone {
+        slug: String,
+        matches: usize,
+        message: String,
+        index: Option<usize>,
+        total: Option<usize>,
+    },
+    FileScanned {
+        file_path: String,
+        matches: usize,
+        message: String,
+    },
 }
 
 /// Matchers merged as R1's registry does: a later matcher with the same
@@ -149,44 +170,6 @@ pub fn merge_candidates(record: &mut FileRecord, found: Vec<CandidateMatch>) {
             record.candidates.push(m);
         }
     }
-}
-
-/// Per-language counts, as R1's `LanguageStats`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LanguageStats {
-    pub language: &'static str,
-    pub scanned_files: usize,
-    pub candidates: usize,
-    pub match_rate: f64,
-}
-
-const LANGUAGE_EXTENSIONS: &[(&str, &[&str])] = &[
-    ("typescript", &[".ts", ".tsx", ".cts", ".mts"]),
-    ("javascript", &[".js", ".jsx", ".cjs", ".mjs"]),
-    ("python", &[".py"]),
-    ("ruby", &[".rb"]),
-    ("php", &[".php"]),
-    ("go", &[".go"]),
-    ("rust", &[".rs"]),
-    ("java", &[".java"]),
-    ("kotlin", &[".kt", ".kts"]),
-    ("csharp", &[".cs"]),
-    ("lua", &[".lua"]),
-    ("terraform", &[".tf"]),
-];
-
-/// Node's `path.extname(p).toLowerCase()`.
-fn extname(p: &str) -> String {
-    let base = p.rsplit('/').next().unwrap_or(p);
-    match base.rfind('.') {
-        Some(i) if i > 0 => base[i..].to_lowercase(),
-        _ => String::new(),
-    }
-}
-
-fn language_of(p: &str) -> Option<&'static str> {
-    let ext = extname(p);
-    LANGUAGE_EXTENSIONS.iter().find(|(_, exts)| exts.contains(&ext.as_str())).map(|(l, _)| *l)
 }
 
 pub struct ScanParams<'a> {
@@ -333,32 +316,48 @@ fn run_driver(
         p.sort_unstable();
         p.join("|")
     };
+    // R1 sorts each matcher's patterns in place while keying, so the
+    // message shows the first matcher's patterns sorted.
+    let mut order: Vec<(String, Vec<&str>)> = Vec::new();
     for m in matchers {
         let key = key_of(m.as_ref());
-        if groups.contains_key(&key) {
-            continue;
+        if !order.iter().any(|(k, _)| *k == key) {
+            let mut p: Vec<&str> = m.file_patterns().to_vec();
+            p.sort_unstable();
+            order.push((key, p));
         }
+    }
+    let unique = order.len();
+    for (done, (key, patterns)) in order.into_iter().enumerate() {
+        let more = if patterns.len() > 3 { "..." } else { "" };
+        let shown = patterns.iter().take(3).copied().collect::<Vec<_>>().join(", ");
         progress(ScanProgress::MatcherStarted {
             slug: "glob".into(),
-            message: format!("Globbing pattern: {key}"),
+            message: format!("Globbing pattern {}/{unique}: {shown}{more}", done + 1),
+            index: None,
+            total: None,
         });
-        let globs: Vec<Glob> =
-            m.file_patterns().iter().filter_map(|p| Glob::new(p, false).ok()).collect();
+        let globs: Vec<Glob> = patterns.iter().filter_map(|p| Glob::new(p, false).ok()).collect();
         let files = filter_files(&universe, &globs);
         progress(ScanProgress::MatcherDone {
             slug: "glob".into(),
             matches: files.len(),
             message: format!("Found {} files", files.len()),
+            index: None,
+            total: None,
         });
         groups.insert(key, files);
     }
 
     let mut contents: HashMap<String, Option<String>> = HashMap::new();
     let mut upserted: BTreeMap<String, FileRecord> = BTreeMap::new();
-    for m in matchers {
+    let total = matchers.len();
+    for (mi, m) in matchers.iter().enumerate() {
         progress(ScanProgress::MatcherStarted {
             slug: m.slug().to_owned(),
             message: format!("Running matcher: {}", m.slug()),
+            index: Some(mi + 1),
+            total: Some(total),
         });
         let mut count = 0;
         for rel in &groups[&key_of(m.as_ref())] {
@@ -393,66 +392,14 @@ fn run_driver(
             slug: m.slug().to_owned(),
             matches: count,
             message: format!("Matcher {}: {count} match(es)", m.slug()),
+            index: Some(mi + 1),
+            total: Some(total),
         });
     }
     for record in upserted.values() {
         store.write_file_record(record)?;
     }
     Ok(upserted.into_values().collect())
-}
-
-fn language_stats(
-    root: &Path,
-    records: &[FileRecord],
-    data_globs: &[String],
-    ignore_paths: &[String],
-) -> Result<Vec<LanguageStats>, ScanError> {
-    const BASE: &[&str] = &["**/node_modules/**", "**/.git/**", "**/.isonomic-audit/data/**"];
-    const REST: &[&str] = &[
-        "**/dist/**",
-        "**/build/**",
-        "**/.next/**",
-        "**/coverage/**",
-        "**/.turbo/**",
-        "**/vendor/**",
-        "**/__tests__/**",
-        "**/test/**",
-        "**/tests/**",
-        "**/*.test.*",
-        "**/*.spec.*",
-        "**/fixtures/**",
-    ];
-    let ignore: Vec<String> = BASE
-        .iter()
-        .map(|s| (*s).to_owned())
-        .chain(data_globs.iter().cloned())
-        .chain(REST.iter().map(|s| (*s).to_owned()))
-        .chain(ignore_paths.iter().cloned())
-        .collect();
-    let files = walk_files(root, &IgnoreSet::new(&ignore)?);
-    let mut by_lang: HashMap<&str, usize> = HashMap::new();
-    for r in records {
-        if let Some(l) = language_of(&r.file_path) {
-            *by_lang.entry(l).or_default() += 1;
-        }
-    }
-    let mut out = Vec::new();
-    for (lang, exts) in LANGUAGE_EXTENSIONS {
-        let globs: Vec<Glob> =
-            exts.iter().filter_map(|e| Glob::new(&format!("**/*{e}"), false).ok()).collect();
-        let scanned = filter_files(&files, &globs).len();
-        if scanned == 0 {
-            continue;
-        }
-        let candidates = by_lang.get(lang).copied().unwrap_or(0);
-        out.push(LanguageStats {
-            language: lang,
-            scanned_files: scanned,
-            candidates,
-            match_rate: candidates as f64 / scanned as f64,
-        });
-    }
-    Ok(out)
 }
 
 pub struct ScanFilesParams<'a> {

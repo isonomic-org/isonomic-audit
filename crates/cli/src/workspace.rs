@@ -1,0 +1,110 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Config, data root and project resolution (R1's `load-config.ts`,
+//! `resolve-project-id.ts`, `require-dir.ts` and scan's root lookup).
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use isonomic_audit_core::config::{
+    CONFIG_DIR, CONFIG_FILE, LoadedConfig, load_config, validate_project_id,
+};
+use isonomic_audit_core::paths::DataRoot;
+use isonomic_audit_core::store::Store;
+
+/// The loaded config (if any) and the store it selects.
+pub struct Workspace {
+    pub config: Option<LoadedConfig>,
+    pub store: Store,
+}
+
+impl Workspace {
+    /// Finds `.isonomic-audit/audit.toml` from the current directory up.
+    /// The data root is `$ISONOMIC_AUDIT_DATA_ROOT`, else the config's
+    /// `dataDir` (relative to the config), else `.isonomic-audit/data`.
+    pub fn load() -> Result<Workspace> {
+        let cwd = std::env::current_dir().context("reading the current directory")?;
+        let config = load_config(&cwd)?;
+        let configured = config.as_ref().map(|c| c.data_root().to_string_lossy().into_owned());
+        let store = Store::new(DataRoot::from_env(configured.as_deref()));
+        Ok(Workspace { config, store })
+    }
+
+    /// R1's `resolveProjectId`.
+    pub fn project_id(&self, provided: Option<&str>) -> Result<String> {
+        if let Some(id) = provided {
+            return Ok(validate_project_id(id).map_err(anyhow::Error::msg)?.to_owned());
+        }
+        let projects = self.config.as_ref().map(|c| c.config.projects.as_slice()).unwrap_or(&[]);
+        match projects {
+            [one] => Ok(validate_project_id(&one.id).map_err(anyhow::Error::msg)?.to_owned()),
+            [] => bail!(
+                "No --project-id specified and no projects found in {CONFIG_DIR}/{CONFIG_FILE}.\n  \
+                 Run `isonomic-audit init` to register a codebase, or add an entry to\n  \
+                 the projects list in your existing {CONFIG_FILE}."
+            ),
+            many => {
+                let ids = many.iter().map(|p| p.id.as_str()).collect::<Vec<_>>().join(", ");
+                bail!(
+                    "Multiple projects in {CONFIG_FILE}: {ids}.\n  Pass --project-id <id> to pick one."
+                )
+            }
+        }
+    }
+
+    /// R1's `resolveScanRoot`: `--root`, else the config's declared root,
+    /// else the root a prior run recorded.
+    pub fn scan_root(&self, project_id: &str, root: Option<&str>) -> Result<PathBuf> {
+        if let Some(r) = root {
+            return require_existing_dir(Path::new(r), "--root");
+        }
+        if let Some(c) = &self.config
+            && let Some(p) = c.find_project(project_id)
+        {
+            let resolved = c.dir().join(&p.root);
+            return require_existing_dir(
+                &resolved,
+                &format!("{CONFIG_FILE} ({})", c.path.display()),
+            );
+        }
+        let pj = self.store.root().project_config_path(project_id)?;
+        if pj.exists()
+            && let Ok(stored) = self.store.read_project_config(project_id)
+        {
+            return require_existing_dir(
+                Path::new(&stored.root_path),
+                &format!("{}:rootPath", pj.display()),
+            );
+        }
+        bail!(
+            "No root path for project \"{project_id}\".\n  Pass --root <path>, or add the project to {CONFIG_FILE}:\n    \
+             [[projects]]\n    id = \"{project_id}\"\n    root = \"<path>\""
+        )
+    }
+}
+
+/// R1's `requireExistingDir`: the absolute, existing directory.
+pub fn require_existing_dir(p: &Path, label: &str) -> Result<PathBuf> {
+    let abs = std::path::absolute(p).with_context(|| format!("{label}: {}", p.display()))?;
+    match std::fs::metadata(&abs) {
+        Ok(m) if m.is_dir() => Ok(normalize(&abs)),
+        Ok(_) => bail!("{label}: {} is not a directory", abs.display()),
+        Err(_) => bail!("{label}: {} does not exist", abs.display()),
+    }
+}
+
+/// `path.resolve`'s lexical `.`/`..` removal.
+pub fn normalize(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
