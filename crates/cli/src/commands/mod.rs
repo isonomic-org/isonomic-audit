@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub mod common;
+pub mod direct;
 pub mod enrich;
 pub mod init;
 pub mod process;

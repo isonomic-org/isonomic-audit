@@ -6,6 +6,7 @@
 
 pub mod batch;
 pub mod enrich;
+pub mod files;
 pub mod process;
 pub mod revalidate;
 pub mod select;
@@ -18,6 +19,7 @@ pub use enrich::{
     CodeOwners, EnrichOptions, EnrichOutcome, EnrichProgress, EnrichProgressKind, enrich,
     enrich_file_record, enrich_fn,
 };
+pub use files::{FileSources, ResolvedFiles, resolve_files};
 pub use process::{
     Budgets, ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType,
     Reinvestigate, process,

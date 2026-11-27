@@ -1,8 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `process`: port of the standard mode of R1's `commands/process.ts`.
-//! Direct mode (`--diff`, `--files` and the rest) lands with Milestone 3.
+//! `process`: port of R1's `commands/process.ts`. Standard mode is here;
+//! direct mode (`--diff`, `--files` and the rest) is in `direct.rs`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -73,6 +73,46 @@ pub struct Options {
     /// Recorded exchanges to answer from (ai.mode = "replay")
     #[arg(long, value_name = "PATH", hide = true)]
     pub replay: Option<String>,
+    /// Direct mode: process files changed relative to a ref or range (e.g. origin/main, HEAD~3..HEAD)
+    #[arg(long, value_name = "REF", help_heading = "Direct mode")]
+    pub diff: Option<String>,
+    /// Direct mode: process staged changes
+    #[arg(long, help_heading = "Direct mode")]
+    pub diff_staged: bool,
+    /// Direct mode: process unstaged and untracked changes
+    #[arg(long, help_heading = "Direct mode")]
+    pub diff_working: bool,
+    /// Direct mode: process these files
+    #[arg(long, value_name = "CSV", help_heading = "Direct mode")]
+    pub files: Option<String>,
+    /// Direct mode: process the files listed in PATH, one per line (- for stdin)
+    #[arg(long, value_name = "PATH", help_heading = "Direct mode")]
+    pub files_from: Option<String>,
+    /// Direct mode: do not drop build output, tests and fixtures from the list
+    #[arg(long, help_heading = "Direct mode")]
+    pub no_ignore: bool,
+    /// Direct mode: write a PR comment for this run's findings to PATH
+    #[arg(long, value_name = "PATH", help_heading = "Direct mode")]
+    pub comment_out: Option<String>,
+    /// Direct mode: exit 1 only for findings at or above this severity
+    #[arg(long, value_name = "SEVERITY", help_heading = "Direct mode")]
+    pub fail_on: Option<String>,
+    /// Public repository: the comment and the log carry counts by severity only
+    #[arg(long, help_heading = "Direct mode")]
+    pub public: bool,
+}
+
+impl Options {
+    pub fn sources(&self) -> isonomic_audit_pipeline::FileSources {
+        isonomic_audit_pipeline::FileSources {
+            diff: self.diff.clone(),
+            diff_staged: self.diff_staged,
+            diff_working: self.diff_working,
+            files: parse_csv(self.files.as_deref()),
+            files_from: self.files_from.clone(),
+            no_ignore: self.no_ignore,
+        }
+    }
 }
 
 /// `90`, `90s`, `30m` or `2h`.
@@ -92,7 +132,7 @@ pub fn parse_duration(s: &str) -> Result<Duration> {
     Ok(Duration::from_secs(n * mult))
 }
 
-fn reinvestigate(v: &Option<Option<String>>) -> Result<Reinvestigate> {
+pub(crate) fn reinvestigate(v: &Option<Option<String>>) -> Result<Reinvestigate> {
     Ok(match v {
         None => Reinvestigate::No,
         Some(None) => Reinvestigate::All,
@@ -105,6 +145,15 @@ fn reinvestigate(v: &Option<Option<String>>) -> Result<Reinvestigate> {
 
 /// Runs the command. Returns the process exit code.
 pub fn run(o: Options) -> Result<i32> {
+    if o.sources().is_direct() {
+        return super::direct::run(o);
+    }
+    if o.fail_on.is_some() || o.public {
+        bail!(
+            "--fail-on and --public apply to direct mode only \
+             (--diff, --diff-staged, --diff-working, --files, --files-from)"
+        );
+    }
     let ws = Workspace::load()?;
     let project_id = ws.project_id(o.project_id.as_deref())?;
     let reinvestigate = reinvestigate(&o.reinvestigate)?;

@@ -791,6 +791,7 @@ dependencies = [
  "isonomic-audit-core",
  "isonomic-audit-model",
  "isonomic-audit-pipeline",
+ "isonomic-audit-report",
  "isonomic-audit-scanner",
  "isonomic-audit-testkit",
  "serde_json",
@@ -873,6 +874,14 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "isonomic-audit-report"
+version = "0.1.0"
+dependencies = [
+ "isonomic-audit-core",
+ "serde_json",
 ]
 
 [[package]]
