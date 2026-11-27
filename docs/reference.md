@@ -46,6 +46,7 @@ what changed in R1 between the two commits.
 | The agent runs its own loop with seven read-only tools jailed to the root; `.git` is refused because a checkout's config can hold a credential; git runs with no repo-configured command (hooks, pager, fsmonitor, external diff, textconv) | `crates/agent/src/tools/` |
 | Prompt text lives in data files extracted from R1 (`cargo xtask prompts`), with one wrapper difference listed in `wrapper-differences.json` | `crates/agent/prompts/` |
 | Highlights for Rust, GPUI and Solidity; `.sol` maps to `solidity`; `gpui` in `Cargo.toml` adds the `gpui` tag | `crates/agent/prompts/highlights/isonomic.json`, `crates/scanner/src/tech.rs` |
+| The investigator's loop is ours: tool turns until the answer, `--max-turns` (default 40) and a per-batch token budget, one final-answer ask on a limit, one corrective turn for a malformed tool call; then R1's JSON repair turn, field-repair turns and refusal follow-up, as tool-less turns in the same conversation. The final-answer and corrective texts are ours (`prompts/final-answer.md`, `prompts/malformed-tool.md`) | `crates/agent/src/investigator/` |
 
 ## Matcher data
 
@@ -57,6 +58,9 @@ outside products applies to this repository's own prose, not to matcher
 data copied from R1 or to the fixtures built from it.
 
 ## Where R1's code differs from the spec's summary
+
+- The refusal follow-up runs after every batch, not only when a batch
+  looks refused or skipped. R1's code wins.
 
 - Run IDs end in 16 hex characters, not 4 (`generateRunId`). Older records
   carry 4; both are read.

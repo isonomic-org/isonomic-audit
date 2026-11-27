@@ -5,6 +5,7 @@
 //! executes project code or reaches the network: every tool in [`tools`]
 //! reads, is jailed to the project root and returns a size-capped result.
 
+pub mod investigator;
 pub mod js;
 pub mod parse;
 pub mod prompt;

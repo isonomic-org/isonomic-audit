@@ -121,3 +121,21 @@ Wrapper differences (`crates/agent/prompts/wrapper-differences.json`):
 
 Ours only: `highlights/isonomic.json` (Rust, GPUI, Solidity). None of R1's
 scenarios carries those tags, so the samples are unaffected.
+
+## Answer parsing (Milestone 2)
+
+The tolerant JSON repair R1 runs on an answer strict parsing refuses is a
+dependency of R1 (R1-D1 in `THIRD_PARTY_NOTICES.md`). It is ported line
+for line on UTF-16 code units. `crates/agent/tests/repair_vectors.rs`
+checks 36 hand cases verbatim and 20,000 seeded mutations of typical
+answers by chunk hash against the original at the version R1 pins. All
+match.
+
+```
+cargo xtask repair-vectors <R1 checkout>
+```
+
+R1's parser, field-repair and refusal tests are ported in
+`crates/agent/tests/parse.rs`, with a fuzz test that no input panics.
+Validation messages for invalid findings are ours, not the schema
+library's; they name the same field.

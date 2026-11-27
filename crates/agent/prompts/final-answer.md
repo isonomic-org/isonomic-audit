@@ -1,0 +1,1 @@
+You have reached the {{limit}} for this batch. Do not call any more tools. Give your final answer now from what you have found so far, as the JSON array described above, with an entry for every target file (an empty findings array where you found no real issue).

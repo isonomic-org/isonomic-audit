@@ -29,6 +29,13 @@ pub(crate) const JSON_REPAIR_TEMPLATE: &str = include_str!("../../prompts/json-r
 /// R1's field repair follow-up, with `{{count}}` and `{{findings}}`.
 pub(crate) const FIELD_REPAIR_TEMPLATE: &str = include_str!("../../prompts/field-repair.md");
 
+/// Ours: the final-answer ask when a batch runs out of turns or tokens,
+/// with `{{limit}}`.
+pub(crate) const FINAL_ANSWER_TEMPLATE: &str = include_str!("../../prompts/final-answer.md");
+
+/// Ours: the corrective reply to a malformed tool call, with `{{reason}}`.
+pub(crate) const MALFORMED_TOOL_TEMPLATE: &str = include_str!("../../prompts/malformed-tool.md");
+
 /// The wrapper differences, for the parity test and the docs.
 pub const WRAPPER_DIFFERENCES: &str = include_str!("../../prompts/wrapper-differences.json");
 

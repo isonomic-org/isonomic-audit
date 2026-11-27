@@ -4,3 +4,4 @@
 //! Test support. Nothing here is used by the shipped binary.
 
 pub mod fake_server;
+pub mod stub;

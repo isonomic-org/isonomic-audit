@@ -13,6 +13,7 @@ pub mod repair;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+pub use isonomic_audit_core::registry::InvestigateResult;
 use isonomic_audit_core::schema::finding_issues;
 use isonomic_audit_core::types::{FileRecord, Finding};
 use regex::Regex;
@@ -20,13 +21,6 @@ use serde_json::Value;
 
 use crate::js::{excerpt, js_trim};
 use crate::prompt::{FIELD_REPAIR_TEMPLATE, JSON_REPAIR_TEMPLATE, fill};
-
-/// One file's findings as the model reported them.
-#[derive(Debug, Clone, PartialEq)]
-pub struct InvestigateResult {
-    pub file_path: String,
-    pub findings: Vec<Finding>,
-}
 
 /// A finding inside valid JSON whose fields failed validation.
 #[derive(Debug, Clone, PartialEq)]

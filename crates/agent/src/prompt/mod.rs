@@ -193,7 +193,10 @@ pub fn build_investigate_prompt(
     )
 }
 
-pub(crate) use data::{FIELD_REPAIR_TEMPLATE, INVESTIGATE_TEMPLATE, JSON_REPAIR_TEMPLATE};
+pub(crate) use data::{
+    FIELD_REPAIR_TEMPLATE, FINAL_ANSWER_TEMPLATE, INVESTIGATE_TEMPLATE, JSON_REPAIR_TEMPLATE,
+    MALFORMED_TOOL_TEMPLATE,
+};
 
 /// Fills each marker once, in one pass, so text inside a value is never
 /// read as a marker.

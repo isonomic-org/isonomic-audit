@@ -798,9 +798,11 @@ dependencies = [
 name = "isonomic-audit-agent"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "isonomic-audit-core",
  "isonomic-audit-model",
  "isonomic-audit-scanner",
+ "isonomic-audit-testkit",
  "proptest",
  "regex",
  "serde",
@@ -808,6 +810,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -869,6 +872,8 @@ dependencies = [
 name = "isonomic-audit-testkit"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "isonomic-audit-core",
  "serde_json",
  "tokio",
 ]
