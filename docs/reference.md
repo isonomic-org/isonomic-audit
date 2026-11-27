@@ -54,6 +54,8 @@ what changed in R1 between the two commits.
 | Claim renewal and record writes share a lock, since batches run on threads (R1's single thread made this implicit) | `crates/pipeline/src/process/batches.rs` |
 | Human output goes to stderr (spec 5.7); R1 prints to stdout | `crates/cli/src/` |
 | A quota stop prints one message for the Isonomic AI API, not R1's per-provider remediation | `crates/cli/src/commands/process.rs` |
+| Revalidation verdicts are typed: an entry that is not an object, or whose `verdict` is not one of the five the model may give, is dropped and then asked for again by the id-repair turn; an unknown `adjustedSeverity` is ignored. R1 casts the array as is | `crates/agent/src/parse/verdicts.rs` |
+| The revalidation prompt's per-file git history runs through the hardened git runner with the path as a literal pathspec | `crates/agent/src/tools/git.rs` |
 
 ## Matcher data
 

@@ -139,3 +139,14 @@ R1's parser, field-repair and refusal tests are ported in
 `crates/agent/tests/parse.rs`, with a fuzz test that no input panics.
 Validation messages for invalid findings are ours, not the schema
 library's; they name the same field.
+
+## Revalidation prompts (Milestone 3)
+
+`crates/agent/tests/revalidate_prompt.rs` rebuilds, for each of four
+scenarios in `crates/agent/tests/fixtures/revalidate-samples/` (one file;
+two files with INFO.md; a finding already revalidated; `--force`), the
+revalidation prompt, the expected-finding list with aliases, the JSON
+repair turn and the first id-repair turn, and compares each byte for byte
+with what R1 builds at the pin. All four match. The text is extracted
+into `crates/agent/prompts/revalidate/` by `cargo xtask prompts`.
+`crates/agent/tests/reconcile.rs` ports R1's `reconcile.test.ts`.

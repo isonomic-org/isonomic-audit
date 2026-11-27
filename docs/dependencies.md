@@ -5,7 +5,14 @@ other. Adding one needs a line in the pull request saying why.
 
 serde, serde_json, toml, regex, globset, ignore, sha2, clap, tokio, reqwest
 (rustls), async-trait, thiserror, anyhow, time, rand, tracing, tempfile,
-isonomic-model-protocol. Test only: proptest, insta, assert_cmd.
+unicode-normalization, isonomic-model-protocol. Test only: proptest, insta,
+assert_cmd.
+
+Added beyond the spec's list (section 5.9):
+
+- unicode-normalization: Unicode NFKC, which R1's verdict reconciliation
+  applies to titles before comparing them (`reconcile.ts`). The standard
+  library has no normaliser.
 
 Features in use, and why:
 

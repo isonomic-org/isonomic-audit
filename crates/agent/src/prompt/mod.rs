@@ -7,6 +7,7 @@
 
 mod data;
 mod language;
+mod revalidate;
 
 use std::collections::HashSet;
 
@@ -19,6 +20,9 @@ pub use data::{
     WRAPPER_DIFFERENCES, highlight_for_tag, note_for_slug, slug_note_count,
 };
 pub use language::{language_for_file, languages_for_batch};
+pub use revalidate::{
+    RevalidatePrompt, build_revalidate_prompt, id_repair_prompt, revalidate_json_repair_prompt,
+};
 
 /// R1's `FRAMEWORK_SECTION_CHAR_BUDGET`, in UTF-16 code units as in R1.
 const FRAMEWORK_SECTION_CHAR_BUDGET: usize = 6000;

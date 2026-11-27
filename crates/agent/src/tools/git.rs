@@ -98,6 +98,19 @@ pub(super) fn blame(tb: &ToolBox, a: Blame) -> Result<String, String> {
     run(tb, &["blame", "--no-textconv", "--date=short", "-L", &range, "--", &rel])
 }
 
+/// R1's per-file "Recent git history" for the revalidation prompt:
+/// `git log --oneline --since="3 months ago" -n 10` on one path, through
+/// the same hardened runner. `None` when the path is refused, git fails,
+/// or there is no history.
+pub(super) fn recent_history(tb: &ToolBox, path: &str) -> Option<String> {
+    let (rel, _) = tb.resolve(path).ok()?;
+    let out =
+        run(tb, &["log", "--oneline", "--since=3 months ago", "-n", "10", "--", &literal(&rel)])
+            .ok()?;
+    let t = out.trim();
+    (!t.is_empty()).then(|| t.to_owned())
+}
+
 fn check_rev(rev: &str) -> Result<&str, String> {
     if REV.is_match(rev) && !rev.contains("..") {
         Ok(rev)

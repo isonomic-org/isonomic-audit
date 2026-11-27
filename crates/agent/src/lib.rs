@@ -9,4 +9,6 @@ pub mod investigator;
 pub mod js;
 pub mod parse;
 pub mod prompt;
+pub mod reconcile;
+pub mod revalidate;
 pub mod tools;

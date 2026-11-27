@@ -101,6 +101,11 @@ impl ToolBox {
         &self.root
     }
 
+    /// Recent commits touching one path, for the revalidation prompt.
+    pub fn recent_history(&self, path: &str) -> Option<String> {
+        git::recent_history(self, path)
+    }
+
     pub fn caps(&self) -> &Caps {
         &self.caps
     }

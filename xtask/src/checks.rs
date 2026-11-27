@@ -28,6 +28,7 @@ const ALLOWED: &[&str] = &[
     "rand",
     "tracing",
     "tempfile",
+    "unicode-normalization",
     "isonomic-model-protocol",
 ];
 
