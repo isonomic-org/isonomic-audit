@@ -6,13 +6,15 @@
 //! with no model. By default it reports one HIGH finding per file with
 //! candidates and a true-positive verdict per finding.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
 use isonomic_audit_core::Num;
 use isonomic_audit_core::registry::{
-    BatchMeta, InvestigateError, InvestigateOutput, InvestigateParams, InvestigateResult,
-    Investigator, RevalidateOutput, RevalidateParams, RevalidateVerdict,
+    BatchMeta, CancelToken, InvestigateError, InvestigateOutput, InvestigateParams,
+    InvestigateResult, Investigator, RevalidateOutput, RevalidateParams, RevalidateVerdict,
 };
 use isonomic_audit_core::types::{Confidence, FileRecord, Finding, Severity, Usage, Verdict};
 use serde_json::{Map, Value};
@@ -31,6 +33,10 @@ pub struct StubCall {
 type InvestigateFn = Box<
     dyn Fn(&InvestigateParams<'_>) -> Result<InvestigateOutput, InvestigateError> + Send + Sync,
 >;
+/// The future an async investigate hook returns.
+pub type StubFuture =
+    Pin<Box<dyn Future<Output = Result<InvestigateOutput, InvestigateError>> + Send>>;
+type InvestigateAsyncFn = Box<dyn Fn(Vec<FileRecord>, CancelToken) -> StubFuture + Send + Sync>;
 type RevalidateFn =
     Box<dyn Fn(&RevalidateParams<'_>) -> Result<RevalidateOutput, InvestigateError> + Send + Sync>;
 
@@ -39,6 +45,7 @@ pub struct StubInvestigator {
     pub investigate_calls: Mutex<Vec<StubCall>>,
     pub revalidate_calls: Mutex<Vec<StubCall>>,
     investigate_impl: Option<InvestigateFn>,
+    investigate_async: Option<InvestigateAsyncFn>,
     revalidate_impl: Option<RevalidateFn>,
 }
 
@@ -49,6 +56,7 @@ impl Default for StubInvestigator {
             investigate_calls: Mutex::new(Vec::new()),
             revalidate_calls: Mutex::new(Vec::new()),
             investigate_impl: None,
+            investigate_async: None,
             revalidate_impl: None,
         }
     }
@@ -108,6 +116,15 @@ impl StubInvestigator {
         self
     }
 
+    /// An investigate hook that can wait, for example on the cancel token.
+    pub fn with_investigate_async(
+        mut self,
+        f: impl Fn(Vec<FileRecord>, CancelToken) -> StubFuture + Send + Sync + 'static,
+    ) -> Self {
+        self.investigate_async = Some(Box::new(f));
+        self
+    }
+
     pub fn with_revalidate(
         mut self,
         f: impl Fn(&RevalidateParams<'_>) -> Result<RevalidateOutput, InvestigateError>
@@ -140,6 +157,9 @@ impl Investigator for StubInvestigator {
         });
         if let Some(f) = &self.investigate_impl {
             return f(&p);
+        }
+        if let Some(f) = &self.investigate_async {
+            return f(p.batch.to_vec(), p.cancel.clone()).await;
         }
         Ok(InvestigateOutput {
             results: p

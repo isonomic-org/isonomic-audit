@@ -852,6 +852,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "isonomic-audit-pipeline"
+version = "0.1.0"
+dependencies = [
+ "isonomic-audit-agent",
+ "isonomic-audit-core",
+ "isonomic-audit-scanner",
+ "isonomic-audit-testkit",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "isonomic-audit-scanner"
 version = "0.1.0"
 dependencies = [
