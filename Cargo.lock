@@ -863,6 +863,7 @@ version = "0.1.0"
 dependencies = [
  "isonomic-audit-agent",
  "isonomic-audit-core",
+ "isonomic-audit-model",
  "isonomic-audit-scanner",
  "isonomic-audit-testkit",
  "proptest",

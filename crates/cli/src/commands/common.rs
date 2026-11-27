@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
 use isonomic_audit_core::config::ProjectDeclaration;
 use isonomic_audit_core::registry::{NoiseTier, ProgressKind};
-use isonomic_audit_model::{ClientConfig, build_client};
+use isonomic_audit_model::{ClientConfig, ModelClient, build_client};
 use isonomic_audit_pipeline::{ProcessProgress, ProgressType};
 use serde_json::{Map, Value};
 
@@ -44,39 +44,51 @@ pub struct AgentFlags<'a> {
     pub replay: Option<&'a str>,
 }
 
-/// Model from `--model`, else `defaultModel`, else `ai.model`.
-pub fn agent(ws: &Workspace, project_id: &str, root: &Path, f: &AgentFlags<'_>) -> Result<Agent> {
+/// Model from `--model`, else `defaultModel`, else `ai.model`, and the
+/// client for it.
+pub fn client(
+    ws: &Workspace,
+    model: Option<&str>,
+    replay: Option<&str>,
+) -> Result<(String, Arc<dyn ModelClient>)> {
     let audit = ws.config.as_ref().map(|c| &c.config);
     let ai = audit.map(|c| c.ai.clone()).unwrap_or_default();
-    let model = f
-        .model
+    let model = model
         .map(str::to_owned)
         .or_else(|| audit.and_then(|c| c.default_model.clone()))
         .or_else(|| (!ai.model.is_empty()).then(|| ai.model.clone()))
         .context("no model configured: pass --model or set ai.model in audit.toml")?;
+    let client = build_client(
+        &ai,
+        &ClientConfig {
+            model: Some(model.clone()),
+            replay_file: replay.map(PathBuf::from),
+            context_tokens: None,
+        },
+    )?;
+    Ok((model, client))
+}
+
+pub fn agent(ws: &Workspace, project_id: &str, root: &Path, f: &AgentFlags<'_>) -> Result<Agent> {
+    let audit = ws.config.as_ref().map(|c| &c.config);
     let thinking = f
         .thinking_level
         .map(str::to_owned)
         .or_else(|| audit.and_then(|c| c.default_thinking_level.clone()));
+    if let Some(t) = &thinking
+        && !THINKING_LEVELS.contains(&t.as_str())
+    {
+        bail!("--thinking-level must be one of {}, got \"{t}\"", THINKING_LEVELS.join(", "));
+    }
+    let (model, client) = client(ws, f.model, f.replay)?;
     let mut config = Map::new();
     config.insert("model".into(), Value::String(model.clone()));
     if let Some(n) = f.max_turns {
         config.insert("maxTurns".into(), Value::from(n));
     }
-    if let Some(t) = &thinking {
-        if !THINKING_LEVELS.contains(&t.as_str()) {
-            bail!("--thinking-level must be one of {}, got \"{t}\"", THINKING_LEVELS.join(", "));
-        }
-        config.insert("thinkingLevel".into(), Value::String(t.clone()));
+    if let Some(t) = thinking {
+        config.insert("thinkingLevel".into(), Value::String(t));
     }
-    let client = build_client(
-        &ai,
-        &ClientConfig {
-            model: Some(model.clone()),
-            replay_file: f.replay.map(PathBuf::from),
-            context_tokens: None,
-        },
-    )?;
     let debug_store = Arc::clone(&ws.store);
     let investigator = ChatInvestigator::new(client, LoopConfig::default())
         .with_debug_dir(move |pid| debug_store.root().debug_dir(pid).ok());

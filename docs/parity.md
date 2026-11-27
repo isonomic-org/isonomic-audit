@@ -150,3 +150,11 @@ repair turn and the first id-repair turn, and compares each byte for byte
 with what R1 builds at the pin. All four match. The text is extracted
 into `crates/agent/prompts/revalidate/` by `cargo xtask prompts`.
 `crates/agent/tests/reconcile.rs` ports R1's `reconcile.test.ts`.
+
+## Triage prompt (Milestone 3)
+
+R1 builds the triage prompt inline in `triage()`. `xtask/r1/triage-prompt.mts`
+takes its two template expressions from the source at the pin, writes
+`crates/agent/prompts/triage.md`, and evaluates them on three scenarios
+(one finding; two with INFO.md; INFO.md over R1's 2,000-character cut).
+`crates/agent/tests/triage.rs` matches all three byte for byte.

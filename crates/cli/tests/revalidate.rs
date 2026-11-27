@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! process then revalidate end to end against the fake model server, in
-//! local mode: verdicts written, unresolved findings exit 1.
+//! local mode: verdicts written, unresolved findings exit 1; then triage.
 
 use std::fs;
 
@@ -161,4 +161,26 @@ fn rejects_a_bad_severity() {
     let (code, s) = run(bin(&repo).args(["revalidate", "--min-severity", "SEVERE"]));
     assert_ne!(code, 0);
     assert!(s.contains("--min-severity must be one of"), "{s}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn process_then_triage() {
+    let (_d, repo) = repo();
+    let server = FakeServer::start(vec![
+        answer(),
+        no_refusal(),
+        verdicts(json!([{"title": "SQL built from req.query", "priority": "P0",
+            "exploitability": "trivial", "impact": "critical", "reasoning": "one request"}])),
+    ])
+    .await;
+    configure(&repo, &server.base_url);
+    let (code, s) = cli(&repo, &["process", "--concurrency", "1"]).await;
+    assert_eq!(code, 0, "{s}");
+    let (code, s) = cli(&repo, &["triage", "--severity", "HIGH"]).await;
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("P0: 1"), "{s}");
+    assert_eq!(record(&repo)["findings"][0]["triage"]["priority"], "P0");
+    let (code, s) = cli(&repo, &["triage", "--severity", "SEVERE"]).await;
+    assert_ne!(code, 0);
+    assert!(s.contains("--severity must be one of"), "{s}");
 }

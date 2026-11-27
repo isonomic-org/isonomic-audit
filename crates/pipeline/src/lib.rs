@@ -8,6 +8,7 @@ pub mod batch;
 pub mod process;
 pub mod revalidate;
 pub mod select;
+pub mod triage;
 
 mod join;
 
@@ -19,3 +20,4 @@ pub use process::{
 pub use revalidate::{
     DEFAULT_REVALIDATE_BATCH_SIZE, RevalidateOptions, RevalidateOutcome, revalidate,
 };
+pub use triage::{TriageOptions, TriageOutcome, triage};

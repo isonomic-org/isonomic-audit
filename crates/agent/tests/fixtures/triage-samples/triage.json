@@ -1,0 +1,90 @@
+[
+  {
+    "name": "one",
+    "projectInfo": "",
+    "batch": [
+      {
+        "record": {
+          "filePath": "src/a.ts"
+        },
+        "finding": {
+          "severity": "MEDIUM",
+          "vulnSlug": "xss",
+          "title": "Reflected XSS",
+          "description": "About Reflected XSS.",
+          "lineNumbers": [
+            4,
+            9
+          ],
+          "recommendation": "Escape it.",
+          "confidence": "medium"
+        }
+      }
+    ],
+    "prompt": "You are a security triage expert. Given a list of vulnerability findings, classify each by priority for remediation.\n\n\n\n## Findings to Triage\n\n### 1. Reflected XSS\n- **File:** `src/a.ts`\n- **Severity:** MEDIUM\n- **Slug:** xss\n- **Lines:** 4, 9\n- **Confidence:** medium\n- **Description:** About Reflected XSS.\n\n## Classification Criteria\n\n**P0 — Fix immediately:** Exploitable by external attackers with trivial effort. Direct impact on user data, auth bypass, or code execution. No mitigations in place.\n\n**P1 — Fix soon:** Real vulnerability but requires specific conditions (internal access, feature flag enabled, race condition). Moderate impact.\n\n**P2 — Fix eventually:** Low-impact or difficult to exploit. Defense-in-depth improvements. Code quality issues with security implications.\n\n**skip — Not actionable:** False positive, already mitigated, test-only code, or too vague to act on.\n\n## Exploitability scale\n- **trivial**: Can be exploited with a single crafted HTTP request or URL\n- **moderate**: Requires some setup (valid auth, specific timing, internal network)\n- **difficult**: Requires deep knowledge, chained exploits, or unlikely conditions\n\n## Impact scale\n- **critical**: Full auth bypass, RCE, data exfiltration across tenants\n- **high**: Single-tenant data access, privilege escalation, secret exposure\n- **medium**: Information disclosure, DoS, weak crypto\n- **low**: Cosmetic, theoretical, or minimal real-world impact\n\n## Output\n\n```json\n[\n  {\n    \"title\": \"exact title\",\n    \"priority\": \"P0\" | \"P1\" | \"P2\" | \"skip\",\n    \"exploitability\": \"trivial\" | \"moderate\" | \"difficult\",\n    \"impact\": \"critical\" | \"high\" | \"medium\" | \"low\",\n    \"reasoning\": \"1-2 sentences\"\n  }\n]\n```"
+  },
+  {
+    "name": "two-with-info",
+    "projectInfo": "A payments service.\n",
+    "batch": [
+      {
+        "record": {
+          "filePath": "src/a.ts"
+        },
+        "finding": {
+          "severity": "MEDIUM",
+          "vulnSlug": "xss",
+          "title": "First",
+          "description": "About First.",
+          "lineNumbers": [
+            4,
+            9
+          ],
+          "recommendation": "Escape it.",
+          "confidence": "medium"
+        }
+      },
+      {
+        "record": {
+          "filePath": "lib/b.ts"
+        },
+        "finding": {
+          "severity": "MEDIUM",
+          "vulnSlug": "xss",
+          "title": "Second",
+          "description": "About Second.",
+          "lineNumbers": [
+            1
+          ],
+          "recommendation": "Escape it.",
+          "confidence": "high"
+        }
+      }
+    ],
+    "prompt": "You are a security triage expert. Given a list of vulnerability findings, classify each by priority for remediation.\n\n## Project Context (summary only)\n\nA payments service.\n\n\n\n## Findings to Triage\n\n### 1. First\n- **File:** `src/a.ts`\n- **Severity:** MEDIUM\n- **Slug:** xss\n- **Lines:** 4, 9\n- **Confidence:** medium\n- **Description:** About First.\n\n### 2. Second\n- **File:** `lib/b.ts`\n- **Severity:** MEDIUM\n- **Slug:** xss\n- **Lines:** 1\n- **Confidence:** high\n- **Description:** About Second.\n\n## Classification Criteria\n\n**P0 — Fix immediately:** Exploitable by external attackers with trivial effort. Direct impact on user data, auth bypass, or code execution. No mitigations in place.\n\n**P1 — Fix soon:** Real vulnerability but requires specific conditions (internal access, feature flag enabled, race condition). Moderate impact.\n\n**P2 — Fix eventually:** Low-impact or difficult to exploit. Defense-in-depth improvements. Code quality issues with security implications.\n\n**skip — Not actionable:** False positive, already mitigated, test-only code, or too vague to act on.\n\n## Exploitability scale\n- **trivial**: Can be exploited with a single crafted HTTP request or URL\n- **moderate**: Requires some setup (valid auth, specific timing, internal network)\n- **difficult**: Requires deep knowledge, chained exploits, or unlikely conditions\n\n## Impact scale\n- **critical**: Full auth bypass, RCE, data exfiltration across tenants\n- **high**: Single-tenant data access, privilege escalation, secret exposure\n- **medium**: Information disclosure, DoS, weak crypto\n- **low**: Cosmetic, theoretical, or minimal real-world impact\n\n## Output\n\n```json\n[\n  {\n    \"title\": \"exact title\",\n    \"priority\": \"P0\" | \"P1\" | \"P2\" | \"skip\",\n    \"exploitability\": \"trivial\" | \"moderate\" | \"difficult\",\n    \"impact\": \"critical\" | \"high\" | \"medium\" | \"low\",\n    \"reasoning\": \"1-2 sentences\"\n  }\n]\n```"
+  },
+  {
+    "name": "long-info",
+    "projectInfo": "Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. ",
+    "batch": [
+      {
+        "record": {
+          "filePath": "src/a.ts"
+        },
+        "finding": {
+          "severity": "MEDIUM",
+          "vulnSlug": "xss",
+          "title": "Only",
+          "description": "About Only.",
+          "lineNumbers": [
+            4,
+            9
+          ],
+          "recommendation": "Escape it.",
+          "confidence": "medium"
+        }
+      }
+    ],
+    "prompt": "You are a security triage expert. Given a list of vulnerability findings, classify each by priority for remediation.\n\n## Project Context (summary only)\n\nÜnïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ünïcode context, repeated. Ün\n\n\n## Findings to Triage\n\n### 1. Only\n- **File:** `src/a.ts`\n- **Severity:** MEDIUM\n- **Slug:** xss\n- **Lines:** 4, 9\n- **Confidence:** medium\n- **Description:** About Only.\n\n## Classification Criteria\n\n**P0 — Fix immediately:** Exploitable by external attackers with trivial effort. Direct impact on user data, auth bypass, or code execution. No mitigations in place.\n\n**P1 — Fix soon:** Real vulnerability but requires specific conditions (internal access, feature flag enabled, race condition). Moderate impact.\n\n**P2 — Fix eventually:** Low-impact or difficult to exploit. Defense-in-depth improvements. Code quality issues with security implications.\n\n**skip — Not actionable:** False positive, already mitigated, test-only code, or too vague to act on.\n\n## Exploitability scale\n- **trivial**: Can be exploited with a single crafted HTTP request or URL\n- **moderate**: Requires some setup (valid auth, specific timing, internal network)\n- **difficult**: Requires deep knowledge, chained exploits, or unlikely conditions\n\n## Impact scale\n- **critical**: Full auth bypass, RCE, data exfiltration across tenants\n- **high**: Single-tenant data access, privilege escalation, secret exposure\n- **medium**: Information disclosure, DoS, weak crypto\n- **low**: Cosmetic, theoretical, or minimal real-world impact\n\n## Output\n\n```json\n[\n  {\n    \"title\": \"exact title\",\n    \"priority\": \"P0\" | \"P1\" | \"P2\" | \"skip\",\n    \"exploitability\": \"trivial\" | \"moderate\" | \"difficult\",\n    \"impact\": \"critical\" | \"high\" | \"medium\" | \"low\",\n    \"reasoning\": \"1-2 sentences\"\n  }\n]\n```"
+  }
+]

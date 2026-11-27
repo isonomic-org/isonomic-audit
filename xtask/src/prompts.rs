@@ -38,7 +38,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .current_dir(&r1)
         .status()
         .map_err(|e| format!("{}: {e}", tsx.display()))?;
-    if status.success() { Ok(()) } else { Err("R1 revalidation prompt extraction failed".into()) }
+    if !status.success() {
+        return Err("R1 revalidation prompt extraction failed".into());
+    }
+    let status = Command::new(&tsx)
+        .arg(abs("xtask/r1/triage-prompt.mts")?)
+        .arg(&r1)
+        .arg(abs("crates/agent/prompts")?)
+        .arg(abs("crates/agent/tests/fixtures/triage-samples")?)
+        .current_dir(&r1)
+        .status()
+        .map_err(|e| format!("{}: {e}", tsx.display()))?;
+    if status.success() { Ok(()) } else { Err("R1 triage prompt extraction failed".into()) }
 }
 
 /// `cargo xtask repair-vectors <R1 checkout>`: rebuilds

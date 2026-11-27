@@ -7,3 +7,4 @@ pub mod process;
 pub mod revalidate;
 pub mod scan;
 pub mod status;
+pub mod triage;

@@ -51,6 +51,8 @@ enum Command {
     Process(Box<commands::process::Options>),
     /// Re-check existing findings for false positives
     Revalidate(Box<commands::revalidate::Options>),
+    /// Classify findings by priority (P0/P1/P2/skip): lightweight, no code reading
+    Triage(Box<commands::triage::Options>),
     /// Show a project's files, findings and recent runs
     Status {
         /// Project identifier (default: the only project in audit.toml)
@@ -71,6 +73,7 @@ fn main() -> ExitCode {
         Command::Status { project_id } => commands::status::run(project_id.as_deref()),
         Command::Process(a) => exit(commands::process::run(*a)),
         Command::Revalidate(a) => exit(commands::revalidate::run(*a)),
+        Command::Triage(a) => exit(commands::triage::run(*a)),
     };
     report(result)
 }
