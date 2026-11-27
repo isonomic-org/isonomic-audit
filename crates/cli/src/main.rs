@@ -53,6 +53,8 @@ enum Command {
     Revalidate(Box<commands::revalidate::Options>),
     /// Classify findings by priority (P0/P1/P2/skip): lightweight, no code reading
     Triage(Box<commands::triage::Options>),
+    /// Add git history and ownership to files with findings
+    Enrich(Box<commands::enrich::Options>),
     /// Show a project's files, findings and recent runs
     Status {
         /// Project identifier (default: the only project in audit.toml)
@@ -74,6 +76,7 @@ fn main() -> ExitCode {
         Command::Process(a) => exit(commands::process::run(*a)),
         Command::Revalidate(a) => exit(commands::revalidate::run(*a)),
         Command::Triage(a) => exit(commands::triage::run(*a)),
+        Command::Enrich(a) => commands::enrich::run(*a),
     };
     report(result)
 }

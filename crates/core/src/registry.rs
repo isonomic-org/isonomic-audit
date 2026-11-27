@@ -252,6 +252,12 @@ pub trait Ownership: Send + Sync {
     fn name(&self) -> &str;
     /// `None` means "not configured or not available", a soft failure.
     async fn fetch_ownership(&self, file_path: &str, repo: &str) -> Option<OwnershipData>;
+    /// Whether the provider needs the `owner/repo` from the origin remote.
+    /// R1's providers all do; one that reads the checkout (CODEOWNERS)
+    /// does not, and is then asked with an empty `repo`.
+    fn needs_repo(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

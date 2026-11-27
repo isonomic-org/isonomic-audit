@@ -861,12 +861,14 @@ dependencies = [
 name = "isonomic-audit-pipeline"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "isonomic-audit-agent",
  "isonomic-audit-core",
  "isonomic-audit-model",
  "isonomic-audit-scanner",
  "isonomic-audit-testkit",
  "proptest",
+ "regex",
  "serde_json",
  "tempfile",
  "thiserror",

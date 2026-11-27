@@ -175,6 +175,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
     p.noise_tier = agent.noise_tier;
     p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
+    p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     p.on_progress = Some(Arc::new(log_progress));
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;

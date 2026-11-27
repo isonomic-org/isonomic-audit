@@ -58,6 +58,9 @@ what changed in R1 between the two commits.
 | `revalidate` batches one file at a time by default (R1: five), and its content-filter brake and per-file block retries are not ported, as for `process` | `crates/pipeline/src/revalidate/` |
 | Triage uses the configured model through the same client, one tool-less turn per thirty findings; R1 calls its own provider SDK. Entries with a missing or unknown field are dropped (R1 stores them as given). The run is recorded as R1 records it: type `revalidate`, agent type `triage` | `crates/agent/src/triage.rs`, `crates/pipeline/src/triage.rs` |
 | The revalidation prompt's per-file git history runs through the hardened git runner with the path as a literal pathspec | `crates/agent/src/tools/git.rs` |
+| `enrich` and the per-file hook in `process` and `revalidate` run git through the same hardened runner (the checkout is untrusted), with the record's path as a literal pathspec; the committer index reads at most 512 MB of log (R1: 2 GB) | `crates/pipeline/src/enrich/mod.rs` |
+| A built-in CODEOWNERS provider fills the Ownership slot when the checkout has one (`.github/`, root, `docs/`): last matching rule wins, users and emails become contributors, teams become escalation teams with no manager or on-call, every owner is an approver. It needs no origin remote, so `Ownership` gains `needs_repo` (default true, R1's behaviour) | `crates/pipeline/src/enrich/codeowners.rs`, `crates/core/src/registry.rs` |
+| `enrich` does not commit and push the data directory afterwards | `crates/cli/src/commands/enrich.rs` |
 
 ## Matcher data
 

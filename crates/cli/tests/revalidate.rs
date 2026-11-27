@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! process then revalidate end to end against the fake model server, in
-//! local mode: verdicts written, unresolved findings exit 1; then triage.
+//! local mode: verdicts written, unresolved findings exit 1; then triage
+//! and enrich.
 
 use std::fs;
 
@@ -183,4 +184,46 @@ async fn process_then_triage() {
     let (code, s) = cli(&repo, &["triage", "--severity", "SEVERE"]).await;
     assert_ne!(code, 0);
     assert!(s.contains("--severity must be one of"), "{s}");
+}
+
+fn git(repo: &std::path::Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["-c", "user.name=Alice", "-c", "user.email=alice@example.invalid"])
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn process_enriches_then_enrich_adds_codeowners() {
+    let (_d, repo) = repo();
+    fs::write(repo.join("CODEOWNERS"), "/src/ @org/app-sec\n").unwrap();
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "src/a.ts", "CODEOWNERS"]);
+    git(&repo, &["commit", "-q", "-m", "init"]);
+    let server = FakeServer::start(vec![answer(), no_refusal()]).await;
+    configure(&repo, &server.base_url);
+    let (code, s) = cli(&repo, &["process", "--concurrency", "1"]).await;
+    assert_eq!(code, 0, "{s}");
+    // process records history per file, as R1 does.
+    let g = &record(&repo)["gitInfo"];
+    assert_eq!(g["recentCommitters"][0]["email"], "alice@example.invalid");
+    assert!(g.get("ownership").is_none());
+
+    let (code, s) = cli(&repo, &["enrich"]).await;
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("No files to enrich"), "{s}");
+    let (code, s) = cli(&repo, &["enrich", "--force", "--min-severity", "HIGH"]).await;
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("[1/1] src/a.ts — 1 committer(s), 0 owner(s)"), "{s}");
+    assert!(s.contains("Enriched 1 files with git history + CODEOWNERS"), "{s}");
+    let g = &record(&repo)["gitInfo"];
+    assert_eq!(g["ownership"]["escalationTeams"][0]["slug"], "app-sec");
+    assert_eq!(g["ownership"]["approvers"][0]["pattern"], "/src/");
 }

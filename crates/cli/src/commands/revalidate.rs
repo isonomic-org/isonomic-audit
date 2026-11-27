@@ -69,7 +69,7 @@ pub struct Options {
     pub replay: Option<String>,
 }
 
-fn severity(s: &str) -> Result<Severity> {
+pub(crate) fn severity(s: &str) -> Result<Severity> {
     serde_json::from_value(serde_json::Value::String(s.to_owned())).ok().with_context(|| {
         format!(
             "--min-severity must be one of CRITICAL, HIGH, MEDIUM, HIGH_BUG, BUG, LOW, got \"{s}\""
@@ -136,6 +136,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.skip_slugs = skip_slugs;
     p.project_info = agent.decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.noise_tier = agent.noise_tier;
+    p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     p.on_progress = Some(Arc::new(log_progress));
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
