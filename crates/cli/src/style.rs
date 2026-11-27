@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none())
+    *ON.get_or_init(|| std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none())
 }
 
 macro_rules! colour {
@@ -34,9 +34,9 @@ colour! {
     MAGENTA = "\x1b[35m",
 }
 
-/// Whether stdout is a terminal (progress redraws).
+/// Whether stderr is a terminal (progress redraws).
 pub fn tty() -> bool {
-    std::io::stdout().is_terminal()
+    std::io::stderr().is_terminal()
 }
 
 /// R1's `pad`: right-pad to a visible width, ignoring ANSI escapes.

@@ -23,7 +23,7 @@ pub fn run(project_id: Option<&str>) -> Result<()> {
     let project_id = ws.project_id(project_id)?;
     let (b, r, d) = (BOLD(), RESET(), DIM());
     let Ok(project) = ws.store.read_project_config(&project_id) else {
-        println!("No project found for {b}{project_id}{r}");
+        eprintln!("No project found for {b}{project_id}{r}");
         return Ok(());
     };
     let records = ws.store.load_all_file_records(&project_id)?;
@@ -33,26 +33,26 @@ pub fn run(project_id: Option<&str>) -> Result<()> {
     let findings: Vec<_> = records.iter().flat_map(|r| &r.findings).collect();
     let sev = |s: Severity| findings.iter().filter(|f| f.severity == s).count();
 
-    println!("{b}Project: {project_id}{r}");
-    println!("  Root: {}", project.root_path);
-    println!("  Files tracked: {}", records.len());
-    println!();
-    println!("  {b}Status{r}");
-    println!("    {}analyzed:{r}   {}", GREEN(), count(FileStatus::Analyzed));
+    eprintln!("{b}Project: {project_id}{r}");
+    eprintln!("  Root: {}", project.root_path);
+    eprintln!("  Files tracked: {}", records.len());
+    eprintln!();
+    eprintln!("  {b}Status{r}");
+    eprintln!("    {}analyzed:{r}   {}", GREEN(), count(FileStatus::Analyzed));
     let processing = count(FileStatus::Processing);
     if processing > 0 {
-        println!("    {}processing:{r} {processing}", YELLOW());
+        eprintln!("    {}processing:{r} {processing}", YELLOW());
     }
-    println!("    {d}pending:{r}    {}", count(FileStatus::Pending));
+    eprintln!("    {d}pending:{r}    {}", count(FileStatus::Pending));
     let errors = count(FileStatus::Error);
     if errors > 0 {
-        println!("    {}error:{r}      {errors}", RED());
+        eprintln!("    {}error:{r}      {errors}", RED());
     }
-    println!();
+    eprintln!();
 
     if !findings.is_empty() {
-        println!("  {b}Findings{r}");
-        println!(
+        eprintln!("  {b}Findings{r}");
+        eprintln!(
             "    {}CRITICAL: {}{r}  |  {}HIGH: {}{r}  |  {}MEDIUM: {}{r}  |  {m}HIGH_BUG: {}{r}  |  {m}BUG: {}{r}",
             RED(),
             sev(Severity::Critical),
@@ -69,7 +69,7 @@ pub fn run(project_id: Option<&str>) -> Result<()> {
             let v = |x: Verdict| validated.iter().filter(|r| r.verdict == x).count();
             let dup = v(Verdict::Duplicate);
             let dup_suffix = if dup > 0 { format!("  {d}Dupe: {dup}{r}") } else { String::new() };
-            println!(
+            eprintln!(
                 "    Revalidated: {}/{}  {}TP: {}{r}  {}FP: {}{r}  {}Fixed: {}{r}  {}Uncertain: {}{r}{dup_suffix}",
                 validated.len(),
                 findings.len(),
@@ -86,7 +86,7 @@ pub fn run(project_id: Option<&str>) -> Result<()> {
         let triaged: Vec<_> = findings.iter().filter_map(|f| f.triage.as_ref()).collect();
         if !triaged.is_empty() {
             let p = |x: Priority| triaged.iter().filter(|t| t.priority == x).count();
-            println!(
+            eprintln!(
                 "    Triaged: {}/{}  {}P0: {}{r}  {}P1: {}{r}  {}P2: {}{r}  {d}skip: {}{r}",
                 triaged.len(),
                 findings.len(),
@@ -99,11 +99,11 @@ pub fn run(project_id: Option<&str>) -> Result<()> {
                 p(Priority::Skip),
             );
         }
-        println!();
+        eprintln!();
     }
 
     if !runs.is_empty() {
-        println!("  {b}Recent runs{r} ({} total)", runs.len());
+        eprintln!("  {b}Recent runs{r} ({} total)", runs.len());
         for run in runs.iter().take(5) {
             let elapsed = match (&run.completed_at, millis(&run.created_at)) {
                 (Some(done), Some(start)) => {
@@ -137,7 +137,7 @@ pub fn run(project_id: Option<&str>) -> Result<()> {
                 if parts.is_empty() { String::new() } else { format!(" ({})", parts.join(", ")) };
             let kind = serde_json::to_value(run.kind)?;
             let phase = serde_json::to_value(run.phase)?;
-            println!(
+            eprintln!(
                 "    {d}{}{r} {} {} {elapsed}{stats}",
                 run.run_id,
                 kind.as_str().unwrap_or_default(),

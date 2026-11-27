@@ -96,14 +96,14 @@ pub fn run(target_root: Option<&str>, id: Option<&str>, force: bool) -> Result<(
     }
 
     let (b, r, d, c, g) = (BOLD(), RESET(), DIM(), CYAN(), GREEN());
-    println!("{g}Registered{r} {b}{id}{r} {d}({}){r}", target.display());
-    println!("  {d}Config:{r}   {}", config_path.display());
-    println!("  {d}Context:{r}  {}", info.display());
-    println!("  {d}Matchers:{r} {}", matchers.display());
-    println!();
-    println!("{b}Next{r}");
-    println!("  Fill in {} so every investigation knows the codebase.", info.display());
-    println!("  {c}isonomic-audit scan --project-id {id}{r}");
+    eprintln!("{g}Registered{r} {b}{id}{r} {d}({}){r}", target.display());
+    eprintln!("  {d}Config:{r}   {}", config_path.display());
+    eprintln!("  {d}Context:{r}  {}", info.display());
+    eprintln!("  {d}Matchers:{r} {}", matchers.display());
+    eprintln!();
+    eprintln!("{b}Next{r}");
+    eprintln!("  Fill in {} so every investigation knows the codebase.", info.display());
+    eprintln!("  {c}isonomic-audit scan --project-id {id}{r}");
     Ok(())
 }
 

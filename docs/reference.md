@@ -47,6 +47,13 @@ what changed in R1 between the two commits.
 | Prompt text lives in data files extracted from R1 (`cargo xtask prompts`), with one wrapper difference listed in `wrapper-differences.json` | `crates/agent/prompts/` |
 | Highlights for Rust, GPUI and Solidity; `.sol` maps to `solidity`; `gpui` in `Cargo.toml` adds the `gpui` tag | `crates/agent/prompts/highlights/isonomic.json`, `crates/scanner/src/tech.rs` |
 | The investigator's loop is ours: tool turns until the answer, `--max-turns` (default 40) and a per-batch token budget, one final-answer ask on a limit, one corrective turn for a malformed tool call; then R1's JSON repair turn, field-repair turns and refusal follow-up, as tool-less turns in the same conversation. The final-answer and corrective texts are ours (`prompts/final-answer.md`, `prompts/malformed-tool.md`) | `crates/agent/src/investigator/` |
+| `process` batches one file at a time by default (R1: five), for open-weight models | `crates/pipeline/src/batch.rs` |
+| `process` adds `--max-tokens` and `--max-duration` beside R1's cost limit, and `--max-cost-usd` on the command line; each stops new batches, cancels the ones in flight and returns unlaunched claims to `pending` | `crates/pipeline/src/process/` |
+| `modelConfig` on runs and analyses carries `promptVersion`, the R1 pin plus our revision of the prompt data | `crates/pipeline/src/process/mod.rs` |
+| R1's content-filter brake and per-file retry are not ported: they react to a provider's content-filter refusal, which the Isonomic AI API does not classify | `crates/pipeline/src/process/mod.rs` |
+| Claim renewal and record writes share a lock, since batches run on threads (R1's single thread made this implicit) | `crates/pipeline/src/process/batches.rs` |
+| Human output goes to stderr (spec 5.7); R1 prints to stdout | `crates/cli/src/` |
+| A quota stop prints one message for the Isonomic AI API, not R1's per-provider remediation | `crates/cli/src/commands/process.rs` |
 
 ## Matcher data
 
@@ -61,6 +68,11 @@ data copied from R1 or to the fixtures built from it.
 
 - The refusal follow-up runs after every batch, not only when a batch
   looks refused or skipped. R1's code wins.
+- Resuming a run with `--run-id` does not take back that run's own
+  `processing` claims; a new run reclaims them once the old run is
+  `error` or its process is gone. R1's code wins.
+- R1's direct mode still sorts by noise tier, though a comment says it
+  bypasses the sort. The code wins.
 
 - Run IDs end in 16 hex characters, not 4 (`generateRunId`). Older records
   carry 4; both are read.

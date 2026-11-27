@@ -16,7 +16,7 @@ use isonomic_audit_core::store::Store;
 /// The loaded config (if any) and the store it selects.
 pub struct Workspace {
     pub config: Option<LoadedConfig>,
-    pub store: Store,
+    pub store: std::sync::Arc<Store>,
 }
 
 impl Workspace {
@@ -27,7 +27,7 @@ impl Workspace {
         let cwd = std::env::current_dir().context("reading the current directory")?;
         let config = load_config(&cwd)?;
         let configured = config.as_ref().map(|c| c.data_root().to_string_lossy().into_owned());
-        let store = Store::new(DataRoot::from_env(configured.as_deref()));
+        let store = std::sync::Arc::new(Store::new(DataRoot::from_env(configured.as_deref())));
         Ok(Workspace { config, store })
     }
 

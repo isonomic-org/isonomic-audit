@@ -68,7 +68,7 @@ impl Progress {
             } else {
                 format!(" {}{}{}", DIM(), self.current, RESET())
             };
-            print!(
+            eprint!(
                 "\r  {}{bar}{} {pct}% {}({}/{} matchers, {n} hit{s}){}{slug}\x1b[K",
                 BOLD(),
                 RESET(),
@@ -77,12 +77,12 @@ impl Progress {
                 self.matcher_total,
                 RESET()
             );
-            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().flush();
         } else {
             let quartile = ((ratio * 4.0).floor() as i64).min(4);
             if force || quartile > self.last_milestone {
                 self.last_milestone = quartile;
-                println!(
+                eprintln!(
                     "{}  Progress {}/{} matchers — {n} hit{s} so far{}",
                     DIM(),
                     self.matcher_idx,
@@ -105,10 +105,10 @@ impl Progress {
                 && let Some((done, total)) = glob_counts(message)
             {
                 if tty() {
-                    print!("\r{}  Discovering files… {done}/{total}{}\x1b[K", DIM(), RESET());
-                    let _ = std::io::stdout().flush();
+                    eprint!("\r{}  Discovering files… {done}/{total}{}\x1b[K", DIM(), RESET());
+                    let _ = std::io::stderr().flush();
                 } else if done == 1 || done == total {
-                    println!("{}  Discovering files… {done}/{total}{}", DIM(), RESET());
+                    eprintln!("{}  Discovering files… {done}/{total}{}", DIM(), RESET());
                 }
             }
             return;
@@ -116,9 +116,9 @@ impl Progress {
         if !self.past_globbing {
             self.past_globbing = true;
             if tty() {
-                print!("\r\x1b[K");
+                eprint!("\r\x1b[K");
             } else {
-                println!("{}  Running matchers…{}", DIM(), RESET());
+                eprintln!("{}  Running matchers…{}", DIM(), RESET());
             }
         }
         match p {
@@ -179,9 +179,9 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
     let registry = registry(&ws, &root)?;
 
     let (b, r, d) = (BOLD(), RESET(), DIM());
-    println!("{b}Scanning{r} {} for project {b}{project_id}{r}", root.display());
+    eprintln!("{b}Scanning{r} {} for project {b}{project_id}{r}", root.display());
     if let Some(s) = &slugs {
-        println!("{d}Filtered matchers:{r} {}", s.join(", "));
+        eprintln!("{d}Filtered matchers:{r} {}", s.join(", "));
     }
     let started = Instant::now();
     let mut prog = Progress { last_milestone: -1, ..Default::default() };
@@ -198,17 +198,17 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
     )?;
     prog.render(true);
     if tty() {
-        print!("\r\x1b[K");
+        eprint!("\r\x1b[K");
     }
     let elapsed = started.elapsed();
 
-    println!();
-    println!("{b}Detected tech{r}");
+    eprintln!();
+    eprintln!("{b}Detected tech{r}");
     if result.detected.tags.is_empty() {
-        println!("  {d}(none — no manifests / lockfiles recognized){r}");
+        eprintln!("  {d}(none — no manifests / lockfiles recognized){r}");
     } else {
         for row in result.detected.tags.chunks(6) {
-            println!("  {}", row.join(", "));
+            eprintln!("  {}", row.join(", "));
         }
     }
     let total = result.active_matchers.len() + result.skipped_matchers.len();
@@ -220,11 +220,11 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
             result.skipped_matchers.len()
         )
     };
-    println!("  {d}{}/{total} matchers active{r}{dormant}", result.active_matchers.len());
+    eprintln!("  {d}{}/{total} matchers active{r}{dormant}", result.active_matchers.len());
 
     if !result.language_stats.is_empty() {
-        println!();
-        println!("{b}Coverage by language{r}");
+        eprintln!();
+        eprintln!("{b}Coverage by language{r}");
         let mut sorted = result.language_stats.clone();
         sorted.sort_by_key(|s| std::cmp::Reverse(s.scanned_files));
         for s in &sorted {
@@ -232,7 +232,7 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
             let pct_str = format!("{}%", to_fixed(pct, if pct < 1.0 { 2 } else { 1 }));
             let low = s.scanned_files >= 50 && s.match_rate < 0.01;
             let coloured = if low { format!("{}{pct_str}{r}", YELLOW()) } else { pct_str };
-            println!(
+            eprintln!(
                 "  {} {} {} {coloured}",
                 pad(s.language, 11),
                 pad(&format!("{} files", s.scanned_files), 12),
@@ -242,16 +242,16 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
     }
 
     if !prog.hits_by_slug.is_empty() {
-        println!();
-        println!("{b}Matchers that fired{r}");
+        eprintln!();
+        eprintln!("{b}Matchers that fired{r}");
         let mut sorted = prog.hits_by_slug.clone();
         sorted.sort_by_key(|e| std::cmp::Reverse(e.1));
         for (slug, count) in sorted.iter().take(12) {
             let es = if *count == 1 { "" } else { "es" };
-            println!("  {} {d}{count} match{es}{r}", pad(slug, 36));
+            eprintln!("  {} {d}{count} match{es}{r}", pad(slug, 36));
         }
         if sorted.len() > 12 {
-            println!("  {d}… and {} more matcher(s) with hits{r}", sorted.len() - 12);
+            eprintln!("  {d}… and {} more matcher(s) with hits{r}", sorted.len() - 12);
         }
     }
 
@@ -263,8 +263,8 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
         top.sort_by_key(|e| std::cmp::Reverse(e.1));
         top.truncate(5);
         if !top.is_empty() {
-            println!();
-            println!("{b}Top files by candidate count{r}");
+            eprintln!();
+            eprintln!("{b}Top files by candidate count{r}");
             for (file, count) in top {
                 let mut cand: Vec<&str> = Vec::new();
                 if let Some(rec) = by_path.get(file.as_str()) {
@@ -281,43 +281,45 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
                 let list = shown.join(", ") + more;
                 let suffix = if list.is_empty() { String::new() } else { format!(" ({list})") };
                 let s = if count == 1 { "" } else { "s" };
-                println!("  {} {d}{count} hit{s}{suffix}{r}", pad(file, 56));
+                eprintln!("  {} {d}{count} hit{s}{suffix}{r}", pad(file, 56));
             }
         }
     }
 
     for s in result.language_stats.iter().filter(|s| s.scanned_files >= 50 && s.match_rate < 0.01) {
         let severity = if s.match_rate < 0.002 { "very low" } else { "low" };
-        println!();
-        println!("{}⚠ Low matcher coverage for {}{r} {d}({severity}){r}", YELLOW(), s.language);
-        println!(
+        eprintln!();
+        eprintln!("{}⚠ Low matcher coverage for {}{r} {d}({severity}){r}", YELLOW(), s.language);
+        eprintln!(
             "  Scanned {} {} file(s) but produced {} candidate(s) ({}%).",
             s.scanned_files,
             s.language,
             s.candidates,
             to_fixed(s.match_rate * 100.0, 2)
         );
-        println!("  {d}The built-in matchers may not cover your {} stack.{r}", s.language);
-        println!("  {d}See docs/writing-matchers.md for how to add a project matcher.{r}");
+        eprintln!("  {d}The built-in matchers may not cover your {} stack.{r}", s.language);
+        eprintln!("  {d}See docs/writing-matchers.md for how to add a project matcher.{r}");
     }
 
-    println!();
+    eprintln!();
     let total_matches =
         if prog.total_matches > 0 { prog.total_matches } else { prog.files_with_matches };
-    println!(
+    eprintln!(
         "{}Scan complete{r} {d}in {}s{r} {d}—{r} {b}{}{r} file(s) with candidates, {b}{total_matches}{r} total matches",
         GREEN(),
         to_fixed(elapsed.as_secs_f64(), 1),
         result.candidate_count
     );
-    println!("{d}Run ID: {}{r}", result.run_id);
-    println!();
-    println!("{b}Next{r}");
-    println!("  {}isonomic-audit process --project-id {project_id}{r}", CYAN());
+    eprintln!("{d}Run ID: {}{r}", result.run_id);
+    eprintln!();
+    eprintln!("{b}Next{r}");
+    eprintln!("  {}isonomic-audit process --project-id {project_id}{r}", CYAN());
     if result.candidate_count == 0 {
-        println!("  {d}(no candidates yet — consider widening matchers or writing custom ones){r}");
+        eprintln!(
+            "  {d}(no candidates yet — consider widening matchers or writing custom ones){r}"
+        );
     } else if result.candidate_count > 200 {
-        println!(
+        eprintln!(
             "  {d}Large candidate set — consider --only-slugs or --filter <path> to focus the AI run{r}"
         );
     }
