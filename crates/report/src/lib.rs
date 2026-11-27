@@ -4,7 +4,11 @@
 //! Isonomic Audit output (port of R1's report, export, metrics and PR
 //! comment).
 
+pub mod export;
+pub mod metrics;
 pub mod pr_comment;
+pub mod report;
+pub mod sarif;
 
 use isonomic_audit_core::types::Severity;
 

@@ -158,3 +158,17 @@ takes its two template expressions from the source at the pin, writes
 `crates/agent/prompts/triage.md`, and evaluates them on three scenarios
 (one finding; two with INFO.md; INFO.md over R1's 2,000-character cut).
 `crates/agent/tests/triage.rs` matches all three byte for byte.
+
+## Output (Milestone 3)
+
+`cargo xtask report-samples <R1 checkout>` runs R1's `report`, `export`
+and `metrics` at the pin, with the clock held, over a fixed data directory
+of two projects (`crates/report/tests/fixtures/report-samples/input`:
+every verdict, triage priorities, ownership with a team, on-call and
+manager, wave markers, a GitHub URL, a pending file). It records
+`report.json`, `report.md` (whole project and one run), eight export
+filter cases as JSON, an md-dir tree swept of a stale file, and the
+metrics tables with their colour codes. `crates/report/tests/parity.rs`
+reproduces each of them exactly; JSON is compared as text as well as by
+value. SARIF has no R1 counterpart and is checked for the 2.1.0 schema's
+required members in `crates/report/tests/sarif.rs`.

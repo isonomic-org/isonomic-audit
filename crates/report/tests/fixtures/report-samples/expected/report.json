@@ -1,0 +1,251 @@
+{
+  "projectId": "alpha",
+  "generatedAt": "2026-11-10T12:00:00.000Z",
+  "runId": null,
+  "summary": {
+    "filesAnalyzed": 2,
+    "totalFindings": 6,
+    "critical": 1,
+    "high": 2,
+    "medium": 1,
+    "highBug": 1,
+    "bug": 1
+  },
+  "files": [
+    {
+      "filePath": "src/api/users.ts",
+      "findings": [
+        {
+          "findingId": "F-a1",
+          "severity": "CRITICAL",
+          "vulnSlug": "sql-injection",
+          "title": "SQL built from req.query",
+          "description": "SQL built from req.query: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            12,
+            14,
+            19
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "high",
+          "triage": {
+            "priority": "P0",
+            "exploitability": "moderate",
+            "impact": "high",
+            "reasoning": "r",
+            "triagedAt": "2026-11-03T10:00:00.000Z",
+            "model": "m2"
+          },
+          "revalidation": {
+            "verdict": "true-positive",
+            "reasoning": "Checked by hand (true-positive).",
+            "revalidatedAt": "2026-11-02T10:00:00.000Z",
+            "runId": "rv-1",
+            "model": "m1"
+          },
+          "producedByRunId": "run-1"
+        },
+        {
+          "findingId": "F-a2",
+          "severity": "MEDIUM",
+          "vulnSlug": "open-redirect",
+          "title": "Redirect to a request parameter",
+          "description": "Redirect to a request parameter: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            40
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "high",
+          "triage": {
+            "priority": "P2",
+            "exploitability": "moderate",
+            "impact": "high",
+            "reasoning": "r",
+            "triagedAt": "2026-11-03T10:00:00.000Z",
+            "model": "m2"
+          },
+          "producedByRunId": "run-1"
+        },
+        {
+          "findingId": "F-a3",
+          "severity": "HIGH",
+          "vulnSlug": "xss",
+          "title": "Unescaped HTML in profile",
+          "description": "Unescaped HTML in profile: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            7
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "high",
+          "revalidation": {
+            "verdict": "false-positive",
+            "reasoning": "Checked by hand (false-positive).",
+            "revalidatedAt": "2026-11-02T10:00:00.000Z",
+            "runId": "rv-1",
+            "model": "m1"
+          },
+          "producedByRunId": "run-1"
+        }
+      ],
+      "analysisHistory": [
+        {
+          "runId": "run-1",
+          "investigatedAt": "2026-11-01T10:00:00.000Z",
+          "durationMs": 1200,
+          "agentType": "isonomic",
+          "model": "m1",
+          "modelConfig": {},
+          "findingCount": 3,
+          "numTurns": 4,
+          "phase": "process",
+          "costUsd": 0.25,
+          "usage": {
+            "inputTokens": 1200,
+            "outputTokens": 340,
+            "cacheReadInputTokens": 800,
+            "cacheCreationInputTokens": 100
+          }
+        },
+        {
+          "runId": "rv-1",
+          "investigatedAt": "2026-11-02T10:00:00.000Z",
+          "durationMs": 1200,
+          "agentType": "isonomic",
+          "model": "m1",
+          "modelConfig": {},
+          "findingCount": 0,
+          "numTurns": 4,
+          "phase": "revalidate",
+          "costUsd": 0.05,
+          "usage": {
+            "inputTokens": 1200,
+            "outputTokens": 340,
+            "cacheReadInputTokens": 800,
+            "cacheCreationInputTokens": 100
+          }
+        }
+      ]
+    },
+    {
+      "filePath": "src/lib/exec.ts",
+      "findings": [
+        {
+          "findingId": "F-b1",
+          "severity": "HIGH_BUG",
+          "vulnSlug": "other-race",
+          "title": "Lock released before write",
+          "description": "Lock released before write: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            3
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "medium",
+          "producedByRunId": "run-2"
+        },
+        {
+          "findingId": "F-b2",
+          "severity": "HIGH",
+          "vulnSlug": "command-injection",
+          "title": "Shell command from input",
+          "description": "Shell command from input: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            22,
+            23
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "high",
+          "triage": {
+            "priority": "P1",
+            "exploitability": "moderate",
+            "impact": "high",
+            "reasoning": "r",
+            "triagedAt": "2026-11-03T10:00:00.000Z",
+            "model": "m2"
+          },
+          "revalidation": {
+            "verdict": "uncertain",
+            "reasoning": "Checked by hand (uncertain).",
+            "revalidatedAt": "2026-11-02T10:00:00.000Z",
+            "runId": "rv-1",
+            "model": "m1"
+          },
+          "producedByRunId": "run-2"
+        },
+        {
+          "findingId": "F-b3",
+          "severity": "LOW",
+          "vulnSlug": "other-log",
+          "title": "Verbose logging",
+          "description": "Verbose logging: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            1
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "high",
+          "revalidation": {
+            "verdict": "fixed",
+            "reasoning": "Checked by hand (fixed).",
+            "revalidatedAt": "2026-11-02T10:00:00.000Z",
+            "runId": "rv-1",
+            "model": "m1"
+          },
+          "producedByRunId": "run-2"
+        },
+        {
+          "findingId": "F-b4",
+          "severity": "BUG",
+          "vulnSlug": "other-null",
+          "title": "Possible null dereference",
+          "description": "Possible null dereference: the value reaches the sink unchecked.",
+          "lineNumbers": [
+            9
+          ],
+          "recommendation": "Validate the value before use.",
+          "confidence": "high",
+          "revalidation": {
+            "verdict": "duplicate",
+            "reasoning": "Checked by hand (duplicate).",
+            "revalidatedAt": "2026-11-02T10:00:00.000Z",
+            "runId": "rv-1",
+            "model": "m1"
+          },
+          "producedByRunId": "run-3"
+        }
+      ],
+      "analysisHistory": [
+        {
+          "runId": "run-2",
+          "investigatedAt": "2026-11-04T10:00:00.000Z",
+          "durationMs": 1200,
+          "agentType": "isonomic",
+          "model": "m2",
+          "modelConfig": {},
+          "findingCount": 3,
+          "numTurns": 9,
+          "phase": "process",
+          "costUsd": 1.5,
+          "usage": {
+            "inputTokens": 1200,
+            "outputTokens": 340,
+            "cacheReadInputTokens": 800,
+            "cacheCreationInputTokens": 100
+          },
+          "reinvestigateMarker": 2
+        },
+        {
+          "runId": "run-3",
+          "investigatedAt": "2026-11-05T10:00:00.000Z",
+          "durationMs": 1200,
+          "agentType": "isonomic",
+          "model": "m1",
+          "modelConfig": {},
+          "findingCount": 1,
+          "numTurns": 4,
+          "phase": "process",
+          "costUsd": 0,
+          "reinvestigateMarker": 3
+        }
+      ]
+    }
+  ]
+}

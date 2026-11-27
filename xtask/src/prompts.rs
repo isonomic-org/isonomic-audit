@@ -70,3 +70,22 @@ pub fn repair_vectors(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", tsx.display()))?;
     if status.success() { Ok(()) } else { Err("repair vector generation failed".into()) }
 }
+
+/// `cargo xtask report-samples <R1 checkout>`: reruns R1's report, export
+/// and metrics over `crates/report/tests/fixtures/report-samples/input`
+/// and rewrites its `expected/`.
+pub fn report_samples(args: &[String]) -> Result<(), String> {
+    let Some(r1) = args.first() else {
+        return Err("usage: cargo xtask report-samples <R1 checkout>".into());
+    };
+    let abs = |p: &str| std::path::absolute(p).map_err(|e| e.to_string());
+    let r1 = abs(r1)?;
+    let status = Command::new(r1.join("node_modules/.bin/tsx"))
+        .arg(abs("xtask/r1/report-samples.mts")?)
+        .arg(&r1)
+        .arg(abs("crates/report/tests/fixtures/report-samples")?)
+        .current_dir(&r1)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("R1 report samples failed".into()) }
+}

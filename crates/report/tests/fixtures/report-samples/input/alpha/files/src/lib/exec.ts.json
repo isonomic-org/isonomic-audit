@@ -1,0 +1,137 @@
+{
+  "filePath": "src/lib/exec.ts",
+  "projectId": "alpha",
+  "candidates": [],
+  "lastScannedAt": "2026-11-01T09:00:00.000Z",
+  "lastScannedRunId": "scan-1",
+  "fileHash": "h",
+  "findings": [
+    {
+      "severity": "HIGH_BUG",
+      "vulnSlug": "other-race",
+      "title": "Lock released before write",
+      "description": "Lock released before write: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        3
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "medium",
+      "findingId": "F-b1",
+      "producedByRunId": "run-2"
+    },
+    {
+      "severity": "HIGH",
+      "vulnSlug": "command-injection",
+      "title": "Shell command from input",
+      "description": "Shell command from input: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        22,
+        23
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-b2",
+      "producedByRunId": "run-2",
+      "revalidation": {
+        "verdict": "uncertain",
+        "reasoning": "Checked by hand (uncertain).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      },
+      "triage": {
+        "priority": "P1",
+        "exploitability": "moderate",
+        "impact": "high",
+        "reasoning": "r",
+        "triagedAt": "2026-11-03T10:00:00.000Z",
+        "model": "m2"
+      }
+    },
+    {
+      "severity": "LOW",
+      "vulnSlug": "other-log",
+      "title": "Verbose logging",
+      "description": "Verbose logging: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        1
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-b3",
+      "producedByRunId": "run-2",
+      "revalidation": {
+        "verdict": "fixed",
+        "reasoning": "Checked by hand (fixed).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      }
+    },
+    {
+      "severity": "BUG",
+      "vulnSlug": "other-null",
+      "title": "Possible null dereference",
+      "description": "Possible null dereference: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        9
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-b4",
+      "producedByRunId": "run-3",
+      "revalidation": {
+        "verdict": "duplicate",
+        "reasoning": "Checked by hand (duplicate).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      }
+    }
+  ],
+  "analysisHistory": [
+    {
+      "runId": "run-2",
+      "investigatedAt": "2026-11-04T10:00:00.000Z",
+      "durationMs": 1200,
+      "agentType": "isonomic",
+      "model": "m2",
+      "modelConfig": {},
+      "findingCount": 3,
+      "numTurns": 9,
+      "phase": "process",
+      "costUsd": 1.5,
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 340,
+        "cacheReadInputTokens": 800,
+        "cacheCreationInputTokens": 100
+      },
+      "reinvestigateMarker": 2
+    },
+    {
+      "runId": "run-3",
+      "investigatedAt": "2026-11-05T10:00:00.000Z",
+      "durationMs": 1200,
+      "agentType": "isonomic",
+      "model": "m1",
+      "modelConfig": {},
+      "findingCount": 1,
+      "numTurns": 4,
+      "phase": "process",
+      "costUsd": 0.0,
+      "reinvestigateMarker": 3
+    }
+  ],
+  "status": "analyzed",
+  "gitInfo": {
+    "recentCommitters": [
+      {
+        "name": "Bob",
+        "email": "bob@example.invalid",
+        "date": "2026-09-01T08:00:00+00:00"
+      }
+    ],
+    "enrichedAt": "2026-11-01T00:00:00.000Z"
+  }
+}

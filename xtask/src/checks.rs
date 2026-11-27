@@ -18,6 +18,7 @@ const ALLOWED: &[&str] = &[
     "globset",
     "ignore",
     "sha2",
+    "sha1",
     "clap",
     "tokio",
     "reqwest",

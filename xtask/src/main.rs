@@ -28,7 +28,8 @@ fn main() -> ExitCode {
         Some("scan-vectors") => scanvec::run(&args[1..]),
         Some("prompts") => prompts::run(&args[1..]),
         Some("repair-vectors") => prompts::repair_vectors(&args[1..]),
-        _ => Err("usage: cargo xtask <deps|sizes|r1-data|scan-vectors|prompts|repair-vectors>"
+        Some("report-samples") => prompts::report_samples(&args[1..]),
+        _ => Err("usage: cargo xtask <deps|sizes|r1-data|scan-vectors|prompts|repair-vectors|report-samples>"
             .to_owned()),
     };
     match result {
