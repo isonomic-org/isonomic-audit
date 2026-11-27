@@ -210,7 +210,7 @@ fn all_complete(message: String) -> ProcessProgress {
     }
 }
 
-fn read_manifest(path: &Path) -> Result<HashSet<String>, ProcessError> {
+pub(crate) fn read_manifest(path: &Path) -> Result<HashSet<String>, ProcessError> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| ProcessError::Invalid(format!("{}: {e}", path.display())))?;
     let raw: Value = serde_json::from_str(&text)

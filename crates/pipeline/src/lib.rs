@@ -6,6 +6,7 @@
 
 pub mod batch;
 pub mod process;
+pub mod revalidate;
 pub mod select;
 
 mod join;
@@ -14,4 +15,7 @@ pub use batch::batch_candidates;
 pub use process::{
     Budgets, ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType,
     Reinvestigate, process,
+};
+pub use revalidate::{
+    DEFAULT_REVALIDATE_BATCH_SIZE, RevalidateOptions, RevalidateOutcome, revalidate,
 };

@@ -55,6 +55,7 @@ what changed in R1 between the two commits.
 | Human output goes to stderr (spec 5.7); R1 prints to stdout | `crates/cli/src/` |
 | A quota stop prints one message for the Isonomic AI API, not R1's per-provider remediation | `crates/cli/src/commands/process.rs` |
 | Revalidation verdicts are typed: an entry that is not an object, or whose `verdict` is not one of the five the model may give, is dropped and then asked for again by the id-repair turn; an unknown `adjustedSeverity` is ignored. R1 casts the array as is | `crates/agent/src/parse/verdicts.rs` |
+| `revalidate` batches one file at a time by default (R1: five), and its content-filter brake and per-file block retries are not ported, as for `process` | `crates/pipeline/src/revalidate/` |
 | The revalidation prompt's per-file git history runs through the hardened git runner with the path as a literal pathspec | `crates/agent/src/tools/git.rs` |
 
 ## Matcher data
