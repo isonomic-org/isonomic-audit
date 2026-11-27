@@ -35,8 +35,24 @@ pub struct MdDirOutcome {
     pub root: PathBuf,
 }
 
+/// `path.resolve`: absolute, with `.` and `..` folded lexically.
+fn resolve(p: &Path) -> std::io::Result<PathBuf> {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in std::path::absolute(p)?.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    Ok(out)
+}
+
 pub fn write_md_dir(findings: &[Exported], out: &Path) -> std::io::Result<MdDirOutcome> {
-    let root = std::path::absolute(out)?;
+    let root = resolve(out)?;
     std::fs::create_dir_all(&root)?;
     let wanted: HashSet<PathBuf> = findings
         .iter()
