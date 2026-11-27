@@ -1,0 +1,139 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the commands that run the investigator share: the model and its
+//! config, the client, noise tiers, progress lines and the interrupt.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail};
+use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
+use isonomic_audit_core::config::ProjectDeclaration;
+use isonomic_audit_core::registry::{NoiseTier, ProgressKind};
+use isonomic_audit_model::{ClientConfig, build_client};
+use isonomic_audit_pipeline::{ProcessProgress, ProgressType};
+use serde_json::{Map, Value};
+
+use crate::style::{BOLD, CYAN, DIM, GREEN, RED, RESET};
+use crate::workspace::Workspace;
+
+pub const THINKING_LEVELS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
+
+pub fn parse_csv(v: Option<&str>) -> Vec<String> {
+    v.map(|s| s.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// The investigator and what goes with it.
+pub struct Agent {
+    pub model: String,
+    /// The investigator config map: `model`, `maxTurns`, `thinkingLevel`.
+    pub config: Map<String, Value>,
+    pub investigator: Arc<ChatInvestigator>,
+    pub noise_tier: Arc<dyn Fn(&str) -> NoiseTier + Send + Sync>,
+    /// The project's entry in audit.toml.
+    pub decl: Option<ProjectDeclaration>,
+}
+
+pub struct AgentFlags<'a> {
+    pub model: Option<&'a str>,
+    pub max_turns: Option<u32>,
+    pub thinking_level: Option<&'a str>,
+    pub replay: Option<&'a str>,
+}
+
+/// Model from `--model`, else `defaultModel`, else `ai.model`.
+pub fn agent(ws: &Workspace, project_id: &str, root: &Path, f: &AgentFlags<'_>) -> Result<Agent> {
+    let audit = ws.config.as_ref().map(|c| &c.config);
+    let ai = audit.map(|c| c.ai.clone()).unwrap_or_default();
+    let model = f
+        .model
+        .map(str::to_owned)
+        .or_else(|| audit.and_then(|c| c.default_model.clone()))
+        .or_else(|| (!ai.model.is_empty()).then(|| ai.model.clone()))
+        .context("no model configured: pass --model or set ai.model in audit.toml")?;
+    let thinking = f
+        .thinking_level
+        .map(str::to_owned)
+        .or_else(|| audit.and_then(|c| c.default_thinking_level.clone()));
+    let mut config = Map::new();
+    config.insert("model".into(), Value::String(model.clone()));
+    if let Some(n) = f.max_turns {
+        config.insert("maxTurns".into(), Value::from(n));
+    }
+    if let Some(t) = &thinking {
+        if !THINKING_LEVELS.contains(&t.as_str()) {
+            bail!("--thinking-level must be one of {}, got \"{t}\"", THINKING_LEVELS.join(", "));
+        }
+        config.insert("thinkingLevel".into(), Value::String(t.clone()));
+    }
+    let client = build_client(
+        &ai,
+        &ClientConfig {
+            model: Some(model.clone()),
+            replay_file: f.replay.map(PathBuf::from),
+            context_tokens: None,
+        },
+    )?;
+    let debug_store = Arc::clone(&ws.store);
+    let investigator = ChatInvestigator::new(client, LoopConfig::default())
+        .with_debug_dir(move |pid| debug_store.root().debug_dir(pid).ok());
+    let matchers = crate::commands::scan::registry(ws, root)?;
+    let tiers: HashMap<String, NoiseTier> =
+        matchers.iter().map(|m| (m.slug().to_owned(), m.noise_tier())).collect();
+    Ok(Agent {
+        model,
+        config,
+        investigator: Arc::new(investigator),
+        noise_tier: Arc::new(move |s| tiers.get(s).copied().unwrap_or(NoiseTier::Normal)),
+        decl: ws.config.as_ref().and_then(|c| c.find_project(project_id).cloned()),
+    })
+}
+
+pub fn log_progress(p: ProcessProgress) {
+    let (b, r, d) = (BOLD(), RESET(), DIM());
+    match p.kind {
+        ProgressType::BatchStarted => eprintln!(
+            "{b}Batch {}/{}{r}: {}",
+            p.batch_index.unwrap_or(0) + 1,
+            p.total_batches.unwrap_or(0),
+            p.message
+        ),
+        ProgressType::AgentProgress => {
+            let Some(ap) = p.agent_progress else { return };
+            match ap.kind {
+                ProgressKind::Started => eprintln!("  {}>{r} {}", GREEN(), ap.message),
+                ProgressKind::Thinking => eprintln!("  {d}  {}{r}", ap.message),
+                ProgressKind::ToolUse => eprintln!("  {}  tool:{r} {}", CYAN(), ap.message),
+                ProgressKind::Complete => eprintln!("  {}  {}{r}", GREEN(), ap.message),
+                ProgressKind::Error => eprintln!("  {}  {}{r}", RED(), ap.message),
+            }
+        }
+        ProgressType::BatchComplete => eprintln!("  {}\n", p.message),
+        ProgressType::AllComplete => eprintln!("  {d}{}{r}", p.message),
+    }
+}
+
+/// Resolves on SIGINT or SIGTERM; `true` for SIGTERM.
+pub async fn interrupted() -> bool {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut int), Ok(mut term)) =
+            (signal(SignalKind::interrupt()), signal(SignalKind::terminate()))
+        else {
+            return std::future::pending().await;
+        };
+        tokio::select! {
+            _ = int.recv() => false,
+            _ = term.recv() => true,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+        false
+    }
+}

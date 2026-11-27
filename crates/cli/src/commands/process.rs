@@ -9,47 +9,70 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
-use isonomic_audit_core::registry::{NoiseTier, ProgressKind};
 use isonomic_audit_core::shutdown;
-use isonomic_audit_model::{ClientConfig, build_client};
-use isonomic_audit_pipeline::{
-    Budgets, ProcessParams, ProcessProgress, ProgressType, Reinvestigate,
-};
-use serde_json::{Map, Value};
+use isonomic_audit_pipeline::{Budgets, ProcessParams, Reinvestigate};
 
-use crate::style::{BOLD, CYAN, DIM, GREEN, RED, RESET, YELLOW};
+use super::common::{self, AgentFlags, interrupted, log_progress, parse_csv};
+use crate::style::{BOLD, DIM, GREEN, RED, RESET, YELLOW};
 use crate::workspace::Workspace;
 
-pub const THINKING_LEVELS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
-
-/// The flags, as parsed.
-#[derive(Debug, Default)]
+/// The flags.
+#[derive(Debug, Default, clap::Args)]
 pub struct Options {
+    /// Project identifier (default: the only project in audit.toml)
+    #[arg(long)]
     pub project_id: Option<String>,
+    /// Resume a specific run
+    #[arg(long)]
     pub run_id: Option<String>,
+    /// Model to use (default: defaultModel, else ai.model in audit.toml)
+    #[arg(long)]
     pub model: Option<String>,
+    /// Max conversation turns per batch (default: 40)
+    #[arg(long)]
     pub max_turns: Option<u32>,
+    /// Reasoning effort: minimal, low, medium, high, or xhigh
+    #[arg(long)]
     pub thinking_level: Option<String>,
-    /// `Some(None)`: bare `--reinvestigate`.
+    /// Re-investigate files. No value = all files. Pass N as a wave marker: productive analyses are tagged with N, and re-running with the same N skips files already done. Bump N for another pass.
+    #[arg(long, num_args = 0..=1, value_name = "N")]
     pub reinvestigate: Option<Option<String>>,
+    /// Max number of files to process
+    #[arg(long)]
     pub limit: Option<usize>,
+    /// Batches to process in parallel (default: cores - 1)
+    #[arg(long)]
     pub concurrency: Option<usize>,
+    /// Only process files matching this path prefix
+    #[arg(long, value_name = "PREFIX")]
     pub filter: Option<String>,
+    /// Files per batch (default: 1)
+    #[arg(long)]
     pub batch_size: Option<usize>,
+    /// Override rootPath from project.json
+    #[arg(long)]
     pub root: Option<String>,
+    /// JSON file with an array of file paths to process (instead of all pending)
+    #[arg(long, value_name = "PATH")]
     pub manifest: Option<String>,
+    /// Only process files that have a candidate with one of these slugs
+    #[arg(long, value_name = "CSV")]
     pub only_slugs: Option<String>,
+    /// Skip files whose candidate slugs are all in this set
+    #[arg(long, value_name = "CSV")]
     pub skip_slugs: Option<String>,
+    /// Stop once the run has used this many input plus output tokens
+    #[arg(long, value_name = "N")]
     pub max_tokens: Option<u64>,
+    /// Stop once the run's reported cost reaches this many US dollars
+    #[arg(long, value_name = "USD")]
     pub max_cost_usd: Option<f64>,
+    /// Stop after this long, such as 900, 15m or 2h
+    #[arg(long, value_name = "DURATION")]
     pub max_duration: Option<String>,
+    /// Recorded exchanges to answer from (ai.mode = "replay")
+    #[arg(long, value_name = "PATH", hide = true)]
     pub replay: Option<String>,
-}
-
-fn parse_csv(v: Option<&str>) -> Vec<String> {
-    v.map(|s| s.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect())
-        .unwrap_or_default()
 }
 
 /// `90`, `90s`, `30m` or `2h`.
@@ -80,30 +103,6 @@ fn reinvestigate(v: &Option<Option<String>>) -> Result<Reinvestigate> {
     })
 }
 
-fn log_progress(p: ProcessProgress) {
-    let (b, r, d) = (BOLD(), RESET(), DIM());
-    match p.kind {
-        ProgressType::BatchStarted => eprintln!(
-            "{b}Batch {}/{}{r}: {}",
-            p.batch_index.unwrap_or(0) + 1,
-            p.total_batches.unwrap_or(0),
-            p.message
-        ),
-        ProgressType::AgentProgress => {
-            let Some(ap) = p.agent_progress else { return };
-            match ap.kind {
-                ProgressKind::Started => eprintln!("  {}>{r} {}", GREEN(), ap.message),
-                ProgressKind::Thinking => eprintln!("  {d}  {}{r}", ap.message),
-                ProgressKind::ToolUse => eprintln!("  {}  tool:{r} {}", CYAN(), ap.message),
-                ProgressKind::Complete => eprintln!("  {}  {}{r}", GREEN(), ap.message),
-                ProgressKind::Error => eprintln!("  {}  {}{r}", RED(), ap.message),
-            }
-        }
-        ProgressType::BatchComplete => eprintln!("  {}\n", p.message),
-        ProgressType::AllComplete => eprintln!("  {d}{}{r}", p.message),
-    }
-}
-
 /// Runs the command. Returns the process exit code.
 pub fn run(o: Options) -> Result<i32> {
     let ws = Workspace::load()?;
@@ -117,44 +116,18 @@ pub fn run(o: Options) -> Result<i32> {
     })?;
     let root = o.root.clone().unwrap_or_else(|| project.root_path.clone());
 
-    let audit = ws.config.as_ref().map(|c| &c.config);
-    let ai = audit.map(|c| c.ai.clone()).unwrap_or_default();
-    let model = o
-        .model
-        .clone()
-        .or_else(|| audit.and_then(|c| c.default_model.clone()))
-        .or_else(|| (!ai.model.is_empty()).then(|| ai.model.clone()))
-        .context("no model configured: pass --model or set ai.model in audit.toml")?;
-    let thinking =
-        o.thinking_level.clone().or_else(|| audit.and_then(|c| c.default_thinking_level.clone()));
-    let mut config = Map::new();
-    config.insert("model".into(), Value::String(model.clone()));
-    if let Some(n) = o.max_turns {
-        config.insert("maxTurns".into(), Value::from(n));
-    }
-    if let Some(t) = &thinking {
-        if !THINKING_LEVELS.contains(&t.as_str()) {
-            bail!("--thinking-level must be one of {}, got \"{t}\"", THINKING_LEVELS.join(", "));
-        }
-        config.insert("thinkingLevel".into(), Value::String(t.clone()));
-    }
-
-    let client = build_client(
-        &ai,
-        &ClientConfig {
-            model: Some(model.clone()),
-            replay_file: o.replay.as_ref().map(PathBuf::from),
-            context_tokens: None,
+    let agent = common::agent(
+        &ws,
+        &project_id,
+        std::path::Path::new(&root),
+        &AgentFlags {
+            model: o.model.as_deref(),
+            max_turns: o.max_turns,
+            thinking_level: o.thinking_level.as_deref(),
+            replay: o.replay.as_deref(),
         },
     )?;
-    let debug_store = Arc::clone(&ws.store);
-    let investigator = ChatInvestigator::new(client, LoopConfig::default())
-        .with_debug_dir(move |pid| debug_store.root().debug_dir(pid).ok());
-
-    let decl = ws.config.as_ref().and_then(|c| c.find_project(&project_id).cloned());
-    let matchers = crate::commands::scan::registry(&ws, std::path::Path::new(&root))?;
-    let tiers: std::collections::HashMap<String, NoiseTier> =
-        matchers.iter().map(|m| (m.slug().to_owned(), m.noise_tier())).collect();
+    let (model, decl) = (agent.model.clone(), agent.decl.clone());
 
     let (b, r, y) = (BOLD(), RESET(), YELLOW());
     eprintln!("{b}Processing{r} project {b}{project_id}{r}");
@@ -184,10 +157,10 @@ pub fn run(o: Options) -> Result<i32> {
     }
     eprintln!();
 
-    let mut p = ProcessParams::new(Arc::clone(&ws.store), &project_id, Arc::new(investigator));
+    let mut p = ProcessParams::new(Arc::clone(&ws.store), &project_id, agent.investigator);
     p.run_id = o.run_id.clone();
     p.model = model;
-    p.config = config;
+    p.config = agent.config;
     p.reinvestigate = reinvestigate;
     p.limit = o.limit;
     p.concurrency = o.concurrency;
@@ -200,7 +173,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.project_info = decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.priority_paths = decl.as_ref().and_then(|d| d.priority_paths.clone()).unwrap_or_default();
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
-    p.noise_tier = Arc::new(move |s| tiers.get(s).copied().unwrap_or(NoiseTier::Normal));
+    p.noise_tier = agent.noise_tier;
     p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
     p.on_progress = Some(Arc::new(log_progress));
 
@@ -263,26 +236,4 @@ pub fn run(o: Options) -> Result<i32> {
         DIM()
     );
     Ok(1)
-}
-
-/// Resolves on SIGINT or SIGTERM; `true` for SIGTERM.
-async fn interrupted() -> bool {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        let (Ok(mut int), Ok(mut term)) =
-            (signal(SignalKind::interrupt()), signal(SignalKind::terminate()))
-        else {
-            return std::future::pending().await;
-        };
-        tokio::select! {
-            _ = int.recv() => false,
-            _ = term.recv() => true,
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-        false
-    }
 }
