@@ -1,0 +1,79 @@
+{
+  "filePath": "main.go",
+  "projectId": "beta",
+  "candidates": [],
+  "lastScannedAt": "2026-11-01T09:00:00.000Z",
+  "lastScannedRunId": "scan-1",
+  "fileHash": "h",
+  "findings": [
+    {
+      "severity": "HIGH",
+      "vulnSlug": "ssrf",
+      "title": "Fetch of a user URL",
+      "description": "Fetch of a user URL: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        30
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-c1",
+      "producedByRunId": "run-9",
+      "revalidation": {
+        "verdict": "true-positive",
+        "reasoning": "Checked by hand (true-positive).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      },
+      "triage": {
+        "priority": "P1",
+        "exploitability": "moderate",
+        "impact": "high",
+        "reasoning": "r",
+        "triagedAt": "2026-11-03T10:00:00.000Z",
+        "model": "m2"
+      }
+    },
+    {
+      "severity": "MEDIUM",
+      "vulnSlug": "ssrf",
+      "title": "Second fetch of a user URL",
+      "description": "Second fetch of a user URL: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        44
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-c2",
+      "producedByRunId": "run-9",
+      "revalidation": {
+        "verdict": "accepted-risk",
+        "reasoning": "Checked by hand (accepted-risk).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      }
+    }
+  ],
+  "analysisHistory": [
+    {
+      "runId": "run-9",
+      "investigatedAt": "2026-11-06T10:00:00.000Z",
+      "durationMs": 1200,
+      "agentType": "isonomic",
+      "model": "m1",
+      "modelConfig": {},
+      "findingCount": 2,
+      "numTurns": 4,
+      "phase": "process",
+      "costUsd": 150.0,
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 340,
+        "cacheReadInputTokens": 800,
+        "cacheCreationInputTokens": 100
+      }
+    }
+  ],
+  "status": "analyzed"
+}

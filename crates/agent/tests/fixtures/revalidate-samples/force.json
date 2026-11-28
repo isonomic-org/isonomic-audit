@@ -1,0 +1,89 @@
+{
+  "name": "force",
+  "projectInfo": "",
+  "force": true,
+  "batch": [
+    {
+      "filePath": "src/a.ts",
+      "projectId": "p",
+      "candidates": [],
+      "lastScannedAt": "",
+      "lastScannedRunId": "",
+      "fileHash": "",
+      "findings": [
+        {
+          "severity": "HIGH",
+          "vulnSlug": "sql-injection",
+          "title": "Done",
+          "description": "About Done.",
+          "lineNumbers": [
+            3,
+            7
+          ],
+          "recommendation": "Bind parameters.",
+          "confidence": "medium",
+          "revalidation": {
+            "verdict": "true-positive",
+            "reasoning": "r",
+            "revalidatedAt": "t",
+            "runId": "x",
+            "model": "m"
+          },
+          "findingId": "finding_365715eaa0e3ffdd"
+        },
+        {
+          "severity": "HIGH",
+          "vulnSlug": "sql-injection",
+          "title": "Open",
+          "description": "About Open.",
+          "lineNumbers": [
+            3,
+            7
+          ],
+          "recommendation": "Bind parameters.",
+          "confidence": "medium",
+          "findingId": "finding_18eb7135ffc2dca6"
+        }
+      ],
+      "analysisHistory": [],
+      "status": "analyzed"
+    }
+  ],
+  "prompt": "You are a world-class security researcher performing an adversarial review of vulnerability findings. Your goal is to determine, with high confidence, whether each finding is real and exploitable. You must be thorough — incorrect verdicts here directly impact security decisions.\n\n**Take your time.** Read every relevant file. Trace every code path. Do not make assumptions — verify.\n\n**Static analysis only.** Do NOT attempt to reproduce, exploit, or trigger any finding. Do not run the target code, send requests against any endpoint, or execute proof-of-concept scripts. Reach your verdict from the source code alone.\n\n\n\n## File: src/a.ts\n\n### Finding: Done\n- **Finding ID:** F1\n- **Severity:** HIGH\n- **Slug:** sql-injection\n- **Lines:** 3, 7\n- **Confidence:** medium\n- **Description:** About Done.\n- **Recommendation:** Bind parameters.\n\n### Finding: Open\n- **Finding ID:** F2\n- **Severity:** HIGH\n- **Slug:** sql-injection\n- **Lines:** 3, 7\n- **Confidence:** medium\n- **Description:** About Open.\n- **Recommendation:** Bind parameters.\n\n\n## Investigation Process\n\nFor EACH finding, perform ALL of these steps before rendering a verdict:\n\n1. **Read the target file fully** — not just the flagged lines, the entire file\n2. **Read all imports that matter** — middleware, auth utilities, validation helpers, the framework's request pipeline\n3. **Trace the data flow end-to-end** — Where does the input enter? What transformations happen? Is there validation or sanitization?\n4. **Think like an attacker** — Construct a concrete attack scenario. If you can't, it's likely a false positive.\n5. **Check for framework-level protections** — Next.js middleware, withSchema auth strategies, CSRF tokens, CORS headers\n6. **Check the current code vs. the finding** — Has the vulnerable code been modified or removed? Check git history.\n7. **Assess confidence honestly** — If you're not sure, say \"uncertain\". Don't guess.\n\n## Verdicts\n\n- **true-positive** — Real AND exploitable. You can describe a concrete attack.\n- **false-positive** — Not exploitable. Name the specific mitigation.\n- **fixed** — Was real but has been patched. Cite the change.\n- **uncertain** — Can't determine. Explain what's ambiguous.\n- **duplicate** — This finding describes the **same underlying vulnerability** at the **same code location** as another finding in the **same file** (e.g., two matchers flagged the same line range from different angles, or the same auth bypass surfaced twice with different phrasing). Set `duplicateOf` to the Finding ID of the primary finding — the one that should keep the canonical verdict. Same vuln class in a different location is **not** a duplicate.\n\nIf severity should change, set `adjustedSeverity`. Omit if correct.\n\n### Duplicate rules (read carefully)\n\n- `duplicate` is only valid within a single file. Cross-file similarity does **not** count.\n- For any equivalence class of duplicates, **exactly one finding stays primary** with a real verdict (true-positive / false-positive / fixed / uncertain). The other(s) are `duplicate` with `duplicateOf` pointing at the primary's Finding ID.\n- The primary you reference in `duplicateOf` **must itself have a non-duplicate verdict** in your output (or already in the file's prior revalidation). If you mark every member of a group as duplicate, all of them will be rejected.\n- Pick the primary as the most precise / highest-confidence statement of the issue. The duplicates should add context in their `reasoning`, not repeat the full analysis.\n\n## Output Format\n\n```json\n[\n  {\n    \"findingId\": \"the exact Finding ID from the finding, e.g. F3\",\n    \"verdict\": \"true-positive\" | \"false-positive\" | \"fixed\" | \"uncertain\" | \"duplicate\",\n    \"adjustedSeverity\": \"CRITICAL\" | \"HIGH\" | \"MEDIUM\" | \"HIGH_BUG\" | \"BUG\",\n    \"duplicateOf\": \"Finding ID of the primary finding (only when verdict is duplicate)\",\n    \"reasoning\": \"Detailed explanation (5-10 sentences). Show your work.\"\n  }\n]\n```\n\nYou must return exactly one verdict for every Finding ID below:\n\n- F1 — \"Done\"\n- F2 — \"Open\"\n\n**Copy each `findingId` exactly as shown. Do not invent or modify IDs.** The Finding ID — not the title — is how verdicts are matched back to findings. `adjustedSeverity` is optional. `duplicateOf` is required iff `verdict === \"duplicate\"` and is otherwise ignored; it must also be a Finding ID.\n\n**Your reasoning is the most important part.** A verdict without thorough reasoning is worthless.",
+  "expected": [
+    {
+      "findingId": "finding_365715eaa0e3ffdd",
+      "filePath": "src/a.ts",
+      "title": "Done",
+      "alias": "F1"
+    },
+    {
+      "findingId": "finding_18eb7135ffc2dca6",
+      "filePath": "src/a.ts",
+      "title": "Open",
+      "alias": "F2"
+    }
+  ],
+  "jsonRepair": "Your previous response was not valid JSON, so the scanner could not parse it.\n\nDo not redo the revalidation and do not use tools. Re-output the same verdicts and reasoning from your previous response as ONLY one valid JSON array. No prose before or after. No \"Confirmed:\" preface. A ```json fenced block is acceptable, but the content inside must be valid JSON.\n\nKeep string values compact. Escape double quotes inside strings as `\\\"`, escape newlines as `\\n`, and do not put raw line breaks inside JSON string values.\n\nUse this exact schema:\n\n```json\n[\n  {\n    \"findingId\": \"the exact Finding ID from the finding, e.g. F3\",\n    \"verdict\": \"true-positive\",\n    \"adjustedSeverity\": \"HIGH\",\n    \"duplicateOf\": \"Finding ID of the primary finding (only when verdict is duplicate)\",\n    \"reasoning\": \"Detailed explanation. Show your work.\"\n  }\n]\n```\n\nReturn exactly one verdict for every Finding ID below, copying each `findingId` exactly:\n\n- F1 — \"Done\"\n- F2 — \"Open\"\n\n`verdict` must be one of `true-positive`, `false-positive`, `fixed`, `uncertain`, or `duplicate`. `adjustedSeverity` is optional and must be one of `CRITICAL`, `HIGH`, `MEDIUM`, `HIGH_BUG`, or `BUG` when present. `duplicateOf` is required only when `verdict` is `\"duplicate\"`; omit it otherwise.",
+  "idRepairVerdicts": [
+    {
+      "findingId": "F1",
+      "verdict": "true-positive",
+      "reasoning": "ok"
+    },
+    {
+      "findingId": "F9",
+      "title": "Seond",
+      "verdict": "false-positive",
+      "reasoning": "no \"quote\"",
+      "adjustedSeverity": "LOW"
+    },
+    {
+      "title": "untitled guess",
+      "verdict": "duplicate",
+      "duplicateOf": "F1",
+      "reasoning": "same"
+    }
+  ],
+  "idRepair": "Your previous response was parsed, and 1 verdict(s) were successfully matched to findings.\n\nThe following required finding IDs are still missing a verdict:\n\n- F2 — src/a.ts — \"Open\"\n\nThe following identifiers from your response could not be matched to any requested finding:\n\n- \"F9\"\n- \"untitled guess\"\n\nThese verdicts from your previous response could not be matched. If one of them corresponds to a missing finding ID above, re-emit it with the corrected `findingId` — keep the verdict and reasoning as they were:\n\n```json\n[\n  {\n    \"findingId\": \"F9\",\n    \"title\": \"Seond\",\n    \"verdict\": \"false-positive\",\n    \"adjustedSeverity\": \"LOW\",\n    \"reasoning\": \"no \\\"quote\\\"\"\n  },\n  {\n    \"title\": \"untitled guess\",\n    \"verdict\": \"duplicate\",\n    \"duplicateOf\": \"F1\",\n    \"reasoning\": \"same\"\n  }\n]\n```\n\nReturn ONLY a JSON array containing verdicts for the missing Finding IDs listed above. Copy each `findingId` exactly as shown — do not invent or modify IDs. Preserve your previous conclusions; do not repeat the investigation and do not use tools.\n\n```json\n[\n  {\n    \"findingId\": \"F3\",\n    \"verdict\": \"true-positive\" | \"false-positive\" | \"fixed\" | \"uncertain\" | \"duplicate\",\n    \"adjustedSeverity\": \"HIGH\",\n    \"duplicateOf\": \"Finding ID of the primary finding (only when verdict is duplicate)\",\n    \"reasoning\": \"Your reasoning from before, compact.\"\n  }\n]\n```"
+}

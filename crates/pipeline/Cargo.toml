@@ -1,6 +1,6 @@
 [package]
 name = "isonomic-audit-pipeline"
-description = "The pipeline stages: process (work selection, batching, concurrency, budgets, resume), and later revalidate, triage and enrich."
+description = "The pipeline stages: process (work selection, batching, concurrency, budgets, resume), revalidate, triage and enrich."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -11,7 +11,10 @@ rust-version.workspace = true
 isonomic-audit-core.workspace = true
 isonomic-audit-scanner.workspace = true
 isonomic-audit-agent.workspace = true
+isonomic-audit-model.workspace = true
 serde_json.workspace = true
+regex.workspace = true
+async-trait.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }
 

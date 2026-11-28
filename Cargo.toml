@@ -19,6 +19,7 @@ regex = "1"
 globset = "0.4"
 ignore = "0.4"
 sha2 = "0.10"
+sha1 = "0.10"
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
@@ -29,6 +30,7 @@ time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 rand = "0.8"
 tracing = "0.1"
 tempfile = "3"
+unicode-normalization = "0.1"
 proptest = "1"
 insta = "1"
 assert_cmd = "2"
@@ -38,6 +40,7 @@ isonomic-audit-model = { path = "crates/model" }
 isonomic-audit-testkit = { path = "crates/testkit" }
 isonomic-audit-agent = { path = "crates/agent" }
 isonomic-audit-pipeline = { path = "crates/pipeline" }
+isonomic-audit-report = { path = "crates/report" }
 # Pinned to a commit of isonomic-inference (docs/dependencies.md).
 isonomic-model-protocol = { git = "https://github.com/isonomic-org/isonomic-inference", rev = "354809646d26189764f0dac7ef877bcc76969b06" }
 

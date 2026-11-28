@@ -143,3 +143,36 @@ R1's parser, field-repair and refusal tests are ported in
 `crates/agent/tests/parse.rs`, with a fuzz test that no input panics.
 Validation messages for invalid findings are ours, not the schema
 library's; they name the same field.
+
+## Revalidation prompts (Milestone 3)
+
+`crates/agent/tests/revalidate_prompt.rs` rebuilds, for each of four
+scenarios in `crates/agent/tests/fixtures/revalidate-samples/` (one file;
+two files with INFO.md; a finding already revalidated; `--force`), the
+revalidation prompt, the expected-finding list with aliases, the JSON
+repair turn and the first id-repair turn, and compares each byte for byte
+with what R1 builds at the pin. All four match. The text is extracted
+into `crates/agent/prompts/revalidate/` by `cargo xtask prompts`.
+`crates/agent/tests/reconcile.rs` ports R1's `reconcile.test.ts`.
+
+## Triage prompt (Milestone 3)
+
+R1 builds the triage prompt inline in `triage()`. `xtask/r1/triage-prompt.mts`
+takes its two template expressions from the source at the pin, writes
+`crates/agent/prompts/triage.md`, and evaluates them on three scenarios
+(one finding; two with INFO.md; INFO.md over R1's 2,000-character cut).
+`crates/agent/tests/triage.rs` matches all three byte for byte.
+
+## Output (Milestone 3)
+
+`cargo xtask report-samples <R1 checkout>` runs R1's `report`, `export`
+and `metrics` at the pin, with the clock held, over a fixed data directory
+of two projects (`crates/report/tests/fixtures/report-samples/input`:
+every verdict, triage priorities, ownership with a team, on-call and
+manager, wave markers, a GitHub URL, a pending file). It records
+`report.json`, `report.md` (whole project and one run), eight export
+filter cases as JSON, an md-dir tree swept of a stale file, and the
+metrics tables with their colour codes. `crates/report/tests/parity.rs`
+reproduces each of them exactly; JSON is compared as text as well as by
+value. SARIF has no R1 counterpart and is checked for the 2.1.0 schema's
+required members in `crates/report/tests/sarif.rs`.

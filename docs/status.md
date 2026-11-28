@@ -2,6 +2,29 @@
 
 Newest first.
 
+## 2026-11-27: Milestone 3 built
+
+- `revalidate`, `triage`, `enrich` (R1's committer index and per-file hook,
+  built-in CODEOWNERS ownership), `report`, `export` (json, md-dir, SARIF),
+  `metrics`, `status`.
+- `process` direct mode: `--diff*`, `--files`, `--files-from`,
+  `--comment-out`, `--fail-on`, `--public`; the PR comment.
+- `isonomic-audit-report`: report, export, SARIF and metrics output,
+  byte-matched against R1 on the report samples.
+- Gate: self-run on a clone of this repo through every command with a
+  scripted endpoint: 22 analyses, 20 findings, 20 revalidated, 20 triaged;
+  report, export (all three formats), metrics and status ran; direct
+  `--diff HEAD --fail-on HIGH` exited 0 and wrote the comment; `--public`
+  exited 1 with a counts-only comment and no paths in the log.
+- `revalidate --fail-on <severity>` exits 1 while a finding at or above it
+  is standing (not false positive, fixed or duplicate); `revalidate
+  --public` logs counts only.
+- In direct mode a token-limit stop always exits 1; a cost or duration
+  stop exits 1 when files were left uninvestigated.
+- Deferred to Milestone 4: budget flags on `revalidate`.
+- Deferred: `--output human|json|jsonl`. R1 has it on its guided-setup
+  commands only, which are Milestone 6.
+
 ## 2026-11-27: Milestone 2 built
 
 - `isonomic-audit-model`: the chat client (Isonomic AI API, loopback local,

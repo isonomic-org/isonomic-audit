@@ -9,6 +9,9 @@
 
 pub mod refusal;
 pub mod repair;
+mod verdicts;
+
+pub use verdicts::parse_revalidate_verdicts;
 
 use std::collections::HashSet;
 use std::sync::LazyLock;

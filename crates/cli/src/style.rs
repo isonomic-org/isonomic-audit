@@ -32,6 +32,24 @@ colour! {
     YELLOW = "\x1b[33m",
     CYAN = "\x1b[36m",
     MAGENTA = "\x1b[35m",
+    GREY = "\x1b[90m",
+}
+
+/// R1's `severityColor`.
+pub fn severity_color(s: isonomic_audit_core::types::Severity) -> &'static str {
+    use isonomic_audit_core::types::Severity as S;
+    match s {
+        S::Critical => RED(),
+        S::High => YELLOW(),
+        S::Medium => CYAN(),
+        S::HighBug | S::Bug => MAGENTA(),
+        S::Low => GREY(),
+    }
+}
+
+/// The metrics palette, empty when colour is off.
+pub fn palette() -> isonomic_audit_report::metrics::Palette {
+    if on() { isonomic_audit_report::metrics::Palette::ANSI } else { Default::default() }
 }
 
 /// Whether stderr is a terminal (progress redraws).

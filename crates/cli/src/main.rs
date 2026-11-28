@@ -48,71 +48,39 @@ enum Command {
         matchers: Option<String>,
     },
     /// Run the investigator over the candidate files and record findings
-    Process(Box<ProcessArgs>),
+    Process(Box<commands::process::Options>),
+    /// Re-check existing findings for false positives
+    Revalidate(Box<commands::revalidate::Options>),
+    /// Classify findings by priority (P0/P1/P2/skip): lightweight, no code reading
+    Triage(Box<commands::triage::Options>),
+    /// Add git history and ownership to files with findings
+    Enrich(Box<commands::enrich::Options>),
+    /// Generate a markdown and JSON report from the current analysis state
+    Report {
+        /// Project identifier (default: the only project in audit.toml)
+        #[arg(long)]
+        project_id: Option<String>,
+        /// Only files a specific run analysed
+        #[arg(long)]
+        run_id: Option<String>,
+    },
+    /// Export findings as JSON, a directory of markdown files, or SARIF
+    Export(Box<commands::export::Options>),
+    /// Findings, cost and token metrics across projects
+    Metrics {
+        /// Project identifier (omit for all projects)
+        #[arg(long)]
+        project_id: Option<String>,
+        /// Minimum severity to include (default: LOW)
+        #[arg(long, value_name = "SEVERITY")]
+        min_severity: Option<String>,
+    },
     /// Show a project's files, findings and recent runs
     Status {
         /// Project identifier (default: the only project in audit.toml)
         #[arg(long)]
         project_id: Option<String>,
     },
-}
-
-#[derive(clap::Args)]
-struct ProcessArgs {
-    /// Project identifier (default: the only project in audit.toml)
-    #[arg(long)]
-    project_id: Option<String>,
-    /// Resume a specific run
-    #[arg(long)]
-    run_id: Option<String>,
-    /// Model to use (default: defaultModel, else ai.model in audit.toml)
-    #[arg(long)]
-    model: Option<String>,
-    /// Max conversation turns per batch (default: 40)
-    #[arg(long)]
-    max_turns: Option<u32>,
-    /// Reasoning effort: minimal, low, medium, high, or xhigh
-    #[arg(long)]
-    thinking_level: Option<String>,
-    /// Re-investigate files. No value = all files. Pass N as a wave marker: productive analyses are tagged with N, and re-running with the same N skips files already done. Bump N for another pass.
-    #[arg(long, num_args = 0..=1, value_name = "N")]
-    reinvestigate: Option<Option<String>>,
-    /// Max number of files to process
-    #[arg(long)]
-    limit: Option<usize>,
-    /// Batches to process in parallel (default: cores - 1)
-    #[arg(long)]
-    concurrency: Option<usize>,
-    /// Only process files matching this path prefix
-    #[arg(long, value_name = "PREFIX")]
-    filter: Option<String>,
-    /// Files per batch (default: 1)
-    #[arg(long)]
-    batch_size: Option<usize>,
-    /// Override rootPath from project.json
-    #[arg(long)]
-    root: Option<String>,
-    /// JSON file with an array of file paths to process (instead of all pending)
-    #[arg(long, value_name = "PATH")]
-    manifest: Option<String>,
-    /// Only process files that have a candidate with one of these slugs
-    #[arg(long, value_name = "CSV")]
-    only_slugs: Option<String>,
-    /// Skip files whose candidate slugs are all in this set
-    #[arg(long, value_name = "CSV")]
-    skip_slugs: Option<String>,
-    /// Stop once the run has used this many input plus output tokens
-    #[arg(long, value_name = "N")]
-    max_tokens: Option<u64>,
-    /// Stop once the run's reported cost reaches this many US dollars
-    #[arg(long, value_name = "USD")]
-    max_cost_usd: Option<f64>,
-    /// Stop after this long, such as 900, 15m or 2h
-    #[arg(long, value_name = "DURATION")]
-    max_duration: Option<String>,
-    /// Recorded exchanges to answer from (ai.mode = "replay")
-    #[arg(long, value_name = "PATH", hide = true)]
-    replay: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -125,34 +93,31 @@ fn main() -> ExitCode {
             commands::scan::run(project_id.as_deref(), root.as_deref(), matchers.as_deref())
         }
         Command::Status { project_id } => commands::status::run(project_id.as_deref()),
-        Command::Process(a) => {
-            let a = *a;
-            match commands::process::run(commands::process::Options {
-                project_id: a.project_id,
-                run_id: a.run_id,
-                model: a.model,
-                max_turns: a.max_turns,
-                thinking_level: a.thinking_level,
-                reinvestigate: a.reinvestigate,
-                limit: a.limit,
-                concurrency: a.concurrency,
-                filter: a.filter,
-                batch_size: a.batch_size,
-                root: a.root,
-                manifest: a.manifest,
-                only_slugs: a.only_slugs,
-                skip_slugs: a.skip_slugs,
-                max_tokens: a.max_tokens,
-                max_cost_usd: a.max_cost_usd,
-                max_duration: a.max_duration,
-                replay: a.replay,
-            }) {
-                Ok(0) => Ok(()),
-                Ok(code) => return ExitCode::from(code.clamp(1, 255) as u8),
-                Err(e) => Err(e),
-            }
+        Command::Process(a) => exit(commands::process::run(*a)),
+        Command::Revalidate(a) => exit(commands::revalidate::run(*a)),
+        Command::Triage(a) => exit(commands::triage::run(*a)),
+        Command::Enrich(a) => commands::enrich::run(*a),
+        Command::Report { project_id, run_id } => {
+            commands::report::run(project_id.as_deref(), run_id.as_deref())
+        }
+        Command::Export(a) => commands::export::run(*a),
+        Command::Metrics { project_id, min_severity } => {
+            commands::metrics::run(project_id.as_deref(), min_severity.as_deref())
         }
     };
+    report(result)
+}
+
+/// A command's exit code as the process result.
+fn exit(r: anyhow::Result<i32>) -> anyhow::Result<()> {
+    match r {
+        Ok(0) => Ok(()),
+        Ok(code) => std::process::exit(code.clamp(1, 255)),
+        Err(e) => Err(e),
+    }
+}
+
+fn report(result: anyhow::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

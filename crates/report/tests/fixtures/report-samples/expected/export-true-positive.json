@@ -1,0 +1,112 @@
+[
+  {
+    "title": "[CRITICAL] SQL built from req.query",
+    "description": "**File:** [`src/api/users.ts`](https://github.com/example/alpha/blob/main/src/api/users.ts#L12-L19) (lines 12, 14, 19)\n**Project:** alpha\n**Severity:** CRITICAL  •  **Confidence:** high  •  **Slug:** `sql-injection`\n\n## Owners\n\n**Suggested assignee:** `oncall@example.invalid` _(via oncall)_\n\n**Teams:**\n- App Security (`app-sec`)\n\n**Current on-call:**\n- Oncall Person <oncall@example.invalid> • [@oncall-gh](https://github.com/oncall-gh)\n\n**Managers:**\n- <mgr@example.invalid>\n\n## Finding\n\nSQL built from req.query: the value reaches the sink unchecked.\n\n## Recommendation\n\nValidate the value before use.\n\n## Revalidation\n\n**Verdict:** true-positive\n\nChecked by hand (true-positive).\n\n## Top contributors\n\n- Top Contributor <top@example.invalid> (score: 0.88)\n\n## Recent committers (`git log`)\n\n- Alice <alice@example.invalid> (2026-10-20)",
+    "severity": "CRITICAL",
+    "labels": [
+      "security",
+      "project:alpha",
+      "severity:CRITICAL",
+      "slug:sql-injection",
+      "confidence:high",
+      "revalidation:true-positive",
+      "owning-team:app-sec"
+    ],
+    "assignee": "oncall@example.invalid",
+    "metadata": {
+      "projectId": "alpha",
+      "filePath": "src/api/users.ts",
+      "lineNumbers": [
+        12,
+        14,
+        19
+      ],
+      "severity": "CRITICAL",
+      "vulnSlug": "sql-injection",
+      "confidence": "high",
+      "discoveredAt": "2026-11-02T10:00:00.000Z",
+      "runId": "rv-1",
+      "revalidation": {
+        "verdict": "true-positive",
+        "reasoning": "Checked by hand (true-positive)."
+      },
+      "githubUrl": "https://github.com/example/alpha/blob/main/src/api/users.ts#L12-L19",
+      "owners": {
+        "assignee": "oncall@example.invalid",
+        "assigneeSource": "oncall",
+        "teams": [
+          {
+            "name": "App Security",
+            "slug": "app-sec"
+          }
+        ],
+        "oncall": [
+          {
+            "name": "Oncall Person",
+            "email": "oncall@example.invalid",
+            "slack_user_id": "U2",
+            "github_username": "oncall-gh"
+          }
+        ],
+        "managers": [
+          {
+            "email": "mgr@example.invalid",
+            "slack_user_id": "U1"
+          }
+        ],
+        "contributors": [
+          {
+            "name": "Top Contributor",
+            "email": "top@example.invalid",
+            "github_username": "top-gh",
+            "score": 0.875
+          }
+        ],
+        "recentCommitters": [
+          {
+            "name": "Alice",
+            "email": "alice@example.invalid",
+            "date": "2026-10-20T12:00:00+00:00"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "title": "[HIGH] Fetch of a user URL",
+    "description": "**File:** `main.go` (lines 30)\n**Project:** beta\n**Severity:** HIGH  •  **Confidence:** high  •  **Slug:** `ssrf`\n\n## Finding\n\nFetch of a user URL: the value reaches the sink unchecked.\n\n## Recommendation\n\nValidate the value before use.\n\n## Revalidation\n\n**Verdict:** true-positive\n\nChecked by hand (true-positive).",
+    "severity": "HIGH",
+    "labels": [
+      "security",
+      "project:beta",
+      "severity:HIGH",
+      "slug:ssrf",
+      "confidence:high",
+      "revalidation:true-positive",
+      "missing-owner"
+    ],
+    "metadata": {
+      "projectId": "beta",
+      "filePath": "main.go",
+      "lineNumbers": [
+        30
+      ],
+      "severity": "HIGH",
+      "vulnSlug": "ssrf",
+      "confidence": "high",
+      "discoveredAt": "2026-11-06T10:00:00.000Z",
+      "runId": "run-9",
+      "revalidation": {
+        "verdict": "true-positive",
+        "reasoning": "Checked by hand (true-positive)."
+      },
+      "owners": {
+        "teams": [],
+        "oncall": [],
+        "managers": [],
+        "contributors": [],
+        "recentCommitters": []
+      }
+    }
+  }
+]

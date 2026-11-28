@@ -14,9 +14,10 @@
 
 use std::ffi::OsString;
 use std::io::Read as _;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use regex::Regex;
 use serde::Deserialize;
@@ -101,6 +102,19 @@ pub(super) fn blame(tb: &ToolBox, a: Blame) -> Result<String, String> {
     run(tb, &["blame", "--no-textconv", "--date=short", "-L", &range, "HEAD", "--", &rel])
 }
 
+/// R1's per-file "Recent git history" for the revalidation prompt:
+/// `git log --oneline --since="3 months ago" -n 10` on one path, through
+/// the same hardened runner. `None` when the path is refused, git fails,
+/// or there is no history.
+pub(super) fn recent_history(tb: &ToolBox, path: &str) -> Option<String> {
+    let (rel, _) = tb.resolve(path).ok()?;
+    let out =
+        run(tb, &["log", "--oneline", "--since=3 months ago", "-n", "10", "--", &literal(&rel)])
+            .ok()?;
+    let t = out.trim();
+    (!t.is_empty()).then(|| t.to_owned())
+}
+
 fn check_rev(rev: &str) -> Result<&str, String> {
     if REV.is_match(rev) && !rev.contains("..") {
         Ok(rev)
@@ -114,8 +128,8 @@ fn literal(rel: &str) -> String {
 }
 
 /// The fixed prefix every git call starts with.
-fn base_args(tb: &ToolBox) -> Vec<OsString> {
-    let mut v: Vec<OsString> = vec!["-C".into(), tb.root().as_os_str().to_owned()];
+fn base_args(root: &Path) -> Vec<OsString> {
+    let mut v: Vec<OsString> = vec!["-C".into(), root.as_os_str().to_owned()];
     v.push("--no-pager".into());
     for kv in [
         format!("core.hooksPath={NULL_DEVICE}"),
@@ -138,8 +152,21 @@ fn base_args(tb: &ToolBox) -> Vec<OsString> {
 }
 
 fn run(tb: &ToolBox, args: &[&str]) -> Result<String, String> {
+    let limit = (tb.caps.max_bytes as u64).saturating_mul(2);
+    hardened(tb.root(), args, tb.caps.git_timeout, limit)
+}
+
+/// Runs git in `root` with the fixed hardened prefix and environment above,
+/// reading at most `limit` bytes of output and killing it at `timeout`.
+/// For callers outside the agent (enrich) that read an untrusted checkout.
+pub fn hardened(
+    root: &Path,
+    args: &[&str],
+    timeout: Duration,
+    limit: u64,
+) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.args(base_args(tb))
+    cmd.args(base_args(root))
         .args(args)
         .env_clear()
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -159,7 +186,6 @@ fn run(tb: &ToolBox, args: &[&str]) -> Result<String, String> {
         cmd.env("PATH", path);
     }
     let mut child = cmd.spawn().map_err(|_| "git is not available".to_owned())?;
-    let limit = (tb.caps.max_bytes as u64).saturating_mul(2);
     let mut stdout = child.stdout.take().expect("piped");
     let mut stderr = child.stderr.take().expect("piped");
     let out = std::thread::spawn(move || {
@@ -176,7 +202,7 @@ fn run(tb: &ToolBox, args: &[&str]) -> Result<String, String> {
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),
-            Ok(None) if started.elapsed() >= tb.caps.git_timeout => {
+            Ok(None) if started.elapsed() >= timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;

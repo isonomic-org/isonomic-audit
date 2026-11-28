@@ -55,6 +55,19 @@ what changed in R1 between the two commits.
 | Claim renewal and record writes share a lock, since batches run on threads (R1's single thread made this implicit) | `crates/pipeline/src/process/batches.rs` |
 | Human output goes to stderr (spec 5.7); R1 prints to stdout | `crates/cli/src/` |
 | A quota stop prints one message for the Isonomic AI API, not R1's per-provider remediation | `crates/cli/src/commands/process.rs` |
+| Revalidation verdicts are typed: an entry that is not an object, or whose `verdict` is not one of the five the model may give, is dropped and then asked for again by the id-repair turn; an unknown `adjustedSeverity` is ignored. R1 casts the array as is | `crates/agent/src/parse/verdicts.rs` |
+| `revalidate` batches one file at a time by default (R1: five), and its content-filter brake and per-file block retries are not ported, as for `process` | `crates/pipeline/src/revalidate/` |
+| Triage uses the configured model through the same client, one tool-less turn per thirty findings; R1 calls its own provider SDK. Entries with a missing or unknown field are dropped (R1 stores them as given). The run is recorded as R1 records it: type `revalidate`, agent type `triage` | `crates/agent/src/triage.rs`, `crates/pipeline/src/triage.rs` |
+| The revalidation prompt's per-file git history runs through the hardened git runner with the path as a literal pathspec | `crates/agent/src/tools/git.rs` |
+| `enrich` and the per-file hook in `process` and `revalidate` run git through the same hardened runner (the checkout is untrusted), with the record's path as a literal pathspec; the committer index reads at most 512 MB of log (R1: 2 GB) | `crates/pipeline/src/enrich/mod.rs` |
+| A built-in CODEOWNERS provider fills the Ownership slot when the checkout has one (`.github/`, root, `docs/`): last matching rule wins, users and emails become contributors, teams become escalation teams with no manager or on-call, every owner is an approver. It needs no origin remote, so `Ownership` gains `needs_repo` (default true, R1's behaviour) | `crates/pipeline/src/enrich/codeowners.rs`, `crates/core/src/registry.rs` |
+| `enrich` does not commit and push the data directory afterwards | `crates/cli/src/commands/enrich.rs` |
+| Direct mode's git calls run through the hardened runner; `--diff` refuses a value starting with `-`, and a listed path that is a symlink out of the root is dropped | `crates/pipeline/src/files.rs` |
+| `--fail-on <severity>` (direct mode): only findings this run produced at or above it set exit 1. `--public` (direct mode): the PR comment carries counts by severity only, and the log leaves out the source label, agent progress and warnings (spec 7.6). Either flag outside direct mode is an error | `crates/cli/src/commands/direct.rs` |
+| `revalidate --fail-on <severity>`: exit 1 while a finding at or above it is not revalidated as false positive, fixed or duplicate. `revalidate --public`: no paths or titles in the log. Isonomic addition (spec 5.5, 8): the check gates after revalidation; R1 gates before it | `crates/cli/src/commands/revalidate.rs` |
+| The PR comment's severity badges are plain text and its footer names the tool without a link | `crates/report/src/pr_comment.rs` |
+| `export --format sarif` writes SARIF 2.1.0: rule per vulnSlug, level and `security-severity` from severity, `isonomicFindingId/v1` as the partial fingerprint, paths under `%SRCROOT%`. It takes the same filters as the JSON export | `crates/report/src/sarif.rs` |
+| `report` and `metrics` print to stderr; `export` writes JSON and SARIF to stdout when there is no `--out`, and its progress to stderr | `crates/cli/src/commands/` |
 
 ## Matcher data
 

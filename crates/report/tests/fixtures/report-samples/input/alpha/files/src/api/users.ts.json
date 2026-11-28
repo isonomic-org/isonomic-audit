@@ -1,0 +1,163 @@
+{
+  "filePath": "src/api/users.ts",
+  "projectId": "alpha",
+  "candidates": [],
+  "lastScannedAt": "2026-11-01T09:00:00.000Z",
+  "lastScannedRunId": "scan-1",
+  "fileHash": "h",
+  "findings": [
+    {
+      "severity": "CRITICAL",
+      "vulnSlug": "sql-injection",
+      "title": "SQL built from req.query",
+      "description": "SQL built from req.query: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        12,
+        14,
+        19
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-a1",
+      "producedByRunId": "run-1",
+      "revalidation": {
+        "verdict": "true-positive",
+        "reasoning": "Checked by hand (true-positive).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      },
+      "triage": {
+        "priority": "P0",
+        "exploitability": "moderate",
+        "impact": "high",
+        "reasoning": "r",
+        "triagedAt": "2026-11-03T10:00:00.000Z",
+        "model": "m2"
+      }
+    },
+    {
+      "severity": "MEDIUM",
+      "vulnSlug": "open-redirect",
+      "title": "Redirect to a request parameter",
+      "description": "Redirect to a request parameter: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        40
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-a2",
+      "producedByRunId": "run-1",
+      "triage": {
+        "priority": "P2",
+        "exploitability": "moderate",
+        "impact": "high",
+        "reasoning": "r",
+        "triagedAt": "2026-11-03T10:00:00.000Z",
+        "model": "m2"
+      }
+    },
+    {
+      "severity": "HIGH",
+      "vulnSlug": "xss",
+      "title": "Unescaped HTML in profile",
+      "description": "Unescaped HTML in profile: the value reaches the sink unchecked.",
+      "lineNumbers": [
+        7
+      ],
+      "recommendation": "Validate the value before use.",
+      "confidence": "high",
+      "findingId": "F-a3",
+      "producedByRunId": "run-1",
+      "revalidation": {
+        "verdict": "false-positive",
+        "reasoning": "Checked by hand (false-positive).",
+        "revalidatedAt": "2026-11-02T10:00:00.000Z",
+        "runId": "rv-1",
+        "model": "m1"
+      }
+    }
+  ],
+  "analysisHistory": [
+    {
+      "runId": "run-1",
+      "investigatedAt": "2026-11-01T10:00:00.000Z",
+      "durationMs": 1200,
+      "agentType": "isonomic",
+      "model": "m1",
+      "modelConfig": {},
+      "findingCount": 3,
+      "numTurns": 4,
+      "phase": "process",
+      "costUsd": 0.25,
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 340,
+        "cacheReadInputTokens": 800,
+        "cacheCreationInputTokens": 100
+      }
+    },
+    {
+      "runId": "rv-1",
+      "investigatedAt": "2026-11-02T10:00:00.000Z",
+      "durationMs": 1200,
+      "agentType": "isonomic",
+      "model": "m1",
+      "modelConfig": {},
+      "findingCount": 0,
+      "numTurns": 4,
+      "phase": "revalidate",
+      "costUsd": 0.05,
+      "usage": {
+        "inputTokens": 1200,
+        "outputTokens": 340,
+        "cacheReadInputTokens": 800,
+        "cacheCreationInputTokens": 100
+      }
+    }
+  ],
+  "status": "analyzed",
+  "gitInfo": {
+    "recentCommitters": [
+      {
+        "name": "Alice",
+        "email": "alice@example.invalid",
+        "date": "2026-10-20T12:00:00+00:00"
+      }
+    ],
+    "enrichedAt": "2026-11-01T00:00:00.000Z",
+    "ownership": {
+      "contributors": [
+        {
+          "email": "top@example.invalid",
+          "name": "Top Contributor",
+          "github_username": "top-gh",
+          "score": 0.875,
+          "context": "c",
+          "last_contrib": "2026-10-01"
+        }
+      ],
+      "escalationTeams": [
+        {
+          "name": "App Security",
+          "slug": "app-sec",
+          "source": "oracle",
+          "escalation_path_id": "e1",
+          "slack_channel_id": null,
+          "manager": {
+            "email": "mgr@example.invalid",
+            "slack_user_id": "U1"
+          },
+          "current_oncall": {
+            "name": "Oncall Person",
+            "email": "oncall@example.invalid",
+            "slack_user_id": "U2",
+            "github_username": "oncall-gh"
+          }
+        }
+      ],
+      "approvers": [],
+      "fetchedAt": "2026-11-01T00:00:00.000Z"
+    }
+  }
+}

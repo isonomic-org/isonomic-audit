@@ -84,6 +84,52 @@ impl Workspace {
     }
 }
 
+/// A project and root for `process` direct mode: R1's
+/// `resolveProjectIdForDirect`. Never fails for a missing project; the
+/// bool says the project is new and will be created.
+pub fn direct_project(
+    ws: &Workspace,
+    provided: Option<&str>,
+    root: Option<&str>,
+) -> Result<(String, PathBuf, bool)> {
+    let cwd = std::env::current_dir().context("reading the current directory")?;
+    let config_dir = ws.config.as_ref().map_or(cwd.clone(), |c| normalize(&cwd.join(c.dir())));
+    let resolve = |r: &str| normalize(&config_dir.join(r));
+    let projects = ws.config.as_ref().map(|c| c.config.projects.as_slice()).unwrap_or(&[]);
+    if let Some(id) = provided {
+        let id = validate_project_id(id).map_err(anyhow::Error::msg)?.to_owned();
+        let declared = projects.iter().find(|p| p.id == id);
+        if let (Some(d), None) = (declared, root) {
+            return Ok((id, resolve(&d.root), false));
+        }
+        let path = root.map_or(config_dir.clone(), |r| normalize(&cwd.join(r)));
+        return Ok((id, path, declared.is_none()));
+    }
+    match projects {
+        [one] => {
+            let id = validate_project_id(&one.id).map_err(anyhow::Error::msg)?.to_owned();
+            return Ok((id, resolve(&one.root), false));
+        }
+        [] => {}
+        many => {
+            let ids = many.iter().map(|p| p.id.as_str()).collect::<Vec<_>>().join(", ");
+            bail!(
+                "Multiple projects in {CONFIG_FILE}: {ids}.\n  Pass --project-id <id> to pick one."
+            )
+        }
+    }
+    let path = root.map_or(cwd.clone(), |r| normalize(&cwd.join(r)));
+    let base = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let sanitized: String = base
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '-' })
+        .take(64)
+        .collect();
+    let safe = sanitized.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
+    let id = if safe.is_empty() { "isonomic-audit-target" } else { safe };
+    Ok((validate_project_id(id).map_err(anyhow::Error::msg)?.to_owned(), path, true))
+}
+
 /// R1's `requireExistingDir`: the absolute, existing directory.
 pub fn require_existing_dir(p: &Path, label: &str) -> Result<PathBuf> {
     let abs = std::path::absolute(p).with_context(|| format!("{label}: {}", p.display()))?;

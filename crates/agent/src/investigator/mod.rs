@@ -10,6 +10,7 @@
 //! for invalid findings, and the refusal follow-up.
 
 mod debug;
+mod revalidate;
 mod session;
 
 use std::path::PathBuf;
@@ -23,7 +24,7 @@ use isonomic_audit_core::registry::{
     AgentProgress, BatchMeta, InvestigateError, InvestigateOutput, InvestigateParams, Investigator,
     ProgressKind, RevalidateOutput, RevalidateParams,
 };
-use isonomic_audit_core::types::Usage;
+use isonomic_audit_core::types::{RefusalReport, Usage};
 use isonomic_audit_model::ModelClient;
 use serde_json::{Map, Value};
 
@@ -270,30 +271,32 @@ impl Investigator for ChatInvestigator {
                 if refusal.as_ref().is_some_and(|r| r.refused) { ", refusal" } else { "" }
             ),
         );
-        Ok(InvestigateOutput {
-            results,
-            meta: BatchMeta {
-                duration_ms,
-                duration_api_ms: Some(s.api_ms as f64),
-                num_turns: Some(f64::from(s.turns)),
-                cost_usd: s.cost_usd,
-                agent_session_id: None,
-                usage: Some(Usage {
-                    input_tokens: Num::from(s.input_tokens),
-                    output_tokens: Num::from(s.output_tokens),
-                    cache_read_input_tokens: Num::from(s.cached_tokens),
-                    cache_creation_input_tokens: Num::from(0u64),
-                    extra: Default::default(),
-                }),
-                refusal,
-            },
-        })
+        Ok(InvestigateOutput { results, meta: batch_meta(&s, duration_ms, refusal) })
     }
 
     async fn revalidate(
         &self,
-        _p: RevalidateParams<'_>,
+        p: RevalidateParams<'_>,
     ) -> Result<RevalidateOutput, InvestigateError> {
-        Err(InvestigateError::Failed("revalidation lands with Milestone 3".to_owned()))
+        revalidate::revalidate(self, p).await
+    }
+}
+
+/// The batch's timing, turns, cost and token use.
+fn batch_meta(s: &Session<'_>, duration_ms: f64, refusal: Option<RefusalReport>) -> BatchMeta {
+    BatchMeta {
+        duration_ms,
+        duration_api_ms: Some(s.api_ms as f64),
+        num_turns: Some(f64::from(s.turns)),
+        cost_usd: s.cost_usd,
+        agent_session_id: None,
+        usage: Some(Usage {
+            input_tokens: Num::from(s.input_tokens),
+            output_tokens: Num::from(s.output_tokens),
+            cache_read_input_tokens: Num::from(s.cached_tokens),
+            cache_creation_input_tokens: Num::from(0u64),
+            extra: Default::default(),
+        }),
+        refusal,
     }
 }

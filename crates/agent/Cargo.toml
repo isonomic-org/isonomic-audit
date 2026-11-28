@@ -12,6 +12,7 @@ isonomic-audit-core.workspace = true
 isonomic-audit-scanner.workspace = true
 isonomic-audit-model.workspace = true
 regex.workspace = true
+unicode-normalization.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

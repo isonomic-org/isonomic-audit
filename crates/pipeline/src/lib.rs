@@ -5,13 +5,26 @@
 //! record store (port of R1's processor).
 
 pub mod batch;
+pub mod enrich;
+pub mod files;
 pub mod process;
+pub mod revalidate;
 pub mod select;
+pub mod triage;
 
 mod join;
 
 pub use batch::batch_candidates;
+pub use enrich::{
+    CodeOwners, EnrichOptions, EnrichOutcome, EnrichProgress, EnrichProgressKind, enrich,
+    enrich_file_record, enrich_fn,
+};
+pub use files::{FileSources, ResolvedFiles, resolve_files};
 pub use process::{
     Budgets, ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType,
     Reinvestigate, process,
 };
+pub use revalidate::{
+    DEFAULT_REVALIDATE_BATCH_SIZE, RevalidateOptions, RevalidateOutcome, revalidate,
+};
+pub use triage::{TriageOptions, TriageOutcome, triage};

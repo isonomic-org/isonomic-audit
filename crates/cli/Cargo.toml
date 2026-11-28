@@ -17,11 +17,12 @@ isonomic-audit-scanner.workspace = true
 isonomic-audit-agent.workspace = true
 isonomic-audit-model.workspace = true
 isonomic-audit-pipeline.workspace = true
+isonomic-audit-report.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "time"] }
 clap.workspace = true
 anyhow.workspace = true
 serde_json.workspace = true
-time.workspace = true
+time = { workspace = true, features = ["local-offset"] }
 
 [dev-dependencies]
 tempfile.workspace = true

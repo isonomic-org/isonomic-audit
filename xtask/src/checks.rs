@@ -18,6 +18,7 @@ const ALLOWED: &[&str] = &[
     "globset",
     "ignore",
     "sha2",
+    "sha1",
     "clap",
     "tokio",
     "reqwest",
@@ -28,6 +29,7 @@ const ALLOWED: &[&str] = &[
     "rand",
     "tracing",
     "tempfile",
+    "unicode-normalization",
     "isonomic-model-protocol",
 ];
 
