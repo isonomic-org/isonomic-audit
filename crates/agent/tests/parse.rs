@@ -214,3 +214,16 @@ mod fuzz {
         }
     }
 }
+
+/// Inputs on which R1-D1 recurses without bound: they fail as a repair
+/// error, as they do in R1, and never exhaust the stack.
+#[test]
+fn unbounded_recursion_is_a_repair_error() {
+    use isonomic_audit_agent::parse::repair::json_repair;
+    let quotes = "\n'78e\n\n}. \\,'d1]\n\"+h]\n\"''\\\nuph4\\}}\\'6b  ']'jb\n'b{.+'\\\"] v8::\"\\' }{`:\\[\n-5+'/\n]/2[\n\"\nije\\'\"'.l}\"c*q,3c}y}\"a\n w'\"\\ \"[\n\"\n 'jw }u\"'''\n";
+    for s in [quotes.to_owned(), "[".repeat(100_000), "{\"a\":".repeat(100_000)] {
+        let e = json_repair(&s).unwrap_err();
+        assert_eq!(e.message, "Maximum call stack size exceeded");
+        assert!(parse_investigate_results(&s, &batch()).is_err());
+    }
+}
