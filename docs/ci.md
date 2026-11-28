@@ -5,9 +5,10 @@ Spec section 8. Three pieces ship from this repo.
 ## Release (`.github/workflows/release.yml`)
 
 A tag `vX.Y.Z` that matches the workspace version builds `isonomic-audit`
-for Linux x86-64 (static) and macOS on both architectures, writes
-`SHA256SUMS`, attests the build provenance of every archive, and publishes
-the release.
+for Linux x86-64 (static), writes `SHA256SUMS`, attests the build
+provenance of the archive, and publishes the release. The workflow uses
+Linux runners only; on macOS, build from source with
+`cargo install --locked --path crates/cli`.
 
 ## Action (`action/`)
 
