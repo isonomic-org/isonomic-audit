@@ -1,0 +1,11 @@
+child_process.exec(cmd);
+exec(`ls ${dir}`);
+execSync("whoami");
+spawn("sh", ["-c", cmd]);
+spawnSync("git", ["status"]);
+eval(userInput);
+new Function("return " + body)();
+const cp = require("child_process");
+import { exec } from "child_process";
+vm.runInNewContext(code, ctx);
+vm.runInThisContext(snippet);

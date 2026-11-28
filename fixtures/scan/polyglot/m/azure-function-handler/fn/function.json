@@ -1,0 +1,11 @@
+module.exports = async function (context, req) { context.res = { body: "ok" } }
+module.exports = async function(context, req) {
+  context.log("hi");
+}
+def main(req: func.HttpRequest) -> func.HttpResponse:
+    return func.HttpResponse("hi")
+{ "authLevel": "anonymous", "type": "httpTrigger" }
+{ "authLevel": "function" }
+{ "authLevel": "admin" }
+app.http('httpTrigger1', { methods: ['GET'], handler: async (req, ctx) => {} })
+app.http("api", { handler: myHandler })

@@ -1,0 +1,10 @@
+@route("/")
+@get("/users")
+@post('/login')
+@put("/items/<id>")
+@delete("/items/<id>")
+@patch("/items/<id>")
+app = Bottle()
+name = request.query.get("name")
+data = request.json
+f = request.forms.get("name")

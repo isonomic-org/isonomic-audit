@@ -1,0 +1,5 @@
+ngx.shared.cache:set(key, value)
+ngx.shared.ratelimit:add(client_ip, 1, 60)
+ngx.shared.tokens:replace("token_" .. user_id, payload)
+ngx.shared.counters:incr(metric, 1)
+local ok, err = ngx.shared.sessions:set(sid, data, 3600)

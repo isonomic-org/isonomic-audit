@@ -1,0 +1,6 @@
+ngx.exec("/internal/" .. user_path)
+ngx.redirect("https://example.com/" .. target)
+os.execute("rm -rf " .. dir)
+local fh = io.popen(cmd)
+local res = ngx.location.capture("/proxy")
+ngx.exec("@upstream")

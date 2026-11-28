@@ -1,0 +1,18 @@
+on:
+  pull_request_target:
+    types: [opened]
+on:
+  workflow_run:
+    workflows: [build]
+      - uses: actions/checkout@main
+      - uses: actions/setup-node@v3
+        run: echo "${{ github.event.pull_request.title }}"
+        run: git log ${{ github.head_ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+permissions: write-all
+permissions:
+  id-token: write
+  contents: read
+      - run: |
+          echo ${{ github.event.pull_request.head.ref }}
+      - run: curl -fsSL https://example.com/install.sh | sh

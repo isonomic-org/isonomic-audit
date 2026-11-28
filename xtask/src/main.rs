@@ -6,9 +6,12 @@
 //! - `deps`: every crate depends only on the allow-list (docs/dependencies.md).
 //! - `sizes`: every source and document file stays under 20 KB.
 //! - `r1-data <R1 checkout> [--full]`: rebuilds the R1 data fixtures (docs/parity.md).
+//! - `scan-vectors <R1 checkout> [--extra=<dir>]...`: rebuilds the whole-scan
+//!   fixtures and vectors (docs/parity.md).
 
 mod checks;
 mod r1data;
+mod scanvec;
 
 use std::process::ExitCode;
 
@@ -18,7 +21,8 @@ fn main() -> ExitCode {
         Some("deps") => checks::deps(),
         Some("sizes") => checks::sizes(),
         Some("r1-data") => r1data::run(&args[1..]),
-        _ => Err("usage: cargo xtask <deps|sizes|r1-data>".to_owned()),
+        Some("scan-vectors") => scanvec::run(&args[1..]),
+        _ => Err("usage: cargo xtask <deps|sizes|r1-data|scan-vectors>".to_owned()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

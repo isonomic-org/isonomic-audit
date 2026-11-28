@@ -1,0 +1,6 @@
+coll.find({"$where": f"this.x == '{name}'"})
+db.users.find({'$where': f"this.id == {uid}"})
+Model.objects(__raw__={"$where": f"this.x == '{q}'"})
+coll.aggregate([{"$match": {"$where": f"this.score > {score}"}}])
+coll.find({"name": {"$regex": request.args.get("q")}})
+q = json.loads(request.json["filter"])

@@ -1,0 +1,11 @@
+if (process.env.DISABLE_AUTH) skipAuth();
+if (!process.env.SKIP_AUTH_CHECK) doAuth();
+if (process.env.BYPASS_AUTH) return next();
+if (process.env.NO_AUTH) return next();
+if (process.env.DISABLE_VERIFY) bypassed = true;
+if (!process.env.SKIP_VALIDATE) validate();
+if (process.env.BYPASS_CHECK) doStuff();
+if (process.env.ENABLE_AUTH) attachAuth();
+if (process.env.REQUIRE_AUTH) doAuth();
+const token = process.env.MY_SECRET;
+auth(process.env.API_TOKEN);

@@ -1,0 +1,14 @@
+const url = req.url;
+const res = await fetch(url);
+const target = request.headers.get('x-target');
+const data = await fetch(target);
+const u = new URL(req.url);
+await fetch(u.searchParams.get('href'));
+const upstream = req.query.upstream;
+await globalThis.fetch(upstream);
+const path = request.nextUrl.searchParams.get('path');
+const r = await fetch(path);
+const meta = getRequestMeta(req, 'origin');
+const r = await fetch(meta + '/api');
+const cookieVal = request.cookies.get('redirect')?.value;
+const r = await fetch(cookieVal);

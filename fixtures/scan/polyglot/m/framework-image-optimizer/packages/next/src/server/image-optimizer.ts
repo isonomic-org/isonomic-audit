@@ -1,0 +1,11 @@
+await imageOptimizer({ req, res, parsedUrl, nextConfig });
+const buf = await optimizeImage(input, { width });
+const remotePatterns = config.images.remotePatterns;
+if (config.domains.includes(host)) return true;
+const loaderFile = require(config.images.loaderFile);
+if (isPrivateIP(addr)) throw new Error('blocked');
+const m = host.match(IP_ADDRESS_REGEX);
+if (matchRemotePattern(p, parsed)) return true;
+if (matchHost(p.hostname, parsed.hostname)) return true;
+if (host === '169.254.169.254') throw new Error('metadata blocked');
+if (ip === '127.0.0.1' || ip === '0.0.0.0') return false;

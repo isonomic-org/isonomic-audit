@@ -1,0 +1,13 @@
+import { sql } from "drizzle-orm";
+await db.execute(sql.raw(userQuery));
+import { sql } from "drizzle-orm";
+await db.execute(sql.unsafe(userQuery));
+import { eq } from "drizzle-orm";
+await db.execute(sql`SELECT * FROM users WHERE name = ${"a" + b}`);
+import { sql } from "drizzle-orm";
+const orderBy = "name";
+await db.execute(sql`SELECT * FROM users ORDER BY ${`${orderBy}`}`);
+import { db } from "@repo/db";
+db.execute(sql.raw("SELECT * FROM " + tableName));
+import { drizzle } from "drizzle-orm/node-postgres";
+await conn.execute(sql.unsafe(`DROP TABLE ${name}`));

@@ -1,0 +1,8 @@
+User.find({ $where: "this.name == '" + name + "'" })
+db.collection.find({ $where: `this.x == '${input}'` })
+Model.find({ $where: function() { return this.x == y; } })
+Model.find(JSON.parse(req.body.filter))
+coll.aggregate([{ $match: { $where: "this.score > " + score } }])
+User.find({ name: new RegExp(req.query.q) })
+Model.findOne({ email: req.body.email })
+User.find({ username: req.query.username })

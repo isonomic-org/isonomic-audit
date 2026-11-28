@@ -1,0 +1,15 @@
+public class UsersController : ControllerBase
+public class HomeController : Controller
+[ApiController]
+[ ApiController ]
+[Route("api/[controller]")]
+[HttpGet("{id}")]
+[HttpPost]
+[HttpPut("{id}")]
+[HttpPatch("{id}")]
+[HttpDelete("{id}")]
+[HttpHead]
+[HttpOptions]
+[AllowAnonymous]
+[Authorize]
+[Authorize(Roles = "Admin")]

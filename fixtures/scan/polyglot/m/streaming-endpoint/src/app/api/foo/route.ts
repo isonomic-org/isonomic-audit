@@ -1,0 +1,11 @@
+const result = streamText({ model, messages });
+const stream = streamObject({ model, schema, prompt });
+const out = await generateText({ model, prompt });
+return new StreamingTextResponse(stream);
+const stream = new ReadableStream({ start(c) { c.enqueue("hi"); } });
+const tx = new TransformStream();
+const res = await openai.chat.completions.create({ model: "gpt-4", stream: true });
+const r = await client.chat.completions.create({ model, messages, stream: true });
+fetch("/api/chat", { method: "POST" });
+app.post("/api/completion", handler);
+await fetch("/api/generate", { method: "POST" });

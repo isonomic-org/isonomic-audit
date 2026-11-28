@@ -1,0 +1,11 @@
+app := buffalo.New(buffalo.Options{})
+app.GET("/users", UsersList)
+app.POST("/login", AuthCreate)
+app.PUT("/items/{id}", ItemsUpdate)
+app.PATCH("/profile", ProfilePatch)
+app.DELETE("/items/{id}", ItemsDestroy)
+app.Resource("/users", &UsersResource{})
+id := c.Param("id")
+req := c.Request()
+if err := c.Bind(&u); err != nil {}
+userID := c.Value("current_user_id")

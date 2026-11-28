@@ -33,6 +33,7 @@ proptest = "1"
 insta = "1"
 assert_cmd = "2"
 isonomic-audit-core = { path = "crates/core" }
+isonomic-audit-scanner = { path = "crates/scanner" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

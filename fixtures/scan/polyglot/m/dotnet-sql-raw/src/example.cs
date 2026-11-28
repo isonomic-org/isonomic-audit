@@ -1,0 +1,10 @@
+var cmd = new SqlCommand("SELECT * FROM users WHERE id = " + userId, conn);
+var cmd = new SqlCommand($"SELECT * FROM users WHERE id = {userId}", conn);
+command.CommandText = "DELETE FROM users WHERE id = " + id;
+command.CommandText = $"UPDATE users SET role = '{role}'";
+var users = connection.Query<User>($"SELECT * FROM users WHERE name = '{name}'");
+connection.Execute("DELETE FROM users WHERE id = " + id);
+var rows = connection.QueryAsync<int>($"SELECT id FROM users WHERE id = {id}");
+var blogs = ctx.Blogs.FromSqlRaw($"SELECT * FROM Blogs WHERE Id = {id}").ToList();
+ctx.Database.ExecuteSqlRaw("DELETE FROM Users WHERE Id = " + id);
+// SAFE: ctx.Blogs.FromSqlInterpolated($"SELECT * FROM Blogs WHERE Id = {id}").ToList();

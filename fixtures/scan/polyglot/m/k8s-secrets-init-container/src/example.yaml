@@ -1,0 +1,19 @@
+initContainers:
+  - name: init
+    image: ghcr.io/example/secrets-init-container:v1
+env:
+    name: ENCRYPTED_V1_DATABASE_URL
+    value: "..."
+env:
+    name: ENCRYPTED_V2_API_TOKEN
+    value: "..."
+volumeMounts:
+  - name: decrypted
+    mountPath: /usr/share
+volumes:
+  - name: decrypted-env
+    emptyDir:
+      medium: Memory
+secretKeyRef:
+  name: encrypted-v1-database
+  key: payload

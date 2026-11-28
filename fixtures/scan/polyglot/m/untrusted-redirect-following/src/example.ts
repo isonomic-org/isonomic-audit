@@ -1,0 +1,11 @@
+await fetch(targetUrl, { redirect: "follow" });
+await fetch(callbackUrl);
+const res = await fetch(redirectUrl);
+const r = await fetch(webhookUrl);
+await axios.get(companyUrl);
+await axios.post(websiteUrl, payload);
+await got(domainUrl);
+await got(imageUrl);
+got.get(imageUrl);
+await fetch(fetchUrl, { method: "GET" });
+await fetch(returnTo, { method: "GET" });
