@@ -16,7 +16,7 @@ use isonomic_audit_agent::reconcile::{
 };
 use isonomic_audit_core::registry::{
     AgentProgress, CancelToken, InvestigateError, ProgressKind, RevalidateOutput, RevalidateParams,
-    RevalidateVerdict,
+    RevalidateVerdict, TokenMeter,
 };
 use isonomic_audit_core::types::{
     AnalysisEntry, AnalysisPhase, FileRecord, Revalidation, RunPhase, RunStats, Usage, Verdict,
@@ -219,6 +219,7 @@ impl<'a> Run<'a> {
                 cancel: self.stop.clone(),
                 project_id: o.project_id.clone(),
                 on_progress: &sink,
+                tokens: TokenMeter::new(),
             })
             .await?;
         self.spend(&output.meta);

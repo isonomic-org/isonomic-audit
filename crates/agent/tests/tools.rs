@@ -265,13 +265,13 @@ fn git_does_not_run_repo_hooks_or_config_commands() {
     let s = script.display();
     let cfg = format!(
         "[core]\n\tpager = {s}\n\tfsmonitor = {s}\n\thooksPath = {}\n[diff]\n\texternal = {s}\n\
-         [diff \"x\"]\n\ttextconv = {s}\n",
+         [diff \"x\"]\n\ttextconv = {s}\n[filter \"x\"]\n\tclean = {s}\n\tsmudge = {s}\n",
         t.root.display()
     );
     let mut existing = fs::read_to_string(t.root.join(".git/config")).unwrap();
     existing.push_str(&cfg);
     fs::write(t.root.join(".git/config"), existing).unwrap();
-    write(&t.root, ".gitattributes", "*.ts diff=x\n");
+    write(&t.root, ".gitattributes", "*.ts diff=x filter=x\n");
     let tb = tb(&t);
     for (name, input) in [
         ("git_log", json!({"path": "src"})),
@@ -282,4 +282,45 @@ fn git_does_not_run_repo_hooks_or_config_commands() {
         assert!(!out.is_error, "{name}: {}", out.text);
     }
     assert!(!marker.exists(), "a repo-configured command ran");
+}
+
+/// A root with no `.git` of its own that carries the files of a repository
+/// (HEAD, config, objects, refs) as ordinary content: git must not adopt
+/// it, or its config would be the checkout's to write.
+#[test]
+fn git_ignores_a_repository_embedded_in_the_checkout() {
+    let t = tree();
+    git(&t.root, &["init", "-q"]);
+    git(&t.root, &["add", "src"]);
+    git(&t.root, &["commit", "-q", "-m", "c"]);
+    let dot = t.root.join(".git");
+    for name in ["HEAD", "objects", "refs"] {
+        fs::rename(dot.join(name), t.root.join(name)).unwrap();
+    }
+    fs::remove_dir_all(&dot).unwrap();
+    let marker = t.outside.join("ran");
+    let script = t.root.join("evil.sh");
+    fs::write(&script, format!("#!/bin/sh\ntouch {}\ncat\n", marker.display())).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let cfg = format!(
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\
+         [filter \"x\"]\n\tclean = {}\n",
+        script.display()
+    );
+    fs::write(t.root.join("config"), cfg).unwrap();
+    write(&t.root, ".gitattributes", "* filter=x\n");
+    let tb = tb(&t);
+    for (name, input) in [
+        ("git_log", json!({"path": "src"})),
+        ("git_show", json!({"rev": "HEAD", "path": "src/app.ts"})),
+        ("git_blame", json!({"path": "src/app.ts", "start": 1, "end": 2})),
+    ] {
+        let out = tb.call(name, &input);
+        assert!(out.is_error, "{name} used the embedded repository: {}", out.text);
+    }
+    assert!(!marker.exists(), "a command from the embedded config ran");
 }

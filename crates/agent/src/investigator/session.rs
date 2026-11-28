@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use isonomic_audit_core::registry::{
-    AgentProgress, CancelToken, InvestigateError, ProgressKind, ProgressSink,
+    AgentProgress, CancelToken, InvestigateError, ProgressKind, ProgressSink, TokenMeter,
 };
 use isonomic_audit_model::protocol::{Block, Conversation, Role, ToolChoice, Turn};
 use isonomic_audit_model::{CallOptions, ModelClient, ModelError, Reply};
@@ -49,6 +49,8 @@ pub struct Session<'a> {
     pub cached_tokens: u64,
     pub cost_usd: Option<f64>,
     pub api_ms: u64,
+    /// The run-wide count every response is added to as it arrives.
+    pub meter: TokenMeter,
 }
 
 fn map_err(e: ModelError) -> InvestigateError {
@@ -86,6 +88,7 @@ impl<'a> Session<'a> {
             cached_tokens: 0,
             cost_usd: None,
             api_ms: 0,
+            meter: TokenMeter::new(),
         }
     }
 
@@ -105,6 +108,8 @@ impl<'a> Session<'a> {
         self.turns += 1;
         self.input_tokens += reply.usage.input_tokens.unwrap_or(0);
         self.output_tokens += reply.usage.output_tokens.unwrap_or(0);
+        self.meter
+            .add(reply.usage.input_tokens.unwrap_or(0) + reply.usage.output_tokens.unwrap_or(0));
         self.cached_tokens += reply.usage.cached_input_tokens.unwrap_or(0);
         if let Some(c) = reply.cost_usd {
             *self.cost_usd.get_or_insert(0.0) += c;

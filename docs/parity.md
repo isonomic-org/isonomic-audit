@@ -26,6 +26,10 @@ The checks:
    finding IDs included, and differs from its input by nothing but the IDs.
 3. A second rewrite changes nothing.
 
+Known difference: a whole number of 2^53 or more is written with a
+different spelling from R1's (same value when read back). No record at the
+pin holds one.
+
 The same checks over all 262 records, unchanged:
 
 ```

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use isonomic_audit_core::merge::append_new_findings;
 use isonomic_audit_core::registry::{
-    AgentProgress, CancelToken, InvestigateError, InvestigateParams,
+    AgentProgress, CancelToken, InvestigateError, InvestigateParams, TokenMeter,
 };
 use isonomic_audit_core::types::{
     AnalysisEntry, AnalysisPhase, FileRecord, FileStatus, RunPhase, RunStats, Usage,
@@ -82,6 +82,7 @@ struct Shared<'a> {
     config: Map<String, Value>,
     total: usize,
     cancel: CancelToken,
+    tokens: TokenMeter,
     claims: Claims,
     queue: Mutex<Vec<Option<Vec<FileRecord>>>>,
     next: AtomicUsize,
@@ -141,7 +142,9 @@ impl Shared<'_> {
             t.cost_limit = Some((max, t.cost_usd));
             self.cancel.cancel();
         }
-        let tokens = (t.input_tokens + t.output_tokens) as u64;
+        // The meter also holds what failed and in-flight batches spent; an
+        // investigator that does not feed it is counted from its results.
+        let tokens = self.tokens.total().max((t.input_tokens + t.output_tokens) as u64);
         if let Some(max) = b.max_tokens
             && tokens >= max
             && t.token_limit.is_none()
@@ -160,6 +163,11 @@ impl Shared<'_> {
     ) -> Result<(usize, usize), BatchError> {
         let p = self.p;
         let sink = |ap: AgentProgress| {
+            // Checked on every agent event, so the token limit stops a
+            // batch between model calls, not only between batches.
+            if p.budgets.max_tokens.is_some() {
+                self.check_limits();
+            }
             emit(
                 &p.on_progress,
                 ProcessProgress {
@@ -182,6 +190,7 @@ impl Shared<'_> {
                 cancel: self.cancel.clone(),
                 project_id: p.project_id.clone(),
                 on_progress: &sink,
+                tokens: self.tokens.clone(),
             })
             .await
             .map_err(BatchError::Agent)?;
@@ -325,6 +334,7 @@ impl Shared<'_> {
                 if let BatchError::Agent(InvestigateError::QuotaExhausted(m)) = &err {
                     self.note_quota(m);
                 }
+                self.check_limits();
                 for record in &mut batch {
                     if !self.is_lost(&record.file_path) {
                         let _ = self.release(record, FileStatus::Error);
@@ -412,6 +422,7 @@ pub(super) async fn run_batches(
         config,
         total,
         cancel: CancelToken::new(),
+        tokens: TokenMeter::new(),
         claims: claims.clone(),
         queue: Mutex::new(batches.into_iter().map(Some).collect()),
         next: AtomicUsize::new(0),
@@ -492,7 +503,7 @@ pub(super) async fn run_batches(
         error_batch_count: t.failed,
         quota_exhausted: t.quota,
         total_cost_usd: Some(t.cost_usd),
-        total_tokens: (t.input_tokens + t.output_tokens) as u64,
+        total_tokens: s.tokens.total().max((t.input_tokens + t.output_tokens) as u64),
         cost_limit_reached: t.cost_limit,
         token_limit_reached: t.token_limit,
         duration_limit_reached: t.duration_limit,

@@ -14,6 +14,17 @@ impl Repair {
         stop_at_delimiter: bool,
         stop_at_index: Option<usize>,
     ) -> R<bool> {
+        self.enter()?;
+        let done = self.parse_string_at(stop_at_delimiter, stop_at_index)?;
+        self.depth -= 1;
+        Ok(done)
+    }
+
+    fn parse_string_at(
+        &mut self,
+        stop_at_delimiter: bool,
+        stop_at_index: Option<usize>,
+    ) -> R<bool> {
         let skip_escape_chars = self.is_cur('\\');
         if skip_escape_chars {
             self.i += 1;

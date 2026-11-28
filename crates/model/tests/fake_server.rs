@@ -150,6 +150,21 @@ fn local_refuses_non_loopback() {
     }
 }
 
+/// Hosted mode sends the key and source: never in clear text off-machine.
+#[test]
+fn hosted_mode_needs_https_off_loopback() {
+    for (url, ok) in [
+        ("https://api.isonomic.com", true),
+        ("HTTPS://api.isonomic.com", true),
+        ("http://127.0.0.1:8080", true),
+        ("http://api.isonomic.com", false),
+        ("http://10.0.0.5:8080", false),
+    ] {
+        let built = HttpClient::new(url, None, desc(), Arc::new(Unverified), fast(), false);
+        assert_eq!(built.is_ok(), ok, "{url}");
+    }
+}
+
 #[tokio::test]
 async fn replay_matches_and_refuses_unrecorded() {
     let request = ReplayClient::request_of(&hello(), "open-model").unwrap();
