@@ -2,8 +2,9 @@
 
 This file is the only place in this repository that names an outside
 project. Everywhere else each project below is called by its ID. The one
-exception is source copied unchanged from C2 (`crates/sol`, listed under
-C2 below), which keeps the names its own text uses.
+exceptions are source copied unchanged from C2 (`crates/sol`, listed under
+C2 below) and test cases copied unchanged from C8 (`crates/rs/testdata`,
+listed under C8 below), which keep the names their own text uses.
 
 ## R1
 
@@ -111,3 +112,25 @@ record of what was changed:
 These files stay under C2's licence terms (MIT or Apache License 2.0) and
 are distributed here as part of a work under GPL-3.0-or-later (`LICENSE`),
 as both licences permit.
+
+## C8
+
+- Project: Scout, https://github.com/CoinFabrik/scout-audit, directory
+  `nightly/2025-09-18/detectors/rust` (ten general Rust detectors), with
+  the shared code they call under `nightly/2025-09-18/common`, and
+  `test-cases/soroban`
+- Commit: `f99a7982e2fd`
+- Licence: MIT; the full text is in
+  [`licenses/C8-MIT.txt`](licenses/C8-MIT.txt). Copyright (c) 2024
+  CoinFabrik.
+
+`crates/rs` is a port: C8 runs its detectors inside the compiler, and each
+was rewritten here as a check on the syntax tree, keeping its name,
+severity, message and rule (`docs/rs-not-ported.md` lists what differs).
+
+`crates/rs/testdata/`, except `ours/`, is C8's test cases for those
+detectors, copied by `xtask/c8/vendor.py`: each case's source file, or its
+manifest where that is what the detector reads, under a two-line header
+naming its origin. These files stay under C8's licence (MIT) and are
+distributed here as part of a work under GPL-3.0-or-later (`LICENSE`), as
+that licence permits.

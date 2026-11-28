@@ -88,20 +88,7 @@ impl Confined {
     }
 }
 
-/// A regular file's bytes, if there are at most `cap` of them.
-pub(crate) fn read_capped(path: &Path, cap: u64) -> io::Result<Vec<u8>> {
-    let meta = std::fs::metadata(path)?;
-    if !meta.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
-    }
-    let mut bytes = Vec::new();
-    // The length can change after a check of it; the cap holds regardless.
-    io::Read::read_to_end(&mut io::Read::take(std::fs::File::open(path)?, cap + 1), &mut bytes)?;
-    if bytes.len() as u64 > cap {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "file too large"));
-    }
-    Ok(bytes)
-}
+pub(crate) use isonomic_audit_core::isolate::read_capped;
 
 /// The deepest nesting of brackets, and the longest run of array suffixes,
 /// a source may have. No contract comes near either.

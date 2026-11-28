@@ -15,6 +15,7 @@ Isonomic AI API, or a loopback model for development.
 |---|---|
 | `isonomic-audit-core` | Schemas, finding IDs, path safety, runs, the record store, claims, config, extension traits. |
 | `isonomic-audit-sol` | Solidity static analysis as a project analyzer (`docs/solidity.md`). |
+| `isonomic-audit-rs` | Rust detectors for chain-facing and key-handling code as a project analyzer (`docs/rs.md`). |
 | `xtask` | Repository checks and fixture tools. |
 
 More crates land with each milestone (`docs/PROGRESS.md`).

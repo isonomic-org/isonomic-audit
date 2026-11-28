@@ -1,0 +1,192 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The rules behind the source detectors, one small function each.
+
+use isonomic_audit_rs::source::check;
+
+/// `detector:line` for each hit in a file made of `body`.
+fn found(body: &str) -> Vec<String> {
+    let mut all: Vec<String> =
+        check(body).unwrap().iter().map(|h| format!("{}:{}", h.detector, h.line)).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn unwrap_is_reported_unless_the_receiver_is_known_to_hold_a_value() {
+    let cases = [
+        ("fn f(x: Option<u8>) -> u8 { x.unwrap() }", true),
+        ("fn f() -> u8 { g().unwrap() }", true),
+        // Tested in the `if` around it.
+        ("fn f(x: Option<u8>) -> u8 { if x.is_some() { return x.unwrap(); } 0 }", false),
+        ("fn f(x: Option<u8>) -> u8 { if !x.is_none() { return x.unwrap(); } 0 }", false),
+        ("fn f(x: Result<u8, ()>) -> u8 { if x.is_ok() { return x.unwrap(); } 0 }", false),
+        // The test does not outlive its branch.
+        ("fn f(x: Option<u8>) -> u8 { if x.is_some() { } x.unwrap() }", true),
+        // The other kind of test proves nothing inside its branch.
+        ("fn f(x: Option<u8>) -> u8 { if x.is_none() { x.unwrap(); } 0 }", true),
+        // An early exit on no value.
+        ("fn f(x: Option<u8>) -> u8 { if x.is_none() { return 0; } x.unwrap() }", false),
+        ("fn f(x: Option<u8>) -> u8 { if x.is_none() { panic!(\"none\"); } x.unwrap() }", false),
+        (
+            "fn f(x: Result<u8, ()>, y: Option<u8>) -> u8 { if x.is_err() || y.is_none() { return 0; } x.unwrap() + y.unwrap() }",
+            false,
+        ),
+        ("fn f(x: Option<u8>) -> u8 { if x.is_none() { log(); } x.unwrap() }", true),
+        // `?` earlier.
+        ("fn f(x: Option<u8>) -> Option<u8> { x?; Some(x.unwrap()) }", false),
+        // A local set from a constant.
+        ("fn f() -> u8 { let x = Some(5); x.unwrap() }", false),
+        ("fn f(n: u8) -> u8 { let x = Some(n); x.unwrap() }", true),
+        // Division by a number that is not zero.
+        ("fn f(n: u8) -> u8 { n.checked_div(2).unwrap() }", false),
+        ("fn f(n: u8) -> u8 { n.checked_div(0).unwrap() }", true),
+        ("fn f(n: u8, d: u8) -> u8 { n.checked_div(d).unwrap() }", true),
+        ("fn f(n: u8, d: u8) -> u8 { if d != 0 { return n.checked_div(d).unwrap(); } 0 }", false),
+        // Subtraction that stays at or above zero.
+        ("fn f(a: u8) -> u8 { if a >= 3 { return a.checked_sub(3).unwrap(); } 0 }", false),
+        // As in C8, a comparison of two variables is not enough.
+        ("fn f(a: u8, b: u8) -> u8 { if a >= b { return a.checked_sub(b).unwrap(); } 0 }", true),
+        ("fn f(a: u8, b: u8) -> u8 { a.checked_sub(b).unwrap() }", true),
+        ("fn f() -> u8 { let a = 5; let b = 3; a.checked_sub(b).unwrap() }", false),
+    ];
+    for (source, reported) in cases {
+        let hits = found(source);
+        assert_eq!(hits.contains(&"unsafe-unwrap:1".to_owned()), reported, "{source}: {hits:?}");
+    }
+}
+
+#[test]
+fn expect_is_reported_where_the_function_can_return_an_error() {
+    assert_eq!(
+        found("fn f(x: Option<u8>) -> Result<u8, ()> { Ok(x.expect(\"x\")) }"),
+        ["unsafe-expect:1"]
+    );
+    assert_eq!(
+        found("fn f(x: Option<u8>) -> Option<u8> { Some(x.expect(\"x\")) }"),
+        ["unsafe-expect:1"]
+    );
+    assert!(found("fn f(x: Option<u8>) -> u8 { x.expect(\"x\") }").is_empty());
+    assert_eq!(found("fn f(x: Option<u8>) -> u8 { x.expect(\"\") }"), ["empty-expect:1"]);
+}
+
+#[test]
+fn a_closure_is_a_body_of_its_own() {
+    // What the function knows about `x` does not reach the closure.
+    let source =
+        "fn f(x: Option<u8>) -> u8 { if x.is_some() { let g = || x.unwrap(); return g(); } 0 }";
+    assert_eq!(found(source), ["unsafe-unwrap:1"]);
+    // Reported once, not once per body around it.
+    assert_eq!(
+        found("fn f() { let g = || { let h = || a().unwrap(); h() }; g(); }"),
+        ["unsafe-unwrap:1"]
+    );
+}
+
+#[test]
+fn test_code_is_left_to_the_detectors_that_read_it() {
+    let source = "\
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn t() {
+        assert!(a().unwrap() ^ 1 == 0);
+        unsafe { b() };
+        let _ = (1 / 2) * 3;
+    }
+}
+#[test]
+fn u() { assert_eq!(1, 1); }
+fn v() { assert_eq!(1, 1); debug_assert!(true); }
+";
+    // C8 reads unsafe blocks before tests are compiled out.
+    assert_eq!(found(source), ["assert-violation:12", "avoid-unsafe-block:6"]);
+}
+
+#[test]
+fn panic_is_reported_inside_a_function_that_returns_result() {
+    let source = "\
+fn a() -> Result<(), ()> { panic!(\"x\"); }
+fn b() { panic!(\"x\"); }
+fn c() -> Result<u8, ()> { let g = || panic!(\"x\"); match 1 { 1 => panic!(), _ => Ok(1) } }
+impl S { fn d(&self) -> std::io::Result<()> { panic!() } }
+trait T { fn e() -> Result<(), ()> { panic!() } fn f() -> Result<(), ()>; }
+#[cfg(test)]
+fn g() -> Result<(), ()> { panic!() }
+";
+    assert_eq!(
+        found(source),
+        [
+            "avoid-panic-error:1",
+            "avoid-panic-error:3",
+            "avoid-panic-error:4",
+            "avoid-panic-error:5"
+        ]
+    );
+}
+
+#[test]
+fn xor_is_reported_inside_function_bodies() {
+    let source = "\
+const MASK: u8 = 1 ^ 2;
+fn f(a: u8, mut b: u8) -> u8 { b ^= a; a ^ b }
+";
+    assert_eq!(found(source), ["incorrect-exponentiation:2"]);
+}
+
+#[test]
+fn a_division_inside_a_multiplication_is_reported() {
+    assert_eq!(
+        found("fn f(a: u8, b: u8, c: u8) -> u8 { a / b * c }"),
+        ["divide-before-multiply:1"]
+    );
+    assert_eq!(
+        found("fn f(a: u8, b: u8, c: u8) -> u8 { c * g(a / b) }"),
+        ["divide-before-multiply:1"]
+    );
+    assert_eq!(found("const X: u8 = (4 / 2) * 3;"), ["divide-before-multiply:1"]);
+    assert!(found("fn f(a: u8, b: u8, c: u8) -> u8 { a * b / c }").is_empty());
+    assert!(found("fn f(a: u8, b: u8, c: u8) -> u8 { a * (b / c) }").len() == 1);
+}
+
+#[test]
+fn a_divided_value_is_followed_to_its_multiplication() {
+    let through_a_local = "\
+fn f(a: u64, b: u64, c: u64) -> Option<u64> {
+    let share = a.checked_div(b)?;
+    let copy = share;
+    copy.checked_mul(c)
+}
+";
+    assert_eq!(found(through_a_local), ["divide-before-multiply:4"]);
+    let assigned = "\
+fn f(a: u64, b: u64, c: u64) -> u64 {
+    let mut share = 0;
+    share = a / b;
+    share.saturating_mul(c)
+}
+";
+    assert_eq!(found(assigned), ["divide-before-multiply:4"]);
+    // C8 follows the value only in a function that uses checked or
+    // saturating arithmetic.
+    let plain = "\
+fn f(a: u64, b: u64, c: u64) -> u64 {
+    let share = a / b;
+    share * c
+}
+";
+    assert!(found(plain).is_empty());
+    let multiplied_first = "\
+fn f(a: u64, b: u64, c: u64) -> Option<u64> {
+    let product = a.checked_mul(c)?;
+    product.checked_div(b)
+}
+";
+    assert!(found(multiplied_first).is_empty());
+}
+
+#[test]
+fn a_file_that_does_not_parse_is_an_error() {
+    assert!(check("fn f( {").is_err());
+}

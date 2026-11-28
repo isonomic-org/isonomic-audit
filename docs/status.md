@@ -2,6 +2,20 @@
 
 Newest first.
 
+## 2026-11-28: Track B4 built (Rust analysis)
+
+- `isonomic-audit-rs`: C8's ten general Rust detectors as source-level
+  checks behind the `rust-chain` tag, candidates `rs-<detector>`
+  (`docs/rs.md`, `docs/rs-not-ported.md`).
+- `isonomic_audit_core::isolate`: bounded reads inside the scanned
+  directory and analysis in a process of its own, shared by both
+  analyzers.
+- Gate: C8's 35 cases for eight detectors and ours for the other two each
+  trip, or do not trip, their detector. The two Rust repositories were
+  scanned read-only and the results read (7 and 18 candidates) and
+  reported to the owner. Only one of the two carries the `rust-chain`
+  tag; the other gets the analyzer when it is named with `--matchers rs`.
+
 ## 2026-11-28: Track B1 built (Solidity analysis)
 
 - `isonomic-audit-sol`: C2's linter copied at its pin (94 lints) on C1 as
