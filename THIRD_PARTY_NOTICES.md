@@ -1,7 +1,7 @@
 # Third-party notices
 
 This file is the only place in this repository that names an outside
-project. Everywhere else the project below is called by its ID, R1.
+project. Everywhere else each project below is called by its ID.
 
 ## R1
 
@@ -34,3 +34,27 @@ and people replaced.
 at the commit above. `fixtures/scan/polyglot/` is generated from the
 examples in R1's matchers at that commit (`xtask/r1/scan-vectors.mts`).
 Both are used only as test input.
+
+## R1-D2
+
+- Project: minimatch, https://github.com/isaacs/minimatch, version 10.2.5
+  (the version R1 resolves at the commit above)
+- Licence: Blue Oak Model License 1.0.0; the full text is in
+  [`licenses/R1-D2-BlueOak-1.0.0.md`](licenses/R1-D2-BlueOak-1.0.0.md).
+
+`crates/scanner/src/glob/` is a port of the parts of its matching that R1's
+file walker relies on, from JavaScript to Rust, so that a pattern selects
+the same files as it does in R1. The port is distributed under
+GPL-3.0-or-later, as the Blue Oak Model License permits, with its licence
+text kept.
+
+## R1-D3
+
+- Project: brace-expansion, https://github.com/juliangruber/brace-expansion,
+  version 5.0.7 (the version R1-D2 resolves at the commit above)
+- Licence: MIT; the full text is in
+  [`licenses/R1-D3-MIT.txt`](licenses/R1-D3-MIT.txt).
+
+`crates/scanner/src/glob/brace.rs` is a port of its expansion from
+JavaScript to Rust. The port is distributed under GPL-3.0-or-later, as the
+MIT licence permits, with the copyright and permission notice kept.

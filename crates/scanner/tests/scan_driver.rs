@@ -250,6 +250,25 @@ fn scan_files_skips_missing_paths() {
     assert_eq!(got, ["real.ts"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn scan_files_skips_paths_outside_the_root() {
+    let outside = tempfile::tempdir().unwrap();
+    let secret = "const q = \"SELECT * FROM users WHERE id = \" + req.query.id;\n";
+    write(outside.path(), "secret.ts", secret);
+    let p = project(&[("real.ts", "x\n")]);
+    std::os::unix::fs::symlink(outside.path().join("secret.ts"), p.root.path().join("link.ts"))
+        .unwrap();
+    std::os::unix::fs::symlink(outside.path(), p.root.path().join("dir")).unwrap();
+    let up = format!("../{}/secret.ts", outside.path().file_name().unwrap().to_str().unwrap());
+    let abs = outside.path().join("secret.ts").to_str().unwrap().to_owned();
+    let list = files(&["real.ts", "link.ts", "dir/secret.ts", &up, &abs]);
+    run_files(&p, "t3b", &list, None);
+    let got: Vec<_> =
+        p.store.load_all_file_records("t3b").unwrap().into_iter().map(|r| r.file_path).collect();
+    assert_eq!(got, ["real.ts"]);
+}
+
 #[test]
 fn scan_files_rescan_keeps_candidates() {
     let p =
