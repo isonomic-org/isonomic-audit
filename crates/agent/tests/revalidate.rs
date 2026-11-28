@@ -91,6 +91,7 @@ async fn run(
             cancel: CancelToken::new(),
             project_id: "p".into(),
             on_progress: &sink,
+            tokens: Default::default(),
         })
         .await;
     (out, events.into_inner().unwrap())
