@@ -32,7 +32,12 @@ globalThis.Date = FixedDate;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "r1-report-"));
 const data = path.join(scratch, "data");
 fs.cpSync(path.join(samples, "input"), data, { recursive: true });
-process.env.DEEPSEC_DATA_ROOT = data;
+// R1's CLI package: the one that holds the commands; its name prefixes the data-root variable.
+const cli = fs
+  .readdirSync(`${r1}/packages`)
+  .find((d) => fs.existsSync(`${r1}/packages/${d}/src/commands/report.ts`));
+if (!cli) throw new Error("R1's CLI package was not found");
+process.env[`${cli.toUpperCase()}_DATA_ROOT`] = data;
 process.chdir(scratch);
 
 const out = path.join(samples, "expected");
@@ -59,9 +64,9 @@ async function capture(fn: () => unknown): Promise<{ stdout: string; log: string
   return { stdout, log };
 }
 
-const { reportCommand } = await import(`${r1}/packages/deepsec/src/commands/report.ts`);
-const { exportCommand } = await import(`${r1}/packages/deepsec/src/commands/export.ts`);
-const { metricsCommand } = await import(`${r1}/packages/deepsec/src/commands/metrics.ts`);
+const { reportCommand } = await import(`${r1}/packages/${cli}/src/commands/report.ts`);
+const { exportCommand } = await import(`${r1}/packages/${cli}/src/commands/export.ts`);
+const { metricsCommand } = await import(`${r1}/packages/${cli}/src/commands/metrics.ts`);
 
 await capture(() => reportCommand({ projectId: "alpha" }));
 fs.copyFileSync(path.join(data, "alpha/reports/report.json"), path.join(out, "report.json"));
