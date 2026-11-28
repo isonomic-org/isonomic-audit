@@ -1,3 +1,6 @@
+// Copied from C2 (THIRD_PARTY_NOTICES.md) at 4be7c860532e: crates/lint/src/sol/macros.rs
+// Copyright the C2 contributors.
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /// Declares the static metadata of a lint.
 ///
 /// - `$id`: identifier of the generated `SolLint` constant.

@@ -1,3 +1,6 @@
+// Copied from C2 (THIRD_PARTY_NOTICES.md) at 4be7c860532e: crates/config/src/lint.rs
+// Copyright the C2 contributors.
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Configuration specific to the `forge lint` command and the `forge_lint` package
 
 use core::fmt;

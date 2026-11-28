@@ -1,3 +1,6 @@
+// Copied from C2 (THIRD_PARTY_NOTICES.md) at 4be7c860532e: crates/lint/src/sol/low/msg_value_loop.rs
+// Copyright the C2 contributors.
+// SPDX-License-Identifier: MIT OR Apache-2.0
 use super::{MsgValueLoop, payable_loop::for_each_payable_loop_expr};
 use crate::{
     linter::{LateLintPass, LintContext},

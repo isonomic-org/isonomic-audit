@@ -1,3 +1,6 @@
+// Copied from C2 (THIRD_PARTY_NOTICES.md) at 4be7c860532e: crates/common/src/comments/comment.rs
+// Copyright the C2 contributors.
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Modified from [`rustc_ast::util::comments`](https://github.com/rust-lang/rust/blob/07d3fd1d9b9c1f07475b96a9d168564bf528db68/compiler/rustc_ast/src/util/comments.rs).
 
 use super::inline_config::{InlineConfigItem, InvalidInlineConfigItem};

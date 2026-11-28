@@ -8,8 +8,11 @@
 //! config crates) with the terminal-colour and argument-parser derives
 //! removed. The rest is the small part of each API the linter calls.
 
+#[rustfmt::skip]
 pub mod comments;
+#[rustfmt::skip]
 pub mod iter;
+#[rustfmt::skip]
 pub mod lint;
 
 thread_local! {
@@ -70,8 +73,8 @@ pub mod common {
             Ok::<(), std::io::Error>(())
         }};
     }
-    pub(crate) use sh_warn;
     use alloy_primitives::{B256, U256, keccak256};
+    pub(crate) use sh_warn;
 
     /// C2's `erc7201`: `keccak256(keccak256(id) - 1) & ~0xff`.
     pub fn erc7201(id: &str) -> B256 {

@@ -1,3 +1,6 @@
+// Copied from C2 (THIRD_PARTY_NOTICES.md) at 4be7c860532e: crates/lint/src/sol/info/multi_contract_file.rs
+// Copyright the C2 contributors.
+// SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::{
     linter::{EarlyLintPass, Lint, LintContext},
     sol::{Severity, SolLint},

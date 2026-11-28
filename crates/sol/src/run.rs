@@ -89,8 +89,7 @@ fn run(input: &[PathBuf], o: &Options, capture: Capture) -> Result<(), String> {
         .with_report_unused_suppressions(o.report_unused_suppressions)
         .with_lint_specific(&o.lint_specific);
 
-    let mut opts = CompileOpts::default();
-    opts.error_format = ErrorFormat::RustcJson;
+    let opts = CompileOpts { error_format: ErrorFormat::RustcJson, ..Default::default() };
     let session = Session::builder().opts(opts).build();
     let emitter = JsonEmitter::new(
         Box::new(std::io::BufWriter::new(capture)),

@@ -97,5 +97,11 @@ fn test_contracts_reproduce_the_expected_output() {
             failures.push(format!("{name} (error: {:?})", output.error));
         }
     }
-    assert!(failures.is_empty(), "{} of {} differ:\n{}", failures.len(), contracts.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} of {} differ:\n{}",
+        failures.len(),
+        contracts.len(),
+        failures.join("\n")
+    );
 }

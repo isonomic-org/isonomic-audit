@@ -5,8 +5,8 @@ other. Adding one needs a line in the pull request saying why.
 
 serde, serde_json, toml, regex, globset, ignore, sha2, sha1, clap, tokio, reqwest
 (rustls), async-trait, thiserror, anyhow, time, rand, tracing, tempfile,
-unicode-normalization, isonomic-model-protocol. Test only: proptest, insta,
-assert_cmd.
+unicode-normalization, isonomic-model-protocol, solar-compiler, solar-lint,
+alloy-primitives, heck. Test only: proptest, insta, assert_cmd.
 
 Added beyond the spec's list (section 5.9):
 
@@ -16,6 +16,18 @@ Added beyond the spec's list (section 5.9):
 - sha1: `export --format md-dir` names each file by a SHA-1 of the
   finding's project, path, lines and slug, as R1 does, so a directory
   written by either tool keeps the same names. Not used for security.
+- alloy-primitives and heck (`crates/sol` only): the source copied from C2
+  uses them directly, for 256-bit integers, addresses and hashes in its
+  lints and for the case conversions in its naming lints. Both are already
+  in the dependency graph. Replacing them would mean editing
+  the copied source, which stays unchanged so that moving the pin is a
+  diff.
+
+C1 is pinned to the exact version C2 requires at its pin (`=0.3.1`), and
+needs Rust 1.100. `annotate-snippets` is held in `Cargo.lock` at the
+version in C2's own lock file (0.12.16): a later one draws two glyphs
+differently, which changes nothing but the rendered text the C2 output
+test compares.
 
 Features in use, and why:
 
