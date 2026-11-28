@@ -1,0 +1,368 @@
+[
+  {
+    "tag": "nextjs",
+    "title": "Next.js",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "Next.js `middleware.ts` runs at the edge and is NOT sufficient auth — too easy to misconfigure or bypass via routes that escape the matcher",
+      "Server Actions are publicly callable POST endpoints — every one needs explicit auth + authorization checks",
+      "`JSON.stringify()` inside `dangerouslySetInnerHTML` or inline `<script>` tags is XSS unless the output escapes `</` (look for `safeJsonStringify` or `\\u003c`)",
+      "`searchParams` and dynamic route segments (`[id]`, `[...slug]`) are user-controlled — treat them as untrusted in middleware too",
+      "`unstable_cache` / `revalidateTag` on user-supplied keys can leak across tenants"
+    ]
+  },
+  {
+    "tag": "react",
+    "title": "React",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`dangerouslySetInnerHTML` with any user-influenceable string is XSS — DB values and usernames count as user-controlled",
+      "Refs and effects that touch `document.location` / `window.opener` can become open-redirect or tabnabbing sinks",
+      "Server-rendered JSON in `<script>` tags must escape `</` to be XSS-safe"
+    ]
+  },
+  {
+    "tag": "express",
+    "title": "Express.js",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "Each `app.get/post/...` and `router.use` is a public endpoint — confirm auth middleware actually wraps it (order matters; routes mounted before `app.use(authMiddleware)` are unprotected)",
+      "`req.query`/`req.params`/`req.body` are user input; concatenation into SQL, shell, paths, or URLs is the usual sink",
+      "`express.static` on a user-influenced root, or `res.sendFile(req.params.x)`, is path traversal",
+      "Error handlers that send `err.stack` or `err.message` to the response leak internals",
+      "CORS `origin: true` reflecting credentials enables CSRF-via-fetch"
+    ]
+  },
+  {
+    "tag": "fastify",
+    "title": "Fastify",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`preHandler` / `onRequest` hooks are the auth layer; routes registered without them or before the auth plugin are unprotected",
+      "Schema validation (`schema: { body, querystring }`) is the default mitigation — flag handlers that read raw `request.body` without a schema",
+      "Plugins registered with `register()` inherit hooks per-scope; cross-scope auth bypass is common in monorepos",
+      "`reply.send(err)` returns full error objects in dev mode; check the prod config"
+    ]
+  },
+  {
+    "tag": "nestjs",
+    "title": "NestJS",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`@UseGuards(...)` on controller or method is the auth check; missing guards on a `@Controller()` are a common gap",
+      "`@Body()` / `@Query()` without a `class-validator` DTO is unvalidated input",
+      "Global pipes/interceptors registered late or only in main.ts may not apply to e2e-test routes shipped to prod",
+      "`@Public()` decorators that opt OUT of a global auth guard — confirm they are intentional"
+    ]
+  },
+  {
+    "tag": "hono",
+    "title": "Hono",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "Each `app.get('/path', handler)` is a public endpoint; auth middleware (`app.use('*', auth)`) must come BEFORE the route declarations or it's a no-op",
+      "`c.req.query()` / `c.req.param()` / `c.req.json()` are user input — usual injection surfaces apply",
+      "Hono runs on Workers/edge runtimes — check whether route handlers reach into a separate Node backend without re-authenticating"
+    ]
+  },
+  {
+    "tag": "django",
+    "title": "Django",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "`@csrf_exempt` views handling state-changing POSTs without an alternate auth (signature, token) are CSRF-vulnerable",
+      "`Model.objects.raw(...)` / `cursor.execute()` with f-string interpolation is SQL injection — flag any %-formatted SQL",
+      "`mark_safe()` / `format_html()` on user input is XSS; same for `{% autoescape off %}` blocks",
+      "`ModelForm` without `fields = [...]` (or with `__all__`) exposes mass-assignment of every model column",
+      "`DEBUG=True` + `ALLOWED_HOSTS=['*']` in any reachable settings file leaks tracebacks and SECRET_KEY material"
+    ]
+  },
+  {
+    "tag": "djangorestframework",
+    "title": "Django REST Framework",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "`permission_classes` missing or set to `AllowAny` on a sensitive `ModelViewSet` exposes full CRUD",
+      "`ModelSerializer` with `fields = '__all__'` allows mass-assignment of admin-only columns via PATCH",
+      "`@action(detail=True)` methods inherit the viewset's permissions but custom routers can break this — confirm"
+    ]
+  },
+  {
+    "tag": "fastapi",
+    "title": "FastAPI",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "Auth lives in `Depends(...)`; routes without an auth dependency are public — `@app.get('/admin')` with no Depends is the common gap",
+      "Pydantic models validate input but `Optional[Any]` / `dict` fields are an escape hatch — flag them on inputs",
+      "`response_model=...` filters server output; without it, you may return DB columns containing secrets",
+      "`StaticFiles(directory=...)` rooted at a user-influenced path is path traversal"
+    ]
+  },
+  {
+    "tag": "flask",
+    "title": "Flask",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "`@app.route(...)` without a `@login_required` (or equivalent) decorator is public; check the order of decorators — `@app.route` must be outermost",
+      "`render_template_string(user_input)` is server-side template injection (RCE)",
+      "`request.args` / `request.form` / `request.json` interpolated into SQL via `db.engine.execute(f\"...\")` is SQL injection",
+      "`send_from_directory(dir, request.args['file'])` without a basename check is path traversal",
+      "`session` cookies use `app.secret_key` — hardcoded keys in source are session forgery"
+    ]
+  },
+  {
+    "tag": "laravel",
+    "title": "Laravel",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "`Model::create($request->all())` without `$fillable`/`$guarded` is mass assignment — admin columns get overwritten",
+      "`DB::raw()` / `whereRaw()` / `selectRaw()` with interpolated input is SQL injection",
+      "`VerifyCsrfToken::$except` lists that include state-changing routes are CSRF-vulnerable unless an alternate verification (signed URL, webhook signature) exists",
+      "Blade `{!! $x !!}` renders raw HTML — XSS sink",
+      "Routes outside the `auth` middleware group, or routes with `->withoutMiddleware([...])`, need explicit per-action auth checks"
+    ]
+  },
+  {
+    "tag": "rails",
+    "title": "Ruby on Rails",
+    "languages": [
+      "ruby"
+    ],
+    "bullets": [
+      "`skip_before_action :authenticate_user!` on a controller (or specific action) — confirm it's intentional and not on a write endpoint",
+      "Strong parameters: `params.require(:x).permit(...)` is the mass-assignment guard; `params[:x]` directly into `Model.update(...)` is the bug",
+      "`raw(x)` / `x.html_safe` / `<%== %>` on user input is XSS — note that bare `<%= %>` auto-escapes in Rails ≥ 3 and is safe; flag the explicit unescape forms, not standard ERB output",
+      "`find_by_sql` / `where(\"col = '#{x}'\")` is SQL injection — `where(col: x)` is the safe form",
+      "`redirect_to params[:return_to]` is an open redirect; check for an allowlist"
+    ]
+  },
+  {
+    "tag": "gin",
+    "title": "Gin",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "Each `r.GET/POST/...` and `r.Group(...)` is a public endpoint; auth middleware applied via `r.Use(...)` must precede route registration in the same group",
+      "`c.Query`/`c.Param`/`c.PostForm` are user input — usual injection surfaces (SQL, exec, fs, URL) apply",
+      "`c.HTML(http.StatusOK, \"tmpl\", data)` with `data` containing untrusted strings is XSS unless the template uses `{{.X}}` (auto-escaped) and not `{{.X | safehtml}}`"
+    ]
+  },
+  {
+    "tag": "echo",
+    "title": "Echo",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "`e.Use(middleware)` order matters — routes registered before `Use` aren't covered",
+      "`c.Bind(&v)` accepts JSON/form/query — fields with `json:\"-\"` matter only if you USE `json:\"-\"`; explicit allowlists in DTO structs are the safe form",
+      "Group-level middleware (`g := e.Group(\"/api\", auth)`) — confirm sensitive routes live under the group, not on the root `e`"
+    ]
+  },
+  {
+    "tag": "fiber",
+    "title": "Fiber",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "`app.Get/Post/...` registers public endpoints; middleware via `app.Use(auth)` must precede them, and route-level middleware override group middleware",
+      "`c.Query` / `c.Params` / `c.Body` / `c.BodyParser(&v)` are user input; injection sinks are the same as net/http",
+      "Fiber wraps fasthttp — request bodies/headers are not safe to retain past the handler return; flag goroutines that capture `c` by reference"
+    ]
+  },
+  {
+    "tag": "chi",
+    "title": "Chi",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "`r.Use(middleware)` and `r.Group(...)` define auth scopes — sub-routers inherit, but `r.Mount(\"/x\", h)` does NOT inherit middleware applied after the mount",
+      "`chi.URLParam(r, \"id\")` is user input; treat as untrusted in DB / fs / exec calls",
+      "`render.JSON(w, r, data)` returns whatever you pass — DB rows often include secret columns; use a response-shape struct"
+    ]
+  },
+  {
+    "tag": "koa",
+    "title": "Koa",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`router.<verb>` routes registered before `app.use(authMiddleware)` are unprotected — middleware order matters",
+      "`ctx.request.body` / `ctx.query` / `ctx.params` are user input; same injection sinks as Express",
+      "`ctx.throw(401)` is a soft response — confirm it's reached BEFORE any data is fetched/returned",
+      "`koa-bodyparser` defaults to forms+json; large payload limits and prototype-pollution opts must be set explicitly"
+    ]
+  },
+  {
+    "tag": "hapi",
+    "title": "Hapi",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`auth: false` on a `server.route(...)` opts out of the default auth strategy — confirm it's intentional, especially on writes",
+      "Validate routes use `validate: { query, payload, params }`; routes without validation pass raw input to handlers",
+      "`server.auth.default(...)` sets the global gate; flag handlers that pre-date it or that pass `auth: 'optional'`",
+      "`request.payload` / `request.query` / `request.params` are user input"
+    ]
+  },
+  {
+    "tag": "remix",
+    "title": "Remix",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`action` functions are publicly callable POST endpoints — every one needs explicit auth (`requireUserId(request)` or equivalent)",
+      "`loader` functions can return PII; avoid passing raw DB rows — shape the response",
+      "Resource routes (no default export) accept any HTTP method by default — explicit method handlers are safer",
+      "`redirect()` to user-controlled paths — confirm validation/allowlist before flagging"
+    ]
+  },
+  {
+    "tag": "sveltekit",
+    "title": "SvelteKit",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`+server.ts` exports (`GET`/`POST`/...) are public — auth must live IN the handler, not just the page",
+      "Form `actions` are server-callable from any client — confirm auth and CSRF (SvelteKit has built-in CSRF but check overrides)",
+      "`load` functions in `+page.server.ts` run server-side and can leak via the streamed `data` prop — shape the return",
+      "`hooks.server.ts` is the right place for global auth; flag routes that bypass it"
+    ]
+  },
+  {
+    "tag": "nuxt",
+    "title": "Nuxt",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`server/api/**/*.ts` files become public endpoints — `defineEventHandler(async (event) => ...)` needs explicit auth",
+      "`getQuery(event)` / `readBody(event)` / `getRouterParam(event)` are user input",
+      "Server middleware in `server/middleware/` runs on EVERY request including `/_nuxt/*` — check for ordering",
+      "`useRuntimeConfig().public.*` keys leak to the client bundle; only top-level `runtimeConfig.<key>` stays server-only"
+    ]
+  },
+  {
+    "tag": "astro",
+    "title": "Astro",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`pages/api/**/*.ts` exports (`GET`/`POST`/...) are public; `prerender = false` opts a page into SSR with the same auth concerns",
+      "`Astro.request` / `Astro.cookies` / `Astro.params` are user input — same sinks as Next.js",
+      "Default output is static; double-check if a route silently became SSR via `export const prerender = false`",
+      "Astro uses Vite — env vars prefixed with `PUBLIC_` ship to the client bundle"
+    ]
+  },
+  {
+    "tag": "solidstart",
+    "title": "SolidStart",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`'use server'` exports and `action()` / `cache()` factories are publicly callable — auth must live INSIDE the function",
+      "Server functions run with the request context but lack a built-in CSRF token; verify the deploy uses SameSite cookies",
+      "`createAsync(() => fetch...)` data fetched server-side can include PII — shape the return"
+    ]
+  },
+  {
+    "tag": "graphql",
+    "title": "GraphQL",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "Per-resolver auth: every Query/Mutation/Subscription field is independently reachable — flag resolvers that don't check `context.user`",
+      "Field-level vs object-level auth: returning a User object grants access to all fields unless guards exist on `email`/`role`/etc.",
+      "Disabled introspection in prod — leaving it on leaks the full schema (informational severity)",
+      "Query depth/complexity limits stop abusive nested queries; absence is the bug",
+      "Aliasing + batching can multiply the cost of an unauthenticated query — expensive resolvers need rate limits"
+    ]
+  },
+  {
+    "tag": "socketio",
+    "title": "Socket.IO",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`io.use(authMiddleware)` is the auth gate; absent or post-route registrations leave events unauthenticated",
+      "`socket.on('event', handler)` payloads are user input — validate before persisting / emitting",
+      "`socket.handshake.auth` is client-supplied; rely on the validated session, not the handshake claim",
+      "Broadcasting to a room without scoping to the authenticated user is cross-tenant data leakage"
+    ]
+  },
+  {
+    "tag": "bullmq",
+    "title": "BullMQ",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`job.data` is whatever the producer enqueued — treat it as user input if any web handler can enqueue",
+      "Workers run with elevated trust (no auth context) — confirm the queue boundary validates / authorizes the request before enqueue",
+      "Retry on poison messages can amplify a single attacker payload across retries — flag handlers without idempotency keys",
+      "`Queue.add(..., { delay })` at long delays plus user-controlled payload = stored-XSS-via-job"
+    ]
+  },
+  {
+    "tag": "bun",
+    "title": "Bun",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`Bun.serve({ fetch })` is a raw HTTP entry — auth/validation lives entirely in the handler, no framework gates",
+      "`Bun.spawn(...)` / `Bun.$`...`` shell template — interpolated user input is RCE-shaped",
+      "Bun's TLS/HTTP defaults differ from Node; verify rejected-cert handling on outbound `fetch`"
+    ]
+  }
+]

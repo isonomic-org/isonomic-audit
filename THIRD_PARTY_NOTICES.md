@@ -35,6 +35,18 @@ at the commit above. `fixtures/scan/polyglot/` is generated from the
 examples in R1's matchers at that commit (`xtask/r1/scan-vectors.mts`).
 Both are used only as test input.
 
+## R1-D1
+
+- Project: jsonrepair, https://github.com/josdejong/jsonrepair, version
+  3.14.0 (the version R1 pins at the commit above)
+- Licence: ISC; the full text is in
+  [`licenses/R1-D1-ISC.txt`](licenses/R1-D1-ISC.txt).
+
+`crates/agent/src/parse/repair/` is a port of its repair function and
+string utilities from JavaScript to Rust, kept line for line so it repairs
+exactly as R1 does. The port is distributed under GPL-3.0-or-later, as the
+ISC licence permits, with the copyright and permission notice above kept.
+
 ## R1-D2
 
 - Project: minimatch, https://github.com/isaacs/minimatch, version 10.2.5

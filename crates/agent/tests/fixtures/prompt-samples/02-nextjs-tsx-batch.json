@@ -1,0 +1,44 @@
+{
+  "name": "02-nextjs-tsx-batch",
+  "detectedTags": [
+    "nextjs",
+    "react",
+    "node"
+  ],
+  "files": [
+    {
+      "path": "app/dashboard/actions.ts",
+      "candidates": [
+        {
+          "slug": "all-server-actions",
+          "lines": [
+            12,
+            34
+          ],
+          "pattern": "Server Action export — investigate auth + ownership"
+        }
+      ]
+    },
+    {
+      "path": "app/profile/page.tsx",
+      "candidates": [
+        {
+          "slug": "xss",
+          "lines": [
+            48
+          ],
+          "pattern": "dangerouslySetInnerHTML"
+        },
+        {
+          "slug": "dangerous-html",
+          "lines": [
+            62
+          ],
+          "pattern": "innerHTML assignment"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

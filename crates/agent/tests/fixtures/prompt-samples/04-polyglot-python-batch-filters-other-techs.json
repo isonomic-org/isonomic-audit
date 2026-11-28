@@ -1,0 +1,34 @@
+{
+  "name": "04-polyglot-python-batch-filters-other-techs",
+  "detectedTags": [
+    "nextjs",
+    "react",
+    "express",
+    "django",
+    "rails",
+    "node"
+  ],
+  "files": [
+    {
+      "path": "services/api/views.py",
+      "candidates": [
+        {
+          "slug": "py-django-view",
+          "lines": [
+            33
+          ],
+          "pattern": "class-based view"
+        },
+        {
+          "slug": "sql-injection",
+          "lines": [
+            44
+          ],
+          "pattern": "cursor.execute with %-formatted SQL"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

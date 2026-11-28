@@ -1,0 +1,354 @@
+{
+ "hand": [
+  {
+   "input": "“hello”",
+   "result": "OK:\"hello\""
+  },
+  {
+   "input": "{‘a’: ‘b’}",
+   "result": "OK:{\"a\": \"b\"}"
+  },
+  {
+   "input": "{\"a\": \"b\"　}",
+   "result": "OK:{\"a\": \"b\" }"
+  },
+  {
+   "input": "\"emoji 😀 ok\"",
+   "result": "OK:\"emoji 😀 ok\""
+  },
+  {
+   "input": "{\"a\": \"\\u12",
+   "result": "OK:{\"a\": \"\"}"
+  },
+  {
+   "input": "{\"a\": \"\\x\"}",
+   "result": "OK:{\"a\": \"x\"}"
+  },
+  {
+   "input": "[\"a\", \"b\"",
+   "result": "OK:[\"a\", \"b\"]"
+  },
+  {
+   "input": "{\"a\": ",
+   "result": "OK:{\"a\": null}"
+  },
+  {
+   "input": "{\"a\" \"b\"}",
+   "result": "OK:{\"a\": \"b\"}"
+  },
+  {
+   "input": "[1 2 3]",
+   "result": "OK:[1, 2, 3]"
+  },
+  {
+   "input": "{\"a\": \"b\",}",
+   "result": "OK:{\"a\": \"b\"}"
+  },
+  {
+   "input": "[,1,2]",
+   "result": "OK:[1,2]"
+  },
+  {
+   "input": "```json\n{\"a\":1}\n```",
+   "result": "OK:\n{\"a\":1}\n"
+  },
+  {
+   "input": "{\"a\": 1}}",
+   "result": "OK:{\"a\": 1}"
+  },
+  {
+   "input": "",
+   "result": "ERR:Unexpected end of json string at position 0"
+  },
+  {
+   "input": "   ",
+   "result": "ERR:Unexpected end of json string at position 3"
+  },
+  {
+   "input": "abc",
+   "result": "OK:\"abc\""
+  },
+  {
+   "input": "{",
+   "result": "OK:{}"
+  },
+  {
+   "input": "[",
+   "result": "OK:[]"
+  },
+  {
+   "input": "\"",
+   "result": "OK:\"\""
+  },
+  {
+   "input": "'",
+   "result": "OK:\"\""
+  },
+  {
+   "input": "{\"a\": \"b\nc\"}",
+   "result": "OK:{\"a\": \"b\\nc\"}"
+  },
+  {
+   "input": "{\"a\": \"contains \"quoted\" word\"}",
+   "result": "OK:{\"a\": \"contains \\\"quoted\\\" word\"}"
+  },
+  {
+   "input": "{\"a\": \"b\", \"c\": \"d, \"e\": \"f\"}",
+   "result": "OK:{\"a\": \"b\", \"c\": \"d\", \"e\": \"f\"}"
+  },
+  {
+   "input": "-",
+   "result": "OK:-0"
+  },
+  {
+   "input": "1.",
+   "result": "OK:1.0"
+  },
+  {
+   "input": "2e",
+   "result": "OK:2e0"
+  },
+  {
+   "input": "-.5",
+   "result": "OK:\"-.5\""
+  },
+  {
+   "input": "{\"key\": tru}",
+   "result": "OK:{\"key\": \"tru\"}"
+  },
+  {
+   "input": "{\"a\": \"\\\n\"}",
+   "result": "OK:{\"a\": \"\\n\"}"
+  },
+  {
+   "input": "{\"a\": \"\u0001\"}",
+   "result": "ERR:Invalid character \"\\u0001\" at position 7"
+  },
+  {
+   "input": "[1, 2, 3] [4]",
+   "result": "ERR:Unexpected character \"[\" at position 10"
+  },
+  {
+   "input": "{\"a\": 1} trailing",
+   "result": "ERR:Unexpected character \"t\" at position 9"
+  },
+  {
+   "input": "\\\"escaped\\\"",
+   "result": "OK:\"escaped\""
+  },
+  {
+   "input": "{\"url\": http://x.com/a}",
+   "result": "OK:{\"url\": \"http://x.com/a\"}"
+  },
+  {
+   "input": "[{\"filePath\": \"a.ts\", \"findings\": [{\"title\": \"t\", \"lineNumbers\": [1, 2, ]}]}",
+   "result": "OK:[{\"filePath\": \"a.ts\", \"findings\": [{\"title\": \"t\", \"lineNumbers\": [1, 2 ]}]}]"
+  }
+ ],
+ "fuzz": {
+  "cases": 20000,
+  "chunk": 100,
+  "hashes": [
+   "8f5c027499a28708",
+   "0e7e6045907d3637",
+   "e2089dcba067abe9",
+   "1a3e97e3bd1bfc50",
+   "e2f9810ea7073fe9",
+   "c62050a4895bbfd4",
+   "be4793afeade454e",
+   "3bbda75fdff7dc0f",
+   "f753ce271d9fffb7",
+   "958af379ae3e8352",
+   "349dc5d3e69e92a7",
+   "b560bb4f3e70a1c2",
+   "a848c564514a3a86",
+   "fa4dc239c4874d72",
+   "098c2843c3746b98",
+   "2d6a5ca608f4804e",
+   "3d872d56e01396c1",
+   "89adac5918e27895",
+   "76c218e51350b8a2",
+   "dc5b2e4b36bc30ba",
+   "def588d9e71f8da6",
+   "1672dc03b185a1b3",
+   "c6534c8a273c2121",
+   "44534e3ab09f2743",
+   "3593336423e00524",
+   "e07b45b09e01e89b",
+   "e6d49df679014c85",
+   "e4162f41a195da72",
+   "0a8d2eec031c9e35",
+   "7fc2bf75df0f85cc",
+   "06ab2a9aa581591b",
+   "3cfc7aded4aa1d65",
+   "80d4fe196686311d",
+   "c88bcffd386e1196",
+   "c703276d31b59ec0",
+   "841d919e94bde8fc",
+   "21838509816eb6aa",
+   "62e55121a68616af",
+   "2206f59a5a4fa534",
+   "3347de02f8bc9615",
+   "d7774d866282ff47",
+   "6912060cb48308f3",
+   "3a718f6f6ee4ec0f",
+   "705d6391cdc52004",
+   "af3cf6d9d42c5184",
+   "09f25fee15b77be3",
+   "76b99050e91e48c5",
+   "7d4ebd306ed1ac9c",
+   "5961c2e59e9ee1bd",
+   "ae961a86daf72238",
+   "37eb4129deee6a46",
+   "92bf7976eb76b5c8",
+   "215421a383f3bbae",
+   "08faeb7546526b4c",
+   "16c2f226264e933f",
+   "167c7b4f660c6bdd",
+   "cd8939b5368919c0",
+   "af82238312c19540",
+   "07331dc2aedf6b70",
+   "e5002230de1b80e1",
+   "dcd3a2826f3bbf43",
+   "6f1a03c247c9bfa0",
+   "d6e924301d5888e5",
+   "7466cab21cd17c22",
+   "5599332b349d10f7",
+   "d501b13d4b537839",
+   "99be39c33022db74",
+   "75483be98c7d5b75",
+   "bb9a03869969ac5b",
+   "c0dc678bdf39030f",
+   "fef1f692251f176d",
+   "d47576b9d08102ab",
+   "74b85670b8006337",
+   "097e273c62f699db",
+   "a84072e46cc19f82",
+   "b7bbd17fd8196b7d",
+   "4aca5d8fbdc3503a",
+   "c1cb1567bfdb8f0f",
+   "73af690ae3fe947a",
+   "8f83cefcf4dcca01",
+   "05babec90bfd74bf",
+   "527c08335efda89a",
+   "a053b027860fc21b",
+   "2bc94a836ed6ad7e",
+   "a7493bf95e4a7ead",
+   "45cd110cc0df5e8c",
+   "c9cb2b304950a573",
+   "a0bb5390f199848d",
+   "2d597a3cb35c2ef9",
+   "87128921a4b9d770",
+   "9a90ed4643798ed8",
+   "f76561f7ab469482",
+   "8969225279967ce5",
+   "2f36f77bd880f1de",
+   "32f0ed73ae7ce141",
+   "8244a09b94b717b1",
+   "77adbf7e19d8d734",
+   "60f6ee818c3cdb3c",
+   "5a869e5fdeaef2f9",
+   "338746d8601c0077",
+   "bc1e1243cf1802d9",
+   "2ce9e4100d4f3a0d",
+   "736aaa6cbd0a6790",
+   "16f22b397ae39a52",
+   "fc993b9219425bd5",
+   "aeaa4b46b646d28c",
+   "747ea8551c38a04b",
+   "7064c90f4cee1c63",
+   "10cde2cefb0896d3",
+   "322c87cc23db93e9",
+   "373c885a09d94ac8",
+   "200186fb5672a11b",
+   "6f52052364ee7831",
+   "cebb2be93ccb6098",
+   "5c2591d4d047f874",
+   "ba1bdd74752ffbe7",
+   "4b178149e82261f7",
+   "9e28108864c7b39a",
+   "98e928b2eade07b2",
+   "628e417dafdcd53f",
+   "1730766234fef070",
+   "8ba469a9f222587c",
+   "9d8db2b9af4c4746",
+   "78ef9b0e6b1f6dcf",
+   "ddfb26221506d9b6",
+   "362a2db7c40665be",
+   "b4363fea4ea9b3b0",
+   "c95e0e1a98f765d5",
+   "9a31b1489fb9ae32",
+   "9a911190fa868075",
+   "5f2b046b3dd7a17b",
+   "8c32c6089eea981d",
+   "f0daab6df688fd60",
+   "91372cd1755fb09e",
+   "a6df1a833d9132c0",
+   "a0373bc66e652c11",
+   "4b65e4732cf8aeb1",
+   "37bd9dc56b24fc9a",
+   "128495759ea90b9f",
+   "67099e4fb044e3f7",
+   "e34d8497b9a3df6b",
+   "f0fa13d7e1756951",
+   "d257e731175679da",
+   "60077e24d2244727",
+   "3ca39e3ea9546b21",
+   "c30ddebb4988c4ba",
+   "524073ae9e9dd18f",
+   "367da651db209c7c",
+   "ff7620797c11aed2",
+   "472afc7fbde97ba1",
+   "e22294efe668cc51",
+   "1803990a8ffd41de",
+   "9789e4302e020cf8",
+   "c30923f804c75dd3",
+   "cfdd0cc937c665a3",
+   "a9a08b2deeedd21c",
+   "7d965512515f5134",
+   "c9ad767fcbd458a8",
+   "45c7761f4a78b18c",
+   "417fb3984a3e1cf3",
+   "a722256444045a1f",
+   "18e99d29335e1fa5",
+   "e24102d3094d0ba0",
+   "e8173a0af6c783c6",
+   "e4491ffc09876bb7",
+   "7fd442c6e0215a77",
+   "5f18cd4fca5e14a1",
+   "2965629e365c5655",
+   "a6fe82383196e23e",
+   "cbddd43471384f34",
+   "1152d5a453851429",
+   "5c261e8b9ab36903",
+   "7b2b539f44862336",
+   "c4a5d62fb5ca7723",
+   "d415b8924bacd4c4",
+   "15010e48b39e4cab",
+   "81a3bd496e9145cc",
+   "516d4133028c3d40",
+   "c2b1e7d2c31f09c5",
+   "8e683e861e5ea68a",
+   "219be1592bda1a98",
+   "955ab8d43a7d542a",
+   "e066a97b0cebee81",
+   "c89f2aef84a80a05",
+   "3ab7f773e5f9a5d7",
+   "6f0760803ee05eac",
+   "7aea3d67b41d0372",
+   "88e6fd438feefd99",
+   "23991d9b248ba6cc",
+   "c05b4af4751e0681",
+   "60123badd35f4af7",
+   "65b19ded5afe9591",
+   "a255ee8a7e56da73",
+   "8405b03c29c657d7",
+   "8aaac56d3776ebcb",
+   "d9fee938f9aeb90f",
+   "4e7fd59c1ab642f0",
+   "1a525431c0fe7792",
+   "ae9e096c78d0abbb",
+   "7ddb5514536c5d77"
+  ]
+ }
+}

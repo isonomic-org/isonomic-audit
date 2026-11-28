@@ -2,6 +2,22 @@
 
 Newest first.
 
+## 2026-11-27: Milestone 2 built
+
+- `isonomic-audit-model`: the chat client (Isonomic AI API, loopback local,
+  replay), retries, quota classification, the attestation hook; the fake
+  model server in `isonomic-audit-testkit`.
+- `isonomic-audit-agent`: seven read-only tools jailed to the root, prompt
+  assembly from data extracted from R1, answer parsing with the JSON
+  repair port, field repair, the refusal check, and the investigate loop.
+- `isonomic-audit-pipeline`: `process` with R1's work selection and order,
+  batching, claims and heartbeat, quota stop, cost, token and duration
+  budgets, and resume.
+- `isonomic-audit` (CLI): `process` (standard mode); human output on stderr.
+- Gate: prompt samples reproduced; full loop green against the fake
+  server; hostile table and canary green. A run against a local model is
+  still to do on a machine that has one.
+
 ## 2026-11-26: Milestone 1 built
 
 - `isonomic-audit-scanner`: glob engine and JavaScript regex translation,

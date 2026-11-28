@@ -8,8 +8,12 @@
 //! - `r1-data <R1 checkout> [--full]`: rebuilds the R1 data fixtures (docs/parity.md).
 //! - `scan-vectors <R1 checkout> [--extra=<dir>]...`: rebuilds the whole-scan
 //!   fixtures and vectors (docs/parity.md).
+//! - `prompts <R1 checkout>`: re-extracts R1's prompt data and the prompt
+//!   samples (docs/parity.md).
+//! - `repair-vectors <R1 checkout>`: rebuilds the JSON repair parity vectors.
 
 mod checks;
+mod prompts;
 mod r1data;
 mod scanvec;
 
@@ -22,7 +26,10 @@ fn main() -> ExitCode {
         Some("sizes") => checks::sizes(),
         Some("r1-data") => r1data::run(&args[1..]),
         Some("scan-vectors") => scanvec::run(&args[1..]),
-        _ => Err("usage: cargo xtask <deps|sizes|r1-data|scan-vectors>".to_owned()),
+        Some("prompts") => prompts::run(&args[1..]),
+        Some("repair-vectors") => prompts::repair_vectors(&args[1..]),
+        _ => Err("usage: cargo xtask <deps|sizes|r1-data|scan-vectors|prompts|repair-vectors>"
+            .to_owned()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

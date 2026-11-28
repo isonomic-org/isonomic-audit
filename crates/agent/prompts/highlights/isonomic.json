@@ -1,0 +1,38 @@
+[
+  {
+    "tag": "rust",
+    "title": "Rust",
+    "languages": ["rust"],
+    "bullets": [
+      "`unsafe` blocks, `extern` FFI, `transmute` and raw-pointer casts are where memory safety ends — check every invariant the block relies on and who can reach it",
+      "`Command::new` / `.arg()` built from request, IPC or file input is command injection when it reaches a shell or an option position (`-`-prefixed values)",
+      "`Path::join` with an absolute or `..`-bearing input escapes the base — look for canonicalize-then-`starts_with` on the resolved path, not the joined string",
+      "`==` on secrets, MACs or tokens is a timing leak — expect a constant-time compare (`subtle`, `ct_eq`, `ring::constant_time`)",
+      "`unwrap()` / `expect()` / indexing on attacker-controlled input in a request, auth or parsing path is a remote panic (denial of service)",
+      "Deserializing untrusted input (`serde_json`, `bincode`, `postcard`) without size limits or `deny_unknown_fields` on security-relevant types can exhaust memory or smuggle fields"
+    ]
+  },
+  {
+    "tag": "gpui",
+    "title": "GPUI",
+    "languages": ["rust"],
+    "bullets": [
+      "Actions, keybindings and URL / deep-link handlers are entry points — any one that opens files, runs commands or changes settings needs the same checks as a network endpoint",
+      "Text rendered from files, the network or a model is untrusted — markdown and link elements must not open `file:` or custom-scheme URLs without confirmation",
+      "Background tasks (`cx.spawn`, `background_executor`) that hold an entity across an await can act on stale or released state — check authorization is rechecked after the await",
+      "Local sockets, pipes and IPC listeners must authenticate the peer; another local user or app is an attacker"
+    ]
+  },
+  {
+    "tag": "solidity",
+    "title": "Solidity",
+    "languages": ["solidity"],
+    "bullets": [
+      "Every `external` / `public` function is callable by anyone — check access control (`onlyOwner`, roles) on state-changing and fund-moving paths, and on `initialize` in upgradeable contracts",
+      "External calls before state updates (`call`, token `transfer`, hooks in ERC-777/721/1155 receivers) enable re-entrancy — expect checks-effects-interactions or a guard",
+      "Prices from a single pool's spot reserves or an unchecked oracle (stale round, zero answer) are manipulable within one transaction",
+      "`delegatecall`, `selfdestruct` and storage-layout changes in upgradeable proxies can hand over or brick the contract",
+      "Signatures need a nonce, deadline, chain ID and domain separator; `ecrecover` returning `address(0)` must be rejected"
+    ]
+  }
+]

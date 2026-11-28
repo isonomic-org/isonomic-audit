@@ -1,0 +1,7 @@
+[
+  {
+    "r1": "using the Read tool",
+    "ours": "using the read_file tool",
+    "why": "The agent's own tool set (spec 5.4) names its file reader read_file."
+  }
+]

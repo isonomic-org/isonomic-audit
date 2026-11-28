@@ -1,0 +1,38 @@
+{
+  "name": "10-rails-rb-batch",
+  "detectedTags": [
+    "rails",
+    "ruby"
+  ],
+  "files": [
+    {
+      "path": "app/controllers/posts_controller.rb",
+      "candidates": [
+        {
+          "slug": "rb-rails-controller",
+          "lines": [
+            4,
+            18
+          ],
+          "pattern": "Rails controller class"
+        },
+        {
+          "slug": "sql-injection",
+          "lines": [
+            29
+          ],
+          "pattern": "where(\"col = '#{x}'\")"
+        },
+        {
+          "slug": "open-redirect",
+          "lines": [
+            44
+          ],
+          "pattern": "redirect_to params[:return_to]"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

@@ -343,6 +343,8 @@ fn rust(r: &mut Root) -> Vec<&'static str> {
         (jre!(r"\bpoem\b"), "poem"),
         (jre!(r"\btonic\b"), "tonic"),
         (jre!(r"\blambda_runtime\b"), "lambda-rs"),
+        // Isonomic change: the desktop UI framework (prompt highlight).
+        (jre!(r"\bgpui\b"), "gpui"),
     ] {
         if re.is_match(&lower) {
             tags.push(tag);

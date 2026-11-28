@@ -1,0 +1,17 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Isonomic Audit pipeline: the stages that run the investigator over the
+//! record store (port of R1's processor).
+
+pub mod batch;
+pub mod process;
+pub mod select;
+
+mod join;
+
+pub use batch::batch_candidates;
+pub use process::{
+    Budgets, ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType,
+    Reinvestigate, process,
+};

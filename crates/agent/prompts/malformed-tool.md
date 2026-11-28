@@ -1,0 +1,1 @@
+That tool call could not be run: {{reason}}. Call one of the listed tools with a JSON object that matches its input schema, or give your final answer.

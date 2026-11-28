@@ -1,0 +1,137 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! init, scan and process end to end against the fake model server, in
+//! local mode: a tool call, the answer, the refusal check, the record.
+
+use std::fs;
+
+use assert_cmd::Command;
+use isonomic_audit_testkit::fake_server::{FakeServer, Step};
+use serde_json::{Value, json};
+
+fn bin(cwd: &std::path::Path) -> Command {
+    let mut c = Command::cargo_bin("isonomic-audit").unwrap();
+    c.current_dir(cwd).env_remove("ISONOMIC_AUDIT_DATA_ROOT").env("NO_COLOR", "1");
+    c
+}
+
+fn run(c: &mut Command) -> (i32, String) {
+    let o = c.output().unwrap();
+    let s = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
+    (o.status.code().unwrap_or(-1), s)
+}
+
+fn repo() -> (tempfile::TempDir, std::path::PathBuf) {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("my-app");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(
+        repo.join("src/a.ts"),
+        "const q = \"SELECT * FROM users WHERE id = \" + req.query.id;\ndb.query(q);\n",
+    )
+    .unwrap();
+    (d, repo)
+}
+
+fn configure(repo: &std::path::Path, base_url: &str) {
+    let (code, s) = run(bin(repo).arg("init"));
+    assert_eq!(code, 0, "{s}");
+    let cfg = repo.join(".isonomic-audit/audit.toml");
+    let mut text = fs::read_to_string(&cfg).unwrap();
+    text.push_str(&format!(
+        "\n[ai]\nmode = \"local\"\nbaseUrl = \"{base_url}\"\nmodel = \"fake-model\"\n"
+    ));
+    fs::write(&cfg, text).unwrap();
+    let (code, s) = run(bin(repo).arg("scan"));
+    assert_eq!(code, 0, "{s}");
+}
+
+fn answer() -> Step {
+    let finding = json!({
+        "severity": "HIGH", "vulnSlug": "sql-injection", "title": "SQL built from req.query",
+        "description": "req.query.id is concatenated into SQL", "lineNumbers": [1],
+        "recommendation": "Bind parameters", "confidence": "high",
+    });
+    Step::text(&format!(
+        "```json\n{}\n```",
+        json!([{"filePath": "src/a.ts", "findings": [finding]}])
+    ))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn process_against_the_fake_server() {
+    let (_d, repo) = repo();
+    let server = FakeServer::start(vec![
+        Step::tools(&[("c1", "read_file", json!({"path": "src/a.ts"}))]),
+        answer(),
+        Step::text("```json\n{\"refused\": false, \"skipped\": []}\n```"),
+    ])
+    .await;
+    configure(&repo, &server.base_url);
+
+    let r = repo.clone();
+    let (code, s) =
+        tokio::task::spawn_blocking(move || run(bin(&r).args(["process", "--concurrency", "1"])))
+            .await
+            .unwrap();
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("Processing complete."), "{s}");
+    assert!(s.contains("Findings: 1"), "{s}");
+    assert!(s.contains("tool: read_file: src/a.ts"), "{s}");
+    assert_eq!(server.remaining(), 0);
+
+    let rec: Value = serde_json::from_str(
+        &fs::read_to_string(repo.join(".isonomic-audit/data/my-app/files/src/a.ts.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(rec["status"], "analyzed");
+    assert_eq!(rec["findings"][0]["title"], "SQL built from req.query");
+    let h = &rec["analysisHistory"][0];
+    assert_eq!(h["agentType"], "isonomic");
+    assert_eq!(h["model"], "fake-model");
+    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-1");
+    assert_eq!(h["usage"]["inputTokens"], 300);
+
+    // The tool result went back to the model, read from the real file.
+    let reqs = server.requests();
+    assert!(reqs[1].to_string().contains("req.query.id"), "{}", reqs[1]);
+
+    // Nothing left: a second run claims nothing and exits clean.
+    let r = repo.clone();
+    let (code, s) = tokio::task::spawn_blocking(move || run(bin(&r).arg("process"))).await.unwrap();
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("No files to process"), "{s}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quota_exhaustion_exits_1_and_returns_files_to_pending() {
+    let (_d, repo) = repo();
+    let server = FakeServer::start(vec![Step::quota()]).await;
+    configure(&repo, &server.base_url);
+    let r = repo.clone();
+    let (code, s) = tokio::task::spawn_blocking(move || run(bin(&r).arg("process"))).await.unwrap();
+    assert_eq!(code, 1, "{s}");
+    assert!(s.contains("quota exhausted"), "{s}");
+    let rec: Value = serde_json::from_str(
+        &fs::read_to_string(repo.join(".isonomic-audit/data/my-app/files/src/a.ts.json")).unwrap(),
+    )
+    .unwrap();
+    // The batch that hit the quota is marked error, to be retried.
+    assert_eq!(rec["status"], "error");
+}
+
+#[test]
+fn rejects_bad_flags_before_any_model_call() {
+    let (_d, repo) = repo();
+    configure(&repo, "http://127.0.0.1:9");
+    let (code, s) = run(bin(&repo).args(["process", "--reinvestigate", "0"]));
+    assert_ne!(code, 0);
+    assert!(s.contains("--reinvestigate value must be a positive integer"), "{s}");
+    let (code, s) = run(bin(&repo).args(["process", "--thinking-level", "max"]));
+    assert_ne!(code, 0);
+    assert!(s.contains("--thinking-level must be one of"), "{s}");
+    let (code, s) = run(bin(&repo).args(["process", "--max-duration", "soon"]));
+    assert_ne!(code, 0);
+    assert!(s.contains("--max-duration"), "{s}");
+}

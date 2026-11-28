@@ -1,0 +1,38 @@
+{
+  "name": "09-laravel-php-batch",
+  "detectedTags": [
+    "laravel",
+    "php"
+  ],
+  "files": [
+    {
+      "path": "app/Http/Controllers/UsersController.php",
+      "candidates": [
+        {
+          "slug": "php-laravel-route",
+          "lines": [
+            14,
+            22
+          ],
+          "pattern": "Controller class"
+        },
+        {
+          "slug": "sql-injection",
+          "lines": [
+            31
+          ],
+          "pattern": "DB::raw with interpolated input"
+        },
+        {
+          "slug": "xss",
+          "lines": [
+            48
+          ],
+          "pattern": "Blade {!! !!} render"
+        }
+      ]
+    }
+  ],
+  "projectInfo": null,
+  "promptAppend": null
+}

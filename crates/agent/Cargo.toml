@@ -1,0 +1,29 @@
+[package]
+name = "isonomic-audit-agent"
+description = "The investigating agent: read-only tools jailed to the project root, the loop, prompt assembly, result parsing and salvage, refusal check, verdict reconciliation."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+isonomic-audit-core.workspace = true
+isonomic-audit-scanner.workspace = true
+isonomic-audit-model.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[dev-dependencies]
+isonomic-audit-testkit.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tempfile.workspace = true
+sha2.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

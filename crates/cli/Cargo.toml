@@ -14,6 +14,10 @@ path = "src/main.rs"
 [dependencies]
 isonomic-audit-core.workspace = true
 isonomic-audit-scanner.workspace = true
+isonomic-audit-agent.workspace = true
+isonomic-audit-model.workspace = true
+isonomic-audit-pipeline.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "time"] }
 clap.workspace = true
 anyhow.workspace = true
 serde_json.workspace = true
@@ -22,6 +26,8 @@ time.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 assert_cmd.workspace = true
+isonomic-audit-testkit.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
 [lints]
 workspace = true

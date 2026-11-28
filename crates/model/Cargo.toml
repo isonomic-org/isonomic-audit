@@ -1,0 +1,30 @@
+[package]
+name = "isonomic-audit-model"
+description = "ModelClient: the Isonomic AI API, a loopback endpoint for development, and replay for tests; attestation hook, usage, quota."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+isonomic-audit-core.workspace = true
+isonomic-model-protocol.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "macros"] }
+tracing.workspace = true
+rand.workspace = true
+regex.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
+tempfile.workspace = true
+isonomic-audit-testkit.workspace = true
+
+[lints]
+workspace = true

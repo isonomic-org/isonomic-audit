@@ -1,0 +1,389 @@
+[
+  {
+    "tag": "deno",
+    "title": "Deno",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`Deno.serve(handler)` is the entry; no built-in auth — middleware order is hand-rolled",
+      "Permissions (`--allow-net`, `--allow-read`, `--allow-env`) are deploy-time; code that calls `Deno.permissions.request` at runtime is suspicious",
+      "Oak `ctx.request.body()` / `ctx.params` are untrusted; same sinks as Express"
+    ]
+  },
+  {
+    "tag": "workers",
+    "title": "Cloudflare Workers / Edge",
+    "languages": [
+      "typescript",
+      "javascript"
+    ],
+    "bullets": [
+      "`export default { fetch(req, env, ctx) }` is the only entry — auth lives in `fetch`, no framework gates",
+      "`env.<BINDING>` exposes KV / R2 / D1 / secrets — review whether bindings are over-permissioned",
+      "Workers can't `require('fs')` / `child_process`; common Node patterns are absent (verify imports compile in Workers runtime)",
+      "`caches.default` keys include the full URL — query strings poison the cache unless normalized"
+    ]
+  },
+  {
+    "tag": "symfony",
+    "title": "Symfony",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "Routes without `#[IsGranted]` or `security:` config are public — confirm controller/method has an auth gate",
+      "`$request->get('x')` / `$request->query->get('x')` / `$request->request->get('x')` are user input",
+      "Twig auto-escapes by default; `|raw` filter or `{% autoescape false %}` blocks are XSS sinks",
+      "`#[Route(requirements: ['id' => '\\d+'])]` regex constraints are easy to fool — auth checks must use the resolved entity, not the param",
+      "`security.yaml` `access_control` rules match top-down; a permissive earlier rule defeats a stricter later one"
+    ]
+  },
+  {
+    "tag": "slim",
+    "title": "Slim",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "Slim has no built-in auth — middleware via `->add(...)` order matters; routes outside the `->group(...)` aren't covered",
+      "`$request->getQueryParams()` / `getParsedBody()` / `getAttribute()` are user input",
+      "`->add()` order is reversed at execution: last-added runs first; flag routes with auth middleware added BEFORE logging"
+    ]
+  },
+  {
+    "tag": "yii",
+    "title": "Yii",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "Every `actionXxx()` on a Controller is publicly accessible by default — `behaviors()` is the place to wire AccessControl",
+      "`Yii::$app->request->post('x')` / `get('x')` are user input; mass assignment via `$model->load($data)` is the bug if `safeAttributes()` isn't restricted",
+      "`Html::encode()` is the safe form; `Html::decode()` and `echo $userInput` are XSS sinks",
+      "AR query: `findOne(['id' => $id])` is parameterized; raw `Yii::$app->db->createCommand(\"...$id...\")` is SQL injection"
+    ]
+  },
+  {
+    "tag": "cakephp",
+    "title": "CakePHP",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "`$this->Auth->allow(...)` opens specific actions to the public — confirm the list is intentional",
+      "`$this->request->getData()` is user input; mass assignment via `patchEntity()` without `accessibleFields` is the bug",
+      "Bake-generated views use `h($x)` for escape — flag templates that emit raw `$x` without `h()`",
+      "`->find()->where(['col' => $x])` is parameterized; `->find()->where(\"col = '$x'\")` is SQLi"
+    ]
+  },
+  {
+    "tag": "codeigniter",
+    "title": "CodeIgniter",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "Filters in `app/Config/Filters.php` are the auth gate; routes outside the filter scope are public",
+      "`$this->request->getVar('x')` / `getPost()` are user input — concatenation into SQL via `$db->query(\"...$x...\")` is injection",
+      "`view('name', $data)` auto-escapes; setting the third arg to disable escape requires explicit trust review",
+      "`helper()` and `service()` calls can load arbitrary code if names are user-influenced"
+    ]
+  },
+  {
+    "tag": "wordpress",
+    "title": "WordPress",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "`wp_ajax_nopriv_*` actions are unauthenticated by design — sensitive operations belong on `wp_ajax_*` only",
+      "`'permission_callback' => '__return_true'` on `register_rest_route` is a public route — confirm intent",
+      "`$wpdb->query(\"... $user_input ...\")` is SQL injection; `$wpdb->prepare()` with placeholders is the safe form",
+      "`wp_redirect($_GET['redirect'])` without `wp_validate_redirect()` is open-redirect",
+      "Capability checks (`current_user_can()`) gate admin actions — flag handlers that skip them"
+    ]
+  },
+  {
+    "tag": "drupal",
+    "title": "Drupal",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "`*.routing.yml` `_permission`/`_access` keys are the gate — `access content` is permissive (most authenticated users have it)",
+      "`\\Drupal::request()->query->get('x')` / `request->get('x')` are user input",
+      "`$this->t('@name', ['@name' => $userInput])` auto-escapes via `@`/`%`; bare placeholders without prefix are unsafe",
+      "`db_query(\"... $x\")` is SQL injection; `\\Drupal::database()->query('... :x', [':x' => $x])` is parameterized"
+    ]
+  },
+  {
+    "tag": "magento",
+    "title": "Magento",
+    "languages": [
+      "php"
+    ],
+    "bullets": [
+      "ACL via `etc/acl.xml`; webapi routes via `etc/webapi.xml` `<resources>` — flag routes set to `anonymous` doing sensitive work",
+      "`$this->getRequest()->getParam('x')` is user input",
+      "Plugin/observer code runs in core context — privilege escalation is easy if input isn't sanitized",
+      "Customer data via `\\Magento\\Customer\\Api` requires customer ID; flag any read using user-supplied ID without ownership check"
+    ]
+  },
+  {
+    "tag": "starlette",
+    "title": "Starlette",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "Auth lives in `AuthenticationMiddleware` + a backend; routes without it are public",
+      "`Mount('/sub', app)` composes apps — the child app inherits NO middleware unless re-applied",
+      "`request.query_params` / `request.json()` / `request.form()` are user input; same sinks as FastAPI",
+      "WebSocketRoute handlers run on a long-lived connection — auth check should be on the OPEN handshake, not after"
+    ]
+  },
+  {
+    "tag": "aiohttp",
+    "title": "aiohttp",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "Middleware via `@web.middleware` runs in declaration order — auth before logging is the safe layout",
+      "`request.query` / `request.json()` / `request.match_info` / `request.read()` are user input",
+      "`aiohttp_session` cookies need an explicit storage backend with secret rotation; default `EncryptedCookieStorage` is fine",
+      "ClientSession (outbound) — flag user-controlled URLs without an allowlist (SSRF)"
+    ]
+  },
+  {
+    "tag": "tornado",
+    "title": "Tornado",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "`@tornado.web.authenticated` is the auth gate — handlers without it are public; `get_current_user()` must be implemented per app",
+      "`self.get_argument('x')` / `self.get_body_argument(...)` are user input",
+      "Tornado templates auto-escape by default; `{% raw x %}` is the explicit unescape sink",
+      "`tornado.escape.xhtml_escape` is the safe form for HTML; absence on user-influenced content is XSS"
+    ]
+  },
+  {
+    "tag": "sanic",
+    "title": "Sanic",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "`@app.middleware('request')` runs on every request — flag auth checks that only run on specific blueprints",
+      "`request.args` / `request.json` / `request.form` / `request.files` are user input",
+      "`response.html()` does NOT auto-escape — use a templating layer or sanitize",
+      "Worker count + concurrency means request-local state via globals is unsafe"
+    ]
+  },
+  {
+    "tag": "bottle",
+    "title": "Bottle",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "Bottle has no built-in auth — every `@route` is public unless a decorator chain enforces a check",
+      "`request.query` / `request.forms` / `request.json` are user input",
+      "SimpleTemplate `{{!x}}` is unescaped; `{{x}}` auto-escapes — flag the bang form",
+      "`static_file(filename, root)` without `path.basename(filename)` is path traversal"
+    ]
+  },
+  {
+    "tag": "falcon",
+    "title": "Falcon",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "`on_<method>(self, req, resp, ...)` handlers are public unless a middleware/hook checks auth",
+      "`req.media` / `req.params` / `req.get_param('x')` are user input",
+      "`req.context` carries auth-claim data — confirm it's set BEFORE the resource handler runs",
+      "Falcon's `resp.media` accepts dicts directly; over-fetching DB rows leaks PII"
+    ]
+  },
+  {
+    "tag": "celery",
+    "title": "Celery",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "Task args are deserialized via the configured serializer — `pickle` is unsafe deserialization (RCE)",
+      "Tasks run with worker-level trust (no request user) — re-validate ownership when a task acts on user data",
+      "`task.delay(user_id=...)` invocations from web code: confirm the call site authenticates the user before enqueue",
+      "Long retries on poison messages can amplify a single bad payload"
+    ]
+  },
+  {
+    "tag": "airflow",
+    "title": "Airflow",
+    "languages": [
+      "python"
+    ],
+    "bullets": [
+      "DAGs run with the Airflow scheduler's privileges — operator template fields (`{{ params.x }}`) interpolated into Bash/SQL/HTTP are injection sinks",
+      "`BashOperator(bash_command=f\"... {x}\")` is shell injection — even non-templated f-strings are risky if x is user-influenced",
+      "Connections and Variables hold credentials — leaking them via XCom or logs is data exposure",
+      "REST API auth (`auth_backends`) — defaults can be permissive on older versions"
+    ]
+  },
+  {
+    "tag": "sinatra",
+    "title": "Sinatra",
+    "languages": [
+      "ruby"
+    ],
+    "bullets": [
+      "No built-in auth — every `get '/path' do ... end` is public unless a `before do ... end` hook enforces a check",
+      "`params[:x]` is user input — concatenation into SQL via `Sequel.lit(\"...#{x}...\")` or `where(\"col = '#{x}'\")` is SQLi",
+      "`erb` templates auto-escape only when `escape_html: true` is set; the default is OFF — confirm the setting",
+      "`send_file(params[:f])` without a path containment check is path traversal"
+    ]
+  },
+  {
+    "tag": "grape",
+    "title": "Grape",
+    "languages": [
+      "ruby"
+    ],
+    "bullets": [
+      "Auth lives in `before do ... end` or `helpers do ... end` — endpoints without it are public",
+      "`params` is the only safe input accessor; raw `request.body.read` skips Grape's coercion",
+      "`declared(params, include_missing: false)` is strong-params equivalent — flag handlers that use `params` directly for mass assignment",
+      "API versioning paths (`version 'v1'`) — confirm deprecated versions still enforce auth"
+    ]
+  },
+  {
+    "tag": "hanami",
+    "title": "Hanami",
+    "languages": [
+      "ruby"
+    ],
+    "bullets": [
+      "Each `Hanami::Action` subclass is publicly addressable via the router — `before` callbacks are the auth gate",
+      "Strong-params equivalent: `params.valid?` + a Contract — handlers using raw `params` skip validation",
+      "`include Deps[...]` for DI: shared DB / repo objects can leak ownership semantics if used as singletons"
+    ]
+  },
+  {
+    "tag": "roda",
+    "title": "Roda",
+    "languages": [
+      "ruby"
+    ],
+    "bullets": [
+      "Roda uses a routing tree (`r.on`/`r.is`/`r.get`...) — auth must be at the tree node that wraps the handler, not just at the leaf",
+      "`r.params` is user input; same sinks as Sinatra",
+      "Plugins (`plugin :csrf`, `plugin :authentication`) are off by default — confirm they're loaded",
+      "`r.run(other_app)` mounts subapps — they don't inherit the parent tree's auth automatically"
+    ]
+  },
+  {
+    "tag": "gorilla",
+    "title": "Gorilla mux",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "`router.Use(authMiddleware)` covers the router; subrouters via `Subrouter()` inherit, but `PathPrefix(...).Handler(other)` does not",
+      "`mux.Vars(r)` is user input — usual injection sinks (SQL, exec, fs, URL)",
+      "`router.HandleFunc(\"/x\", h).Methods(\"GET\")` — flag handlers without an explicit `.Methods` (accept any verb)"
+    ]
+  },
+  {
+    "tag": "buffalo",
+    "title": "Buffalo",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "`app.Use(...)` middleware is global; `app.Resource(...)` registers CRUD — confirm auth wraps both",
+      "`c.Param('x')` / `c.Request()` / `c.Bind(&v)` are user input",
+      "`render.Auto` chooses HTML / JSON / XML by Accept header — DB rows in the response include all columns; use a response shape"
+    ]
+  },
+  {
+    "tag": "cobra",
+    "title": "Cobra",
+    "languages": [
+      "go"
+    ],
+    "bullets": [
+      "Privileged CLI surface — flags often hold secrets (`--token`, `--password`); flag any logging of `cmd.Flags()`",
+      "`Run`/`RunE` handlers operate with the operator's privileges; user-supplied args interpolated into shell or SQL are injection",
+      "`PersistentFlags` propagate to subcommands — credential flags on a parent leak to all children"
+    ]
+  },
+  {
+    "tag": "actix",
+    "title": "Actix-web",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "Middleware via `App::new().wrap(...)` is global; per-scope wraps via `web::scope().wrap()` — flag scopes with skipped wraps",
+      "Extractors `web::Query<T>` / `web::Json<T>` / `web::Path<T>` are user input — types only validate STRUCTURE, not content",
+      "Auth middleware that returns `next.call(req)` unconditionally before the check is the bypass shape",
+      "`HttpResponse::Ok().body(format!(\"<html>{}</html>\", x))` is XSS — use a templating crate with escape"
+    ]
+  },
+  {
+    "tag": "axum",
+    "title": "Axum",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "`Router::new().route(\"/\", get(h)).layer(auth_layer)` — `.layer` order matters; routes added AFTER `.layer` may not be wrapped",
+      "`Extension<User>` / `State<App>` carry auth identity — flag handlers that skip them",
+      "`Path<T>` / `Query<T>` / `Json<T>` extractors are user input; same sinks as Actix",
+      "`.merge(other_router)` and `.nest(prefix, other)` — sub-routers inherit parent layers but the order of `.layer` vs `.merge`/`.nest` matters"
+    ]
+  },
+  {
+    "tag": "rocket",
+    "title": "Rocket",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "Request guards are the auth gate (`fn from_request(...) -> Outcome<...>`) — handlers without a guard are public",
+      "`#[derive(FromForm)]` / `Json<T>` deserialize user input — types validate structure only",
+      "`#[catch(404)]` and similar can leak internal info if the catcher renders raw error data",
+      "Fairings (Rocket middleware) have lifecycle hooks; `on_request` running BEFORE auth guard is the wrong layer for security"
+    ]
+  },
+  {
+    "tag": "warp",
+    "title": "Warp",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "Filters compose via `.and(...)` — auth filter must precede the body extractor in the chain",
+      "`warp::path!()` macro — patterns end-anchor by default, but `warp::any()` matches everything (review uses)",
+      "`warp::body::content_length_limit(N)` is essential; absent uses can DoS the server",
+      "Error rejections via `Rejection` — confirm error responses don't leak internal types/messages"
+    ]
+  },
+  {
+    "tag": "tide",
+    "title": "Tide",
+    "languages": [
+      "rust"
+    ],
+    "bullets": [
+      "Middleware via `app.with(...)` runs in registration order — auth before logging is right",
+      "`req.body_json::<T>()` / `req.query::<T>()` / `req.param('x')` are user input",
+      "Tide's response macros don't HTML-escape — explicit escaping is the dev's responsibility"
+    ]
+  }
+]

@@ -97,3 +97,49 @@ Other Milestone 1 checks: every example of every built-in fires; a tree
 scanned twice keeps every candidate; every built-in over a pathological
 input set stays inside its time budget; 2,000 files scan in under 15 s
 (about 1 s in a release build).
+
+## Prompts (Milestone 2 gate, first part)
+
+`crates/agent/tests/prompt.rs` rebuilds the full investigate prompt for
+each of R1's eleven committed prompt samples (core, tech highlights scoped
+to the batch's languages, the polyglot fallback, slug notes, INFO.md,
+promptAppend, the wrapper with the target files and the output contract)
+and compares it byte for byte with the prompt R1 builds, after applying
+the listed wrapper differences. All eleven match.
+
+The prompt text is data: `crates/agent/prompts/core.md`, `refusal.md`,
+`investigate.md`, `highlights/r1-*.json` and `slug-notes/r1-*.json` are
+extracted from R1 at the pin; the cases in
+`crates/agent/tests/fixtures/prompt-samples/` are R1's scenarios and the
+prompts R1 builds from them, each checked against the sample R1 commits.
+
+```
+cargo xtask prompts <R1 checkout>
+```
+
+Wrapper differences (`crates/agent/prompts/wrapper-differences.json`):
+
+| R1 | Ours | Why |
+|---|---|---|
+| using the Read tool | using the read_file tool | The agent's file reader is `read_file` |
+
+Ours only: `highlights/isonomic.json` (Rust, GPUI, Solidity). None of R1's
+scenarios carries those tags, so the samples are unaffected.
+
+## Answer parsing (Milestone 2)
+
+The tolerant JSON repair R1 runs on an answer strict parsing refuses is a
+dependency of R1 (R1-D1 in `THIRD_PARTY_NOTICES.md`). It is ported line
+for line on UTF-16 code units. `crates/agent/tests/repair_vectors.rs`
+checks 36 hand cases verbatim and 20,000 seeded mutations of typical
+answers by chunk hash against the original at the version R1 pins. All
+match.
+
+```
+cargo xtask repair-vectors <R1 checkout>
+```
+
+R1's parser, field-repair and refusal tests are ported in
+`crates/agent/tests/parse.rs`, with a fuzz test that no input panics.
+Validation messages for invalid findings are ours, not the schema
+library's; they name the same field.
