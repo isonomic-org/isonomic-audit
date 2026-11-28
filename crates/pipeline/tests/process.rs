@@ -11,9 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{empty_results, setup, usage};
-use isonomic_audit_core::registry::{
-    AgentProgress, BatchMeta, InvestigateError, NoiseTier, ProgressKind,
-};
+use isonomic_audit_core::registry::{BatchMeta, InvestigateError, NoiseTier};
 use isonomic_audit_core::types::{
     AnalysisEntry, AnalysisPhase, FileStatus, RefusalReport, RunPhase,
 };
@@ -246,23 +244,18 @@ async fn failed_batches_count_towards_the_token_budget() {
     assert_eq!(fx.read("c.ts").status, FileStatus::Pending);
 }
 
-/// The limit is checked on every agent event, so one long batch is
-/// cancelled between model calls instead of running to its turn limit.
+/// The investigator sees the run's limit through the meter, so one long
+/// batch winds down between model calls instead of running every turn.
 #[tokio::test]
-async fn the_token_budget_stops_a_batch_in_flight() {
+async fn the_token_budget_reaches_a_batch_in_flight() {
     let fx = setup(&["a.ts"]);
     fx.add(&["a.ts"]);
     let stub = Arc::new(StubInvestigator::new().with_investigate(|p| {
         for _turn in 0..40 {
-            if p.cancel.is_cancelled() {
-                return Err(InvestigateError::Cancelled);
+            if p.tokens.exhausted() {
+                return Ok(empty_results(p.batch, BatchMeta::default()));
             }
             p.tokens.add(600);
-            (p.on_progress)(AgentProgress {
-                kind: ProgressKind::ToolUse,
-                message: "read_file: a.ts".to_owned(),
-                candidate_file: None,
-            });
         }
         Err(InvestigateError::Failed("ran every turn".to_owned()))
     }));
@@ -270,7 +263,7 @@ async fn the_token_budget_stops_a_batch_in_flight() {
     p.budgets.max_tokens = Some(1000);
     let out = process(p).await.unwrap();
     assert_eq!(out.token_limit_reached, Some((1000, 1200)));
-    assert_eq!(out.analysis_count, 0);
+    assert_eq!(out.analysis_count, 1);
 }
 
 #[tokio::test]

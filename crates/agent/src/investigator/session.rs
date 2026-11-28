@@ -189,7 +189,7 @@ impl<'a> Session<'a> {
                 Some(Exhausted::MalformedCalls)
             } else if self.turns >= max_turns {
                 Some(Exhausted::Turns)
-            } else if max_tokens.is_some_and(|m| self.tokens() >= m) {
+            } else if max_tokens.is_some_and(|m| self.tokens() >= m) || self.meter.exhausted() {
                 Some(Exhausted::Tokens)
             } else {
                 None
