@@ -44,8 +44,10 @@ permissions:
   contents: read
 
 jobs:
-  # Always on, no secrets: regex matchers over the changed files, counts in
-  # the job summary. Informational.
+  # Always on, no secrets: regex matchers and the Solidity lints over the
+  # changed files, counts in the job summary. Informational, with one
+  # exception: a high-severity Solidity lint on a changed contract fails
+  # the job, which prints the lint ID, file and line.
   scan:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -53,9 +55,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Submodules are read, never built: contracts import their libraries
+      # from them, and the semantic lints need those imports to resolve.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
           persist-credentials: false
       - name: Install isonomic-audit
         env:
@@ -97,8 +102,10 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
         run: |
-          isonomic-audit scan --diff "origin/$BASE" --summary-out "$RUNNER_TEMP/scan.md"
-          cat "$RUNNER_TEMP/scan.md" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          isonomic-audit scan --diff "origin/$BASE" --summary-out "$RUNNER_TEMP/scan.md" || status=$?
+          if [ -f "$RUNNER_TEMP/scan.md" ]; then cat "$RUNNER_TEMP/scan.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
       - name: Delete the data directory
         if: always()
         run: rm -rf .isonomic-audit/data

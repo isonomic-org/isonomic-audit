@@ -2,6 +2,21 @@
 
 Newest first.
 
+## 2026-11-28: Track B1 built (Solidity analysis)
+
+- `isonomic-audit-sol`: C2's linter copied at its pin (94 lints) on C1 as
+  a dependency, a host shim for the twelve references to C2's other
+  crates, and a copy script that is the record of every difference.
+- The `ProjectAnalyzer` extension point, the `solidity` and `rust-chain`
+  tech tags, lints as candidates (`sol-<lint ID>`), severity to tier,
+  import resolution from `foundry.toml` and `remappings.txt`, and the
+  direct-scan gate for high-severity lints (`docs/solidity.md`).
+- Gate: all 115 of C2's test contracts reproduce its expected output.
+  The three launch repositories were scanned read-only with their
+  submodules: no high-severity lint in any of them, so the gate passes;
+  the medium and low hits (hub 4, mint 12, claim 40 of which 16 are its
+  vendored copies of the other two) were read and reported to the owner.
+
 ## 2026-11-28: Milestone 4 started
 
 - `scan` direct mode (`--diff*`, `--files`, `--files-from`) with

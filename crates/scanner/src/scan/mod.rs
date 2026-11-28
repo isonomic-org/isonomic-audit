@@ -26,7 +26,7 @@ mod analyze;
 mod data_globs;
 mod lang;
 
-use analyze::{Analysis, run_analyzers, select_analyzers};
+use analyze::{Analysis, record_notes, run_analyzers, select_analyzers};
 pub use data_globs::data_ignore_globs;
 pub use lang::LanguageStats;
 use lang::language_stats;
@@ -242,11 +242,12 @@ pub fn scan(
 
     let language_stats = language_stats(&abs_root, &records, &data_globs, &ignore_paths)?;
     let candidates: usize = records.iter().map(|r| r.candidates.len()).sum();
-    let stats = RunStats {
+    let mut stats = RunStats {
         files_scanned: Some(Num::from(records.len())),
         candidates_found: Some(Num::from(candidates)),
         ..Default::default()
     };
+    record_notes(&mut stats, &analyzer_notes);
     store.complete_run(params.project_id, &meta.run_id, RunPhase::Done, Some(&stats))?;
     Ok(ScanOutcome {
         run_id: meta.run_id,
@@ -536,11 +537,12 @@ pub fn scan_files(
             message: format!("{rel}: {n} match(es)"),
         });
     }
-    let stats = RunStats {
+    let mut stats = RunStats {
         files_scanned: Some(Num::from(paths.len())),
         candidates_found: Some(Num::from(total)),
         ..Default::default()
     };
+    record_notes(&mut stats, &notes);
     store.complete_run(params.project_id, &meta.run_id, RunPhase::Done, Some(&stats))?;
     Ok(ScanFilesOutcome {
         run_id: meta.run_id,

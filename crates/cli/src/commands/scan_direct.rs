@@ -9,7 +9,8 @@
 //! One exception (spec 8): a high-severity Solidity lint on a changed
 //! contract fails the scan, and is printed with its lint ID, file and line.
 //! That is safe on a public repository: it says nothing a public linter
-//! would not.
+//! would not. The analyzers' notes name the files they could not fully
+//! read; they say nothing about what was found.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -96,7 +97,12 @@ pub fn failing(
 }
 
 /// The job summary.
-pub fn summary(files: usize, counts: &[(String, usize)], failing: &[String]) -> String {
+pub fn summary(
+    files: usize,
+    counts: &[(String, usize)],
+    failing: &[String],
+    notes: &[String],
+) -> String {
     let total: usize = counts.iter().map(|c| c.1).sum();
     let mut md = String::from("### Isonomic Audit scan\n\n");
     md += &format!("{files} changed file(s) scanned, {total} candidate(s).\n");
@@ -105,6 +111,9 @@ pub fn summary(files: usize, counts: &[(String, usize)], failing: &[String]) -> 
         for (slug, n) in counts {
             md += &format!("| `{slug}` | {n} |\n");
         }
+    }
+    for note in notes {
+        md += &format!("\n- {note}\n");
     }
     if !failing.is_empty() {
         md += &format!(
@@ -141,6 +150,7 @@ pub fn run(
     eprintln!("  Source: {}", resolved.source_label);
     eprintln!("  Files: {}", resolved.file_paths.len());
     let mut failed: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
     let counts = if resolved.file_paths.is_empty() {
         eprintln!(
             "{}No files matched {} (after ignore filter).{r}",
@@ -170,6 +180,7 @@ pub fn run(
         );
         super::scan::print_notes(&out.analyzer_notes);
         failed = failing(&out.analyzer_hits, &analyzers);
+        notes = out.analyzer_notes;
         counts(&ws.store.load_all_file_records(&project_id)?, &resolved.file_paths)
     };
     if !counts.is_empty() {
@@ -185,7 +196,7 @@ pub fn run(
         if let Some(dir) = abs.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(&abs, summary(resolved.file_paths.len(), &counts, &failed))?;
+        std::fs::write(&abs, summary(resolved.file_paths.len(), &counts, &failed, &notes))?;
         eprintln!("  {d}Wrote the summary to {}{r}", abs.display());
     }
     eprintln!();

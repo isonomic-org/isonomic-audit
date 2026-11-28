@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use isonomic_audit_core::CandidateMatch;
 use isonomic_audit_core::registry::ProjectAnalyzer;
+use isonomic_audit_core::types::RunStats;
 
 use super::ScanProgress;
 use crate::gate::evaluate_gate;
@@ -78,4 +79,13 @@ pub(super) fn run_analyzers(
         });
     }
     out
+}
+
+/// Keeps the analyzers' notes with the run (`stats.analyzerNotes`), so
+/// what a scan skipped is on record and not only on the terminal.
+pub(super) fn record_notes(stats: &mut RunStats, notes: &[String]) {
+    if !notes.is_empty() {
+        let notes = notes.iter().cloned().map(serde_json::Value::String).collect();
+        stats.extra.insert("analyzerNotes".to_owned(), serde_json::Value::Array(notes));
+    }
 }

@@ -169,15 +169,23 @@ fn push_new(out: &mut Vec<String>, entry: String) {
 
 /// The project a root-relative file belongs to: the nearest directory at or
 /// above it, inside `root`, that holds a `foundry.toml`; else `root`.
-pub fn project_root(root: &Path, rel: &Path) -> PathBuf {
+/// `None` for a dependency: a file under the library directories of any
+/// project around it, however that library is laid out inside.
+pub fn project_root(root: &Path, rel: &Path) -> Option<PathBuf> {
+    let mut nearest = None;
     let mut dir = rel.parent();
     while let Some(d) = dir {
-        if root.join(d).join("foundry.toml").is_file() {
-            return root.join(d);
+        let at_root = d.as_os_str().is_empty();
+        if at_root || root.join(d).join("foundry.toml").is_file() {
+            let project = root.join(d);
+            if Project::read(&project).is_library(rel.strip_prefix(d).unwrap_or(rel)) {
+                return None;
+            }
+            nearest.get_or_insert(project);
         }
         dir = d.parent();
     }
-    root.to_owned()
+    Some(nearest.unwrap_or_else(|| root.to_owned()))
 }
 
 #[cfg(test)]
@@ -264,8 +272,29 @@ mod tests {
         write(d.path(), "contracts/foundry.toml", "");
         assert_eq!(
             project_root(d.path(), Path::new("contracts/src/A.sol")),
-            d.path().join("contracts")
+            Some(d.path().join("contracts"))
         );
-        assert_eq!(project_root(d.path(), Path::new("other/A.sol")), d.path());
+        assert_eq!(project_root(d.path(), Path::new("other/A.sol")), Some(d.path().to_owned()));
+        assert_eq!(project_root(d.path(), Path::new("A.sol")), Some(d.path().to_owned()));
+    }
+
+    #[test]
+    fn a_library_with_its_own_config_is_still_a_dependency() {
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "contracts/foundry.toml", "[profile.default]\nlibs = [\"deps\"]\n");
+        write(d.path(), "contracts/deps/std/foundry.toml", "");
+        for file in [
+            "contracts/deps/std/src/Std.sol",
+            "contracts/deps/std/lib/inner/src/Inner.sol",
+            "lib/top/Top.sol",
+            "node_modules/pkg/P.sol",
+        ] {
+            assert_eq!(project_root(d.path(), Path::new(file)), None, "{file}");
+        }
+        // `lib` is not a library directory of this project.
+        assert_eq!(
+            project_root(d.path(), Path::new("contracts/lib/Mine.sol")),
+            Some(d.path().join("contracts"))
+        );
     }
 }

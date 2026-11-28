@@ -76,7 +76,10 @@ impl ProjectAnalyzer for SolAnalyzer {
             // One run per project: a directory with its own `foundry.toml`.
             let mut projects: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
             for rel in files.iter().filter(|f| f.extension().is_some_and(|e| e == "sol")) {
-                projects.entry(project_root(root, rel)).or_default().push(rel.clone());
+                // Dependencies are read when imported, not linted.
+                if let Some(project) = project_root(root, rel) {
+                    projects.entry(project).or_default().push(rel.clone());
+                }
             }
             for (project, rels) in projects {
                 analyze_project(root, &project, &rels, &self.severities, &mut out, &mut notes);
