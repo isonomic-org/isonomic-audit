@@ -45,7 +45,8 @@ pub struct Request {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
     pub hits: Vec<Hit>,
-    /// A source file that could not be read or parsed.
+    /// A file that could not be read, or a source file that does not
+    /// parse.
     pub unread: bool,
     /// More hits than are reported ([`source::MAX_HITS`] a detector).
     pub capped: bool,
@@ -106,7 +107,8 @@ pub fn answer(
 ) -> Answer {
     let root = &request.root;
     let name = rel.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let unread = Answer { unread: is_source(rel), ..Answer::default() };
+    // A file that is not there is unread too; `wanted` chose them all.
+    let unread = Answer { unread: true, ..Answer::default() };
     let Some(text) = text(root, rel) else { return unread };
     if name == "Cargo.toml" {
         // Cargo reads profiles from the workspace root alone.
@@ -115,14 +117,14 @@ pub fn answer(
         let hits = read.then(|| manifest::overflow_check(&text)).flatten().into_iter().collect();
         Answer { hits, ..Answer::default() }
     } else if name == "Cargo.lock" {
-        let hits = match &request.advisory_db {
+        let (hits, capped) = match &request.advisory_db {
             Some(database) => manifest::known_vulnerabilities(
                 &text,
                 advisories.get_or_insert_with(|| manifest::advisories(database)),
             ),
-            None => Vec::new(),
+            None => (Vec::new(), false),
         };
-        Answer { hits, ..Answer::default() }
+        Answer { hits, capped, ..Answer::default() }
     } else if is_source(rel) && beside_package(root, rel) {
         Answer { left_out: true, ..Answer::default() }
     } else if is_source(rel) {

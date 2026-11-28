@@ -32,7 +32,8 @@ fn a_locked_package_an_advisory_covers_is_reported() {
         "the withdrawn one and the notice are left out"
     );
     let lock = std::fs::read_to_string(case("vulnerable-1.lock")).unwrap();
-    let hits = known_vulnerabilities(&lock, &database);
+    let (hits, capped) = known_vulnerabilities(&lock, &database);
+    assert!(!capped);
     assert_eq!(hits.len(), 1);
     assert_eq!((hits[0].detector.as_str(), hits[0].line), ("known-vulnerabilities", 10));
     assert_eq!(
@@ -41,7 +42,7 @@ fn a_locked_package_an_advisory_covers_is_reported() {
          https://example.org/shaky"
     );
     let lock = std::fs::read_to_string(case("remediated-1.lock")).unwrap();
-    assert!(known_vulnerabilities(&lock, &database).is_empty());
+    assert!(known_vulnerabilities(&lock, &database).0.is_empty());
 }
 
 #[test]
@@ -51,7 +52,7 @@ fn versions_outside_the_affected_range_and_other_sources_are_left_alone() {
         format!("[[package]]\nname = \"shaky\"\nversion = \"{version}\"\n{source}")
     };
     let registry = "source = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
-    let count = |text: String| known_vulnerabilities(&text, &database).len();
+    let count = |text: String| known_vulnerabilities(&text, &database).0.len();
     assert_eq!(count(lock("1.0.0", registry)), 1);
     assert_eq!(count(lock("0.9.9", registry)), 0);
     assert_eq!(count(lock("2.0.0", registry)), 0);
@@ -59,4 +60,36 @@ fn versions_outside_the_affected_range_and_other_sources_are_left_alone() {
     assert_eq!(count(lock("1.1.0", "")), 0);
     assert_eq!(count(lock("1.1.0", "source = \"git+https://example.org/shaky\"\n")), 0);
     assert!(advisories(Path::new("/nonexistent")).is_empty());
+}
+
+#[test]
+fn a_lock_of_nothing_but_vulnerable_packages_is_cut_short() {
+    let database = advisories(&case("db"));
+    let entry = |i: usize| {
+        format!(
+            "[[package]]\nname = \"shaky\"\nversion = \"1.0.{i}\"\n\
+             source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n"
+        )
+    };
+    let lock: String = (0..300).map(entry).collect();
+    let (hits, capped) = known_vulnerabilities(&lock, &database);
+    assert!(capped);
+    assert_eq!(hits.len(), 200);
+    assert_eq!((hits[0].line, hits[1].line, hits[199].line), (2, 7, 997));
+}
+
+#[test]
+fn a_package_says_what_it_builds_from_its_test_directories() {
+    use isonomic_audit_rs::manifest::leaves_out;
+    assert!(leaves_out("[package]\nname = \"a\"\n", "examples"));
+    assert!(leaves_out("[package]\nname = \"a\"\n[lib]\npath = \"src/a.rs\"\n", "examples"));
+    assert!(!leaves_out("", "examples"));
+    assert!(!leaves_out("[workspace]\n", "examples"));
+    let placed = "[package]\nname = \"a\"\n[[bin]]\nname = \"b\"\npath = \"examples/b.rs\"\n";
+    assert!(!leaves_out(placed, "examples"));
+    assert!(leaves_out(placed, "tests"));
+    // A library at the top of the package has the directories beside it
+    // as modules.
+    assert!(!leaves_out("[package]\nname = \"a\"\n[lib]\npath = \"lib.rs\"\n", "tests"));
+    assert!(!leaves_out("[package]\nname = \"a\"\n[lib]\npath = \"./lib.rs\"\n", "tests"));
 }

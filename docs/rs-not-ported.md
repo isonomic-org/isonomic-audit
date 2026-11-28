@@ -24,7 +24,8 @@ tree gives. This file says where the two can differ.
   another is read; C8 would not see it.
 - **Tests, benches and examples of a package are not read**: files under
   a directory of that name beside the `Cargo.toml` of a package, unless
-  that manifest places its library or a binary there. A plain build does
+  that manifest places its library or a binary there or at the top of
+  the package. A plain build does
   not compile them. The package is the nearest directory above the file
   with a `Cargo.toml`. A file a module reaches with `#[path]` from
   outside those directories is left out all the same; the notes count the

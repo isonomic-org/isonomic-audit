@@ -238,3 +238,20 @@ fn a_worker_that_cannot_start_is_said_once() {
         ["2 Rust file(s) were not analysed: the analysis could not be started: src/a.rs, src/b.rs"]
     );
 }
+
+#[test]
+fn a_manifest_too_large_to_read_is_named() {
+    let d = tempfile::tempdir().unwrap();
+    write(
+        d.path(),
+        "Cargo.toml",
+        &format!("[package]\nname = \"a\"\n#{}\n", "x".repeat(5_000_000)),
+    );
+    let analyzer = RsAnalyzer::default();
+    assert!(run(&analyzer, d.path(), &["Cargo.toml"]).is_empty());
+    assert_eq!(
+        analyzer.notes(),
+        ["1 Rust file(s) could not be read or parsed, or took too long, and were not analysed: \
+          Cargo.toml"]
+    );
+}

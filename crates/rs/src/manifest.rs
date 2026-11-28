@@ -4,7 +4,7 @@
 //! The two detectors that read Cargo's files, not source: overflow checks
 //! in the release profile, and dependencies with known vulnerabilities.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use isonomic_audit_core::isolate::read_capped;
@@ -21,14 +21,20 @@ pub fn kind(text: &str) -> (bool, bool) {
 
 /// Whether the package in this manifest builds nothing from its `dir`
 /// (`tests`, `benches` or `examples`) in a plain build: it is a package,
-/// and neither its library nor a binary is placed there.
+/// and neither its library nor a binary is placed there or at the top of
+/// the package.
 pub fn leaves_out(text: &str, dir: &str) -> bool {
     let Ok(table) = text.parse::<toml::Table>() else { return false };
+    // A library or binary placed in `dir`, or at the top of the package,
+    // where a directory beside it is one of its modules.
     let placed = |target: &toml::Value| {
-        target
-            .get("path")
-            .and_then(toml::Value::as_str)
-            .is_some_and(|path| Path::new(path).components().any(|c| c.as_os_str() == dir))
+        target.get("path").and_then(toml::Value::as_str).is_some_and(|path| {
+            let mut parts = Path::new(path).components().filter(|c| c.as_os_str() != ".");
+            match (parts.next(), parts.next()) {
+                (Some(first), Some(_)) => first.as_os_str() == dir,
+                _ => true,
+            }
+        })
     };
     let mut bins = table.get("bin").and_then(toml::Value::as_array).into_iter().flatten();
     table.contains_key("package") && !table.get("lib").is_some_and(placed) && !bins.any(placed)
@@ -120,10 +126,18 @@ pub fn advisories(database: &Path) -> Advisories {
 }
 
 /// A hit for each advisory that covers a locked package from the public
-/// registry, on the line that names the package.
-pub fn known_vulnerabilities(lock: &str, advisories: &Advisories) -> Vec<Hit> {
-    let Ok(table) = lock.parse::<toml::Table>() else { return Vec::new() };
+/// registry, on the line that names the package, up to
+/// [`crate::source::MAX_HITS`]; and whether there were more.
+pub fn known_vulnerabilities(lock: &str, advisories: &Advisories) -> (Vec<Hit>, bool) {
+    let Ok(table) = lock.parse::<toml::Table>() else { return (Vec::new(), false) };
     let packages = table.get("package").and_then(toml::Value::as_array);
+    // The line of each `name = ".."` entry that a version follows.
+    let mut lines: HashMap<(&str, &str), u32> = HashMap::new();
+    let mut before = "";
+    for (i, line) in lock.lines().map(str::trim).enumerate() {
+        lines.entry((before, line)).or_insert(i as u32);
+        before = line;
+    }
     let mut hits = Vec::new();
     for package in packages.into_iter().flatten() {
         let text_of = |key: &str| package.get(key).and_then(toml::Value::as_str);
@@ -137,7 +151,11 @@ pub fn known_vulnerabilities(lock: &str, advisories: &Advisories) -> Vec<Hit> {
             if advisory.safe.iter().any(|req| req.matches(&parsed)) {
                 continue;
             }
-            let line = line_of(lock, name, version);
+            if hits.len() == crate::source::MAX_HITS {
+                return (hits, true);
+            }
+            let entry = (format!("name = \"{name}\""), format!("version = \"{version}\""));
+            let line = lines.get(&(entry.0.as_str(), entry.1.as_str())).copied().unwrap_or(1);
             let mut hit = Hit::new(KNOWN_VULNERABILITIES, line, line);
             hit.message = format!(
                 "Known vulnerability in {name} version {version}. Advisory: {}. {}. {}",
@@ -148,15 +166,5 @@ pub fn known_vulnerabilities(lock: &str, advisories: &Advisories) -> Vec<Hit> {
             hits.push(hit);
         }
     }
-    hits
-}
-
-/// The line of the `name = ".."` entry that is followed by this version.
-fn line_of(lock: &str, name: &str, version: &str) -> u32 {
-    let lines: Vec<&str> = lock.lines().collect();
-    let (name, version) = (format!("name = \"{name}\""), format!("version = \"{version}\""));
-    lines
-        .windows(2)
-        .position(|w| w[0].trim() == name && w[1].trim() == version)
-        .map_or(1, |i| i + 1) as u32
+    (hits, false)
 }
