@@ -33,9 +33,6 @@ pub struct Checked {
     pub hits: Vec<Hit>,
     /// Hits were dropped at [`MAX_HITS`].
     pub capped: bool,
-    /// Modules the file declares without a body (`mod name;`) that a plain
-    /// build leaves out.
-    pub test_modules: Vec<String>,
 }
 
 /// Every hit of the source-level detectors in `text`.
@@ -45,22 +42,86 @@ pub fn check(text: &str) -> Result<Checked, String> {
     let uncompiled = usize::from(is_uncompiled(&file.attrs));
     let mut walk = Walk { uncompiled, ..Walk::default() };
     walk.visit_file(&file);
-    let mut hits = walk.hits;
-    hits.sort();
-    hits.dedup();
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    let before = hits.len();
-    hits.retain(|h| {
-        let n = counts.entry(h.detector.clone()).or_default();
-        *n += 1;
-        *n <= MAX_HITS
-    });
-    Ok(Checked { capped: hits.len() < before, hits, test_modules: walk.test_modules })
+    let Hits { mut found, capped, .. } = walk.hits;
+    found.sort();
+    found.dedup();
+    Ok(Checked { hits: found, capped })
 }
 
-pub(crate) fn hit(id: &'static str, node: &impl Spanned) -> Hit {
-    let span = node.span();
-    Hit::new(id, span.start().line as u32, span.end().line as u32)
+/// The hits of one file, as they are found. A detector that has reached
+/// [`MAX_HITS`] is not asked for another, so a file of nothing but hits
+/// costs no more to read than its size.
+#[derive(Debug, Default)]
+pub(crate) struct Hits {
+    found: Vec<Hit>,
+    counts: HashMap<&'static str, usize>,
+    capped: bool,
+}
+
+impl Hits {
+    fn room(&mut self, id: &'static str) -> bool {
+        let n = self.counts.entry(id).or_default();
+        *n += 1;
+        self.capped |= *n > MAX_HITS;
+        *n <= MAX_HITS
+    }
+
+    /// A hit on an expression.
+    pub(crate) fn expr(&mut self, id: &'static str, expr: &syn::Expr) {
+        if self.room(id) {
+            self.found.push(Hit::new(id, first_line(expr), last_line(expr)));
+        }
+    }
+
+    /// A hit on any other node.
+    pub(crate) fn node(&mut self, id: &'static str, node: &impl Spanned) {
+        if self.room(id) {
+            let span = node.span();
+            self.found.push(Hit::new(id, span.start().line as u32, span.end().line as u32));
+        }
+    }
+}
+
+/// The line an expression starts on. Asking a long chain of operators for
+/// its span reads the whole chain; its first operand is found by walking
+/// down its left side.
+fn first_line(mut expr: &syn::Expr) -> u32 {
+    use syn::Expr::*;
+    loop {
+        expr = match expr {
+            Binary(e) => &e.left,
+            MethodCall(e) => &e.receiver,
+            Field(e) => &e.base,
+            Try(e) => &e.expr,
+            Index(e) => &e.expr,
+            Call(e) => &e.func,
+            Cast(e) => &e.expr,
+            Assign(e) => &e.left,
+            Unsafe(e) if e.attrs.is_empty() => return e.unsafe_token.span.start().line as u32,
+            Paren(e) if e.attrs.is_empty() => {
+                return e.paren_token.span.open().start().line as u32;
+            }
+            other => return other.span().start().line as u32,
+        }
+    }
+}
+
+/// The line an expression ends on, found the same way.
+fn last_line(mut expr: &syn::Expr) -> u32 {
+    use syn::Expr::*;
+    loop {
+        expr = match expr {
+            Binary(e) => &e.right,
+            Assign(e) => &e.right,
+            MethodCall(e) => return e.paren_token.span.close().end().line as u32,
+            Call(e) => return e.paren_token.span.close().end().line as u32,
+            Index(e) => return e.bracket_token.span.close().end().line as u32,
+            Paren(e) => return e.paren_token.span.close().end().line as u32,
+            Unsafe(e) => return e.block.brace_token.span.close().end().line as u32,
+            Try(e) => return e.question_token.span.end().line as u32,
+            other => return other.span().end().line as u32,
+        }
+    }
 }
 
 /// C8's test for a test item: `#[test]`, `#[cfg(test)]`, or any attribute
@@ -74,23 +135,57 @@ fn is_test(attrs: &[syn::Attribute]) -> bool {
     })
 }
 
-/// Whether a plain build leaves the item out: `#[cfg(test)]`, or a test
-/// function (`#[test]`, `#[tokio::test]`). `#[cfg(not(test))]` is compiled.
-fn is_uncompiled(attrs: &[syn::Attribute]) -> bool {
-    let has = |list: &syn::MetaList, name: &str| {
-        list.tokens.clone().into_iter().any(|t| match t {
-            proc_macro2::TokenTree::Ident(i) => i == name,
-            proc_macro2::TokenTree::Group(g) => g
-                .stream()
-                .into_iter()
-                .any(|t| matches!(t, proc_macro2::TokenTree::Ident(i) if i == name)),
-            _ => false,
-        })
+/// What a `cfg` predicate comes to in a plain build, where `test` is
+/// off and nothing else is known.
+fn evaluate(predicate: &syn::Meta) -> Option<bool> {
+    let each = |list: &syn::MetaList| -> Option<Vec<Option<bool>>> {
+        let parts = list
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .ok()?;
+        Some(parts.iter().map(evaluate).collect())
     };
+    match predicate {
+        syn::Meta::Path(path) if path.is_ident("test") => Some(false),
+        syn::Meta::List(list) if list.path.is_ident("not") => match each(list)?.as_slice() {
+            [one] => one.map(|v| !v),
+            _ => None,
+        },
+        syn::Meta::List(list) if list.path.is_ident("all") => {
+            let parts = each(list)?;
+            if parts.contains(&Some(false)) {
+                Some(false)
+            } else {
+                parts.iter().all(|p| *p == Some(true)).then_some(true)
+            }
+        }
+        syn::Meta::List(list) if list.path.is_ident("any") => {
+            let parts = each(list)?;
+            if parts.contains(&Some(true)) {
+                Some(true)
+            } else {
+                parts.iter().all(|p| *p == Some(false)).then_some(false)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Whether a plain build leaves the item out: a `cfg` that is off whenever
+/// `test` is (`cfg(test)`, `cfg(all(test, ..))`; not `cfg(any(test, ..))`
+/// or `cfg(not(test))`), or a test function (`#[test]`, `#[tokio::test]`).
+fn is_uncompiled(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|attr| {
-        attr.path().segments.last().is_some_and(|s| s.ident == "test")
-            || matches!(&attr.meta, syn::Meta::List(list)
-                if attr.path().is_ident("cfg") && has(list, "test") && !has(list, "not"))
+        let path = attr.path();
+        if path.is_ident("cfg") {
+            return attr.parse_args::<syn::Meta>().is_ok_and(|p| evaluate(&p) == Some(false));
+        }
+        let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+        matches!(
+            names.iter().map(String::as_str).collect::<Vec<_>>().as_slice(),
+            ["test"] | ["tokio", "test"]
+        )
     })
 }
 
@@ -118,8 +213,7 @@ const ASSERTS: &[&str] =
 
 #[derive(Default)]
 struct Walk {
-    hits: Vec<Hit>,
-    test_modules: Vec<String>,
+    hits: Hits,
     /// Test items around the node, by the rule of the detectors that read
     /// every item.
     test: usize,
@@ -164,8 +258,8 @@ impl Walk {
     fn function(&mut self, sig: &syn::Signature, block: &syn::Block, walk: impl FnOnce(&mut Self)) {
         if self.compiled() {
             let fallible = returns(&sig.output, &["Result", "Option"]);
-            self.hits.extend(unwraps::check(block, fallible));
-            self.hits.extend(taint::check(block));
+            unwraps::check(block, fallible, &mut self.hits);
+            taint::check(block, &mut self.hits);
         }
         let result = returns(&sig.output, &["Result"]);
         self.bodies += 1;
@@ -180,13 +274,13 @@ impl Walk {
             return;
         }
         if ASSERTS.iter().any(|name| mac.path.is_ident(name)) {
-            self.hits.push(hit(ASSERT_VIOLATION, mac));
+            self.hits.node(ASSERT_VIOLATION, mac);
         }
         // C8 looks at macro calls that are expressions; a `panic!(..);`
         // statement is one here too (docs/rs-not-ported.md).
         let _ = expression;
         if self.result_fns > 0 && mac.path.is_ident("panic") {
-            self.hits.push(hit(AVOID_PANIC_ERROR, mac));
+            self.hits.node(AVOID_PANIC_ERROR, mac);
         }
     }
 }
@@ -212,12 +306,6 @@ impl<'ast> Visit<'ast> for Walk {
             Use(i) => &i.attrs,
             _ => &[],
         };
-        if let Mod(m) = item
-            && m.content.is_none()
-            && (is_uncompiled(attrs) || !self.compiled())
-        {
-            self.test_modules.push(m.ident.to_string());
-        }
         self.item(attrs, |w| visit::visit_item(w, item));
     }
 
@@ -244,8 +332,8 @@ impl<'ast> Visit<'ast> for Walk {
         // A body of its own, as the compiler has it.
         if self.compiled() {
             let fallible = returns(&c.output, &["Result", "Option"]);
-            self.hits.extend(unwraps::check_expr(&c.body, fallible));
-            self.hits.extend(taint::check_expr(&c.body));
+            unwraps::check_expr(&c.body, fallible, &mut self.hits);
+            taint::check_expr(&c.body, &mut self.hits);
         }
         let outer = (self.multiplications, self.skipped);
         self.multiplications = 0;
@@ -261,16 +349,16 @@ impl<'ast> Visit<'ast> for Walk {
         let in_body = self.bodies > 0 && self.skipped != Some(std::ptr::from_ref(expr));
         let mut multiplication = false;
         match expr {
-            syn::Expr::Unsafe(_) => self.hits.push(hit(AVOID_UNSAFE_BLOCK, expr)),
+            syn::Expr::Unsafe(_) => self.hits.expr(AVOID_UNSAFE_BLOCK, expr),
             syn::Expr::Binary(b) if compiled => {
                 use syn::BinOp::*;
                 match b.op {
                     BitXor(_) | BitXorAssign(_) if in_body => {
-                        self.hits.push(hit(INCORRECT_EXPONENTIATION, expr));
+                        self.hits.expr(INCORRECT_EXPONENTIATION, expr);
                     }
                     // A division anywhere under a multiplication.
                     Div(_) if self.multiplications > 0 => {
-                        self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+                        self.hits.expr(DIVIDE_BEFORE_MULTIPLY, expr);
                     }
                     Mul(_) => multiplication = true,
                     _ => {}
@@ -282,7 +370,7 @@ impl<'ast> Visit<'ast> for Walk {
                         lit: syn::Lit::Str(s), ..
                     })) if s.value().is_empty());
                 if empty {
-                    self.hits.push(hit(EMPTY_EXPECT, expr));
+                    self.hits.expr(EMPTY_EXPECT, expr);
                 }
             }
             syn::Expr::Macro(m) => self.mac(&m.mac, true),

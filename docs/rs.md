@@ -32,13 +32,15 @@ lines. No Rust candidate fails a direct scan on its own; they go to the
 model like any other candidate.
 
 Source files under a `tests`, `benches` or `examples` directory beside a
-`Cargo.toml` are left out: C8 sees what a plain build compiles. Elsewhere,
-items behind `#[cfg(test)]` and test functions, whole files of them
-included, are left out by the detectors C8 runs on the compiled program,
-and read by `avoid-unsafe-block`, which C8 runs before that.
+package's `Cargo.toml` are left out: C8 sees what a plain build compiles.
+Elsewhere, items behind `#[cfg(test)]` and test functions are left out by
+the detectors C8 runs on the compiled program, and read by
+`avoid-unsafe-block`, which C8 runs before that
+(`docs/rs-not-ported.md`).
 
-At most 200 hits of one detector are reported for one file; the notes name
-a file that had more.
+At most 200 hits of one detector are reported for one file, and at most
+20,000 candidates for one project; the notes name the files that had more
+or were not reached.
 
 ## Known vulnerabilities
 
@@ -55,13 +57,15 @@ it puts the same result in front of the model as a candidate.
 Every file is read through `isonomic_audit_core::isolate`: a regular file
 under the scanned directory, up to 4 MiB. A path that leads outside it,
 by a symbolic link included, is not read. Each batch of files is analysed
-in a process of its own, a copy of the scan's executable, with a limit of
-120 seconds; the parser walks a syntax tree by recursion, so a file can be
-written to end the process that reads it. Such a file costs itself only
-and is named in the notes with the files that do not parse. The analyzer
-as a whole stops after 10 minutes on one project, and the notes name the
-files it did not reach. The process's memory is not limited beyond what
-the size of a file allows.
+in a process of its own, a copy of the scan's executable, which answers
+file by file and may run for 60 seconds; the parser walks a syntax tree by
+recursion, so a file can be written to end the process that reads it. Such
+a file costs itself only: what was answered before it is kept, the files
+after it go to a new process, and it is named in the notes with the files
+that do not parse. The analyzer as a whole stops after 10 minutes on one
+project, and the notes name the files it did not reach, so enough slow
+files can keep later ones from being read, never silently. The process's
+memory is not limited beyond what the size of a file allows.
 
 ## Tests
 

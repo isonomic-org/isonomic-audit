@@ -126,39 +126,44 @@ fn nothing_outside_the_scanned_directory_is_read() {
 }
 
 #[test]
-fn what_a_plain_build_leaves_out_is_decided_across_files() {
+fn tests_benches_and_examples_are_left_out_beside_their_package_only() {
     let d = tempfile::tempdir().unwrap();
+    let on = "[profile.release]\noverflow-checks = true\n";
+    write(d.path(), "Cargo.toml", &format!("[package]\nname = \"a\"\n{on}"));
+    // Not a package: its `examples` are ordinary source.
+    write(d.path(), "src/Cargo.toml", "");
+    // A package that builds its library from `examples`.
     write(
         d.path(),
-        "Cargo.toml",
-        "[package]\nname = \"a\"\n[profile.release]\noverflow-checks = true\n",
+        "odd/Cargo.toml",
+        &format!("[package]\nname = \"odd\"\n[lib]\npath = \"examples/lib.rs\"\n{on}"),
     );
-    write(d.path(), "src/lib.rs", "#[cfg(test)]\nmod tests;\nmod examples;\nmod real;\n");
-    for file in [
-        "src/tests.rs",
-        "src/tests/deep.rs",
-        "src/real.rs",
-        // A module that happens to be called `examples`.
-        "src/examples/prod.rs",
-        // The package's own examples and benches.
-        "examples/demo.rs",
-        "benches/b.rs",
-    ] {
-        write(d.path(), file, SIGNER);
-    }
     let files = [
         "Cargo.toml",
+        "src/Cargo.toml",
+        "odd/Cargo.toml",
         "src/lib.rs",
-        "src/tests.rs",
-        "src/tests/deep.rs",
+        // Declaring a module behind `cfg(test)` in one file does not hide
+        // the file it names.
         "src/real.rs",
         "src/examples/prod.rs",
         "examples/demo.rs",
         "benches/b.rs",
+        "tests/it.rs",
+        "odd/examples/lib.rs",
+        "odd/tests/it.rs",
     ];
+    write(d.path(), "src/lib.rs", "#[cfg(test)]\nmod real;\n#[cfg(test)]\nmod Cargo;\n");
+    for file in &files[4..] {
+        write(d.path(), file, SIGNER);
+    }
     assert_eq!(
         run(&RsAnalyzer::default(), d.path(), &files),
-        ["src/examples/prod.rs:2 rs-unsafe-unwrap", "src/real.rs:2 rs-unsafe-unwrap"]
+        [
+            "odd/examples/lib.rs:2 rs-unsafe-unwrap",
+            "src/examples/prod.rs:2 rs-unsafe-unwrap",
+            "src/real.rs:2 rs-unsafe-unwrap"
+        ]
     );
 }
 
@@ -183,7 +188,6 @@ fn nothing_starts_after_the_time_budget() {
     assert!(run(&analyzer, d.path(), &["src/lib.rs"]).is_empty());
     assert_eq!(
         analyzer.notes(),
-        ["1 Rust file(s) could not be read or parsed, or took too long, and were not analysed: \
-          src/lib.rs"]
+        ["1 Rust file(s) were not reached in the time allowed and were not analysed: src/lib.rs"]
     );
 }

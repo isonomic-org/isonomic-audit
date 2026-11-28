@@ -10,15 +10,19 @@ tree gives. This file says where the two can differ.
 - **Macros are not expanded.** A call inside a macro's arguments
   (`vec![x.unwrap()]`, `format!("{}", a / b * c)`) is not seen. C8 sees
   the expansion, and skips code that procedural macros generate.
-- **Conditional compilation is read, not evaluated.** An item behind
-  `#[cfg(test)]`, or a test function (`#[test]`, `#[tokio::test]`), is
-  treated as not compiled; so is a file that opens with `#![cfg(test)]`
-  and the file of a module declared `#[cfg(test)] mod name;`. Any other
-  `cfg`, `cfg(not(test))` and `cfg_attr(test, ..)` included, is treated
-  as compiled. A module placed with `#[path]` is not followed.
+- **Conditional compilation is read with `test` off and nothing else
+  known.** An item whose `cfg` is off whenever `test` is (`cfg(test)`,
+  `cfg(all(test, ..))`), or a test function (`#[test]`, `#[tokio::test]`),
+  is treated as not compiled; so is a file that opens with
+  `#![cfg(test)]`. Every other `cfg` is treated as compiled:
+  `cfg(any(test, ..))`, `cfg(not(test))`, `cfg_attr(test, ..)`, features
+  and targets. The file of a module declared `#[cfg(test)] mod name;` is
+  read as compiled, since one file is not allowed to decide whether
+  another is read; C8 would not see it.
 - **Tests, benches and examples of a package are not read**: files under
-  a directory of that name beside a `Cargo.toml`, which a plain build
-  does not compile.
+  a directory of that name beside the `Cargo.toml` of a package, unless
+  that manifest places its library or a binary there. A plain build does
+  not compile them.
 - **Names stand in for resolution.** A local variable is known by its
   name, so a shadowed name is taken for the same variable. A path written
   in capitals (`MAX_SUPPLY`) is taken for a constant.

@@ -35,6 +35,11 @@ fn unwrap_is_reported_unless_the_receiver_is_known_to_hold_a_value() {
         ),
         ("fn f(x: Option<u8>) -> u8 { if x.is_none() { log(); } x.unwrap() }", true),
         ("fn f(x: Option<u8>) -> u8 { if !(x.is_none()) { return x.unwrap(); } 0 }", false),
+        // As in C8, any `?` in the branch counts as leaving it.
+        (
+            "fn f(x: Option<u8>) -> Result<u8, ()> { if x.is_none() { log()?; } Ok(x.unwrap()) }",
+            false,
+        ),
         // `?` in the branch returns.
         (
             "fn f(x: Option<u8>) -> Result<u8, ()> { if x.is_none() { Err(())?; } Ok(x.unwrap()) }",
@@ -222,6 +227,14 @@ fn a_divided_value_is_followed_through_patterns_and_compound_assignment() {
     ] {
         assert_eq!(found(source), ["divide-before-multiply:1"], "{source}");
     }
+    // A pattern that binds nothing marks nothing.
+    let source = "fn f(a: u8, b: u8, r: Option<u8>, k: u8) -> Option<u8> { match a.checked_div(b) { Some(_) => {} None => {} } let None = r else { return r.unwrap_or(0).checked_mul(k) }; None }";
+    assert!(found(source).is_empty());
+    // At the top of a closure the first rule still applies.
+    assert_eq!(
+        found("fn f(a: u8, b: u8) { let g = |x: u8| x / a * b; }"),
+        ["divide-before-multiply:1"]
+    );
     // A long chain is read once, not once per operator.
     let chain = format!("fn f(a: u8) -> Option<u8> {{ a.checked_mul(1{}) }}", "*1".repeat(1_000));
     assert!(found(&chain).is_empty());
@@ -241,19 +254,29 @@ async fn c() { a().unwrap(); }
 impl S { #[cfg(test)] fn d(x: Option<u8>) -> u8 { x.unwrap() } }
 ";
     assert_eq!(found(source), ["unsafe-unwrap:2", "unsafe-unwrap:4"]);
+    // A `cfg` leaves an item out when it is off whenever `test` is.
+    let unwrap = "fn f(x: Option<u8>) -> u8 { x.unwrap() }";
+    for (cfg, compiled) in [
+        ("cfg(test)", false),
+        ("cfg(all(test, unix))", false),
+        ("cfg(all(test, not(feature = \"x\")))", false),
+        ("cfg(any(test, feature = \"x\"))", true),
+        ("cfg(any(test, all(test, unix)))", false),
+        ("cfg(not(test))", true),
+        ("cfg(not(any(test, unix)))", true),
+        ("cfg(feature = \"test\")", true),
+        ("cfg(unix)", true),
+        ("my::own::test", true),
+        ("test", false),
+    ] {
+        let hits = found(&format!("#[{cfg}]\n{unwrap}"));
+        assert_eq!(!hits.is_empty(), compiled, "{cfg}");
+    }
     // A file that is a test module as a whole.
     assert!(found("#![cfg(test)]\nfn f(x: Option<u8>) -> u8 { x.unwrap() }").is_empty());
     // An item nested in a body is not part of that body.
     assert!(found("fn f() { const M: u8 = 1 ^ 2; }").is_empty());
     assert_eq!(found("fn f(a: u8, b: u8, c: u8) { g(|| a / b) * c; }"), [] as [&str; 0]);
-}
-
-#[test]
-fn test_modules_in_other_files_are_named() {
-    let checked =
-        check("#[cfg(test)]\nmod tests;\nmod real;\n#[cfg(test)]\nmod inline { mod deeper; }")
-            .unwrap();
-    assert_eq!(checked.test_modules, ["tests", "deeper"]);
 }
 
 #[test]
@@ -264,5 +287,16 @@ fn hits_of_one_detector_in_one_file_are_capped() {
     let checked = check(&source).unwrap();
     assert!(checked.capped);
     assert_eq!(checked.hits.len(), MAX_HITS + 1);
+    // A hit spans its expression's lines.
+    let lines = |source: &str| {
+        check(source).unwrap().hits.iter().map(|h| (h.line, h.end_line)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        lines(
+            "fn f(a: u8, b: u8) {\n    (a\n        + 1)\n        ^ g(\n            b,\n        );\n}"
+        ),
+        [(2, 6)]
+    );
+    assert_eq!(lines("fn f() {\n    unsafe {\n        g()\n    };\n}"), [(2, 4)]);
     assert!(!check("fn f() { 1 ^ 1; }").unwrap().capped);
 }

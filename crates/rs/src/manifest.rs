@@ -19,6 +19,24 @@ pub fn kind(text: &str) -> (bool, bool) {
     (table.contains_key("workspace"), table.contains_key("package"))
 }
 
+/// Whether the package in this manifest builds nothing from its `dir`
+/// (`tests`, `benches` or `examples`) in a plain build: it is a package,
+/// and neither its library nor a binary is placed there.
+pub fn leaves_out(text: &str, dir: &str) -> bool {
+    let Ok(table) = text.parse::<toml::Table>() else { return false };
+    let placed = |target: &toml::Value| {
+        target
+            .get("path")
+            .and_then(toml::Value::as_str)
+            .is_some_and(|path| Path::new(path).components().any(|c| c.as_os_str() == dir))
+    };
+    let mut bins = table.get("bin").and_then(toml::Value::as_array).into_iter().flatten();
+    table.contains_key("package") && !table.get("lib").is_some_and(placed) && !bins.any(placed)
+}
+
+/// The advisories of a database, by crate name.
+pub type Advisories = BTreeMap<String, Vec<Advisory>>;
+
 /// C8's rule: `[profile.release] overflow-checks` must be `true`. The hit
 /// is on the release profile when there is one, else on the first line.
 pub fn overflow_check(text: &str) -> Option<Hit> {
@@ -52,8 +70,8 @@ pub struct Advisory {
 /// dependency job uses, by crate name. Withdrawn and informational ones
 /// are left out. The database is the operator's, not the scanned
 /// repository's.
-pub fn advisories(database: &Path) -> BTreeMap<String, Vec<Advisory>> {
-    let mut out: BTreeMap<String, Vec<Advisory>> = BTreeMap::new();
+pub fn advisories(database: &Path) -> Advisories {
+    let mut out = Advisories::new();
     let Ok(crates) = std::fs::read_dir(database.join("crates")) else { return out };
     for dir in crates.flatten() {
         let Ok(files) = std::fs::read_dir(dir.path()) else { continue };
@@ -103,7 +121,7 @@ pub fn advisories(database: &Path) -> BTreeMap<String, Vec<Advisory>> {
 
 /// A hit for each advisory that covers a locked package from the public
 /// registry, on the line that names the package.
-pub fn known_vulnerabilities(lock: &str, advisories: &BTreeMap<String, Vec<Advisory>>) -> Vec<Hit> {
+pub fn known_vulnerabilities(lock: &str, advisories: &Advisories) -> Vec<Hit> {
     let Ok(table) = lock.parse::<toml::Table>() else { return Vec::new() };
     let packages = table.get("package").and_then(toml::Value::as_array);
     let mut hits = Vec::new();

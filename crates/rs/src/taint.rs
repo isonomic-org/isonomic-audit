@@ -12,34 +12,32 @@ use std::collections::HashSet;
 
 use syn::visit::{self, Visit};
 
-use crate::detectors::{DIVIDE_BEFORE_MULTIPLY, Hit};
-use crate::source::{closure_top, hit};
+use crate::detectors::DIVIDE_BEFORE_MULTIPLY;
+use crate::source::{Hits, closure_top};
 
-pub fn check(block: &syn::Block) -> Vec<Hit> {
+pub(crate) fn check(block: &syn::Block, hits: &mut Hits) {
     let mut uses = Uses(false);
     uses.visit_block(block);
-    if !uses.0 {
-        return Vec::new();
+    if uses.0 {
+        let mut flow = Flow { hits: std::mem::take(hits), ..Flow::default() };
+        flow.visit_block(block);
+        *hits = flow.hits;
     }
-    let mut flow = Flow::default();
-    flow.visit_block(block);
-    flow.hits
 }
 
 /// The same for a closure, whose body is an expression. C8 looks for the
 /// methods from that expression's children.
-pub fn check_expr(body: &syn::Expr) -> Vec<Hit> {
+pub(crate) fn check_expr(body: &syn::Expr, hits: &mut Hits) {
     let mut uses = Uses(false);
     match closure_top(body) {
         Some(top) => visit::visit_expr(&mut uses, top),
         None => uses.visit_expr(body),
     }
-    if !uses.0 {
-        return Vec::new();
+    if uses.0 {
+        let mut flow = Flow { hits: std::mem::take(hits), ..Flow::default() };
+        flow.visit_expr(body);
+        *hits = flow.hits;
     }
-    let mut flow = Flow::default();
-    flow.visit_expr(body);
-    flow.hits
 }
 
 /// Whether the body calls one of the methods C8 switches the check on for.
@@ -59,7 +57,7 @@ impl<'ast> Visit<'ast> for Uses {
 #[derive(Default)]
 struct Flow {
     tainted: HashSet<String>,
-    hits: Vec<Hit>,
+    hits: Hits,
     /// Whether the expressions visited since this was last cleared hold
     /// the result of a division. Each expression is read once: the answer
     /// for a parent is built from its children's.
@@ -86,7 +84,11 @@ struct Names<'a>(&'a mut HashSet<String>);
 
 impl<'ast> Visit<'ast> for Names<'_> {
     fn visit_pat_ident(&mut self, p: &'ast syn::PatIdent) {
-        self.0.insert(p.ident.to_string());
+        // `None` and other unit names are patterns that bind nothing.
+        let name = p.ident.to_string();
+        if name.starts_with(|c: char| c.is_lowercase() || c == '_') {
+            self.0.insert(name);
+        }
         visit::visit_pat_ident(self, p);
     }
 }
@@ -143,7 +145,7 @@ impl<'ast> Visit<'ast> for Flow {
                 visit::visit_expr_binary(self, b);
                 match b.op {
                     Mul(_) | MulAssign(_) if self.divided => {
-                        self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+                        self.hits.expr(DIVIDE_BEFORE_MULTIPLY, expr);
                     }
                     Div(_) => self.divided = true,
                     DivAssign(_) => {
@@ -158,7 +160,7 @@ impl<'ast> Visit<'ast> for Flow {
             syn::Expr::MethodCall(c) => {
                 visit::visit_expr_method_call(self, c);
                 if (c.method == "checked_mul" || c.method == "saturating_mul") && self.divided {
-                    self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+                    self.hits.expr(DIVIDE_BEFORE_MULTIPLY, expr);
                 }
                 self.divided |= c.method == "checked_div" || c.method == "saturating_div";
             }

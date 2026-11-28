@@ -16,31 +16,31 @@ use std::collections::{HashMap, HashSet};
 
 use syn::visit::{self, Visit};
 
-use crate::detectors::{Hit, UNSAFE_EXPECT, UNSAFE_UNWRAP};
-use crate::source::hit;
+use crate::detectors::{UNSAFE_EXPECT, UNSAFE_UNWRAP};
+use crate::source::Hits;
 
 /// The hits in a function body. `fallible`: the function returns `Result`
 /// or `Option`, which is where C8 reports `expect`.
-pub fn check(block: &syn::Block, fallible: bool) -> Vec<Hit> {
+pub(crate) fn check(block: &syn::Block, fallible: bool, hits: &mut Hits) {
     let mut constants = Constants::default();
     constants.visit_block(block);
-    let mut checks = Checks::new(constants.found, fallible);
+    let mut checks = Checks::new(constants.found, fallible, std::mem::take(hits));
     checks.visit_block(block);
-    checks.hits
+    *hits = checks.hits;
 }
 
 /// The same for a closure, whose body is an expression. C8 starts from
 /// that expression's children, so `|x| x.unwrap()` is not reported and
 /// `|x| { x.unwrap() }` is.
-pub fn check_expr(body: &syn::Expr, fallible: bool) -> Vec<Hit> {
+pub(crate) fn check_expr(body: &syn::Expr, fallible: bool, hits: &mut Hits) {
     let mut constants = Constants::default();
     constants.visit_expr(body);
-    let mut checks = Checks::new(constants.found, fallible);
+    let mut checks = Checks::new(constants.found, fallible, std::mem::take(hits));
     match crate::source::closure_top(body) {
         Some(top) => visit::visit_expr(&mut checks, top),
         None => checks.visit_expr(body),
     }
-    checks.hits
+    *hits = checks.hits;
 }
 
 /// What a constant is known to be.
@@ -258,18 +258,18 @@ struct Checks {
     /// Locals known to hold a value.
     checked: HashSet<String>,
     bounds: HashMap<String, Bound>,
-    hits: Vec<Hit>,
+    hits: Hits,
 }
 
 impl Checks {
-    fn new(constants: HashMap<String, Option<Constant>>, fallible: bool) -> Checks {
+    fn new(constants: HashMap<String, Option<Constant>>, fallible: bool, hits: Hits) -> Checks {
         Checks {
             constants,
             fallible,
             tests: HashSet::new(),
             checked: HashSet::new(),
             bounds: HashMap::new(),
-            hits: Vec::new(),
+            hits,
         }
     }
 
@@ -395,7 +395,7 @@ impl Checks {
         }) {
             return;
         }
-        self.hits.push(hit(id, call));
+        self.hits.node(id, call);
     }
 }
 

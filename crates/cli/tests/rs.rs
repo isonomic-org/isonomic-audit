@@ -73,9 +73,12 @@ fn a_file_that_ends_its_run_costs_only_itself() {
     // Nested deeply enough to end the process that parses it.
     let deep = format!("pub fn f() -> u8 {{ {}1{} }}\n", "(".repeat(200_000), ")".repeat(200_000));
     write(&repo, "src/deep.rs", &deep);
+    // Read before it in the same run, and after it in the next.
+    write(&repo, "src/before.rs", SIGNER);
     let (code, s) = run(bin(&repo).args(["scan", "--project-id", "id", "--root", "."]));
     assert_eq!(code, 0, "{s}");
     assert!(s.contains("1 Rust file(s) could not be read or parsed"), "{s}");
     assert!(s.ends_with("src/deep.rs\n") || s.contains("src/deep.rs"), "{s}");
     assert!(slugs(&repo, "src/lib.rs").contains(&"rs-unsafe-unwrap".to_owned()), "{s}");
+    assert_eq!(slugs(&repo, "src/before.rs"), ["rs-unsafe-unwrap"], "{s}");
 }
