@@ -84,6 +84,9 @@ const COMMON_SENTINELS: &[&str] = &[
     "next.config.ts",
     "next.config.mjs",
     "wp-config.php",
+    // Isonomic addition (spec 5.10).
+    "foundry.toml",
+    "remappings.txt",
 ];
 
 /// Root-relative reads, cached per detection pass.
@@ -512,11 +515,16 @@ fn infra(r: &mut Root) -> Vec<&'static str> {
     tags
 }
 
+/// Isonomic addition (spec 5.10): `solidity` and `rust-chain`.
+fn chain(r: &mut Root) -> Vec<&'static str> {
+    crate::chain_tech::tags(&r.path)
+}
+
 type Detector = fn(&mut Root) -> Vec<&'static str>;
 
 const DETECTORS: &[Detector] = &[
     node, runtimes, php, python, ruby, go, rust, jvm, dotnet, elixir, erlang, crystal, clojure,
-    swift, dart, apex, android, aws_lambda, gcp, azure, infra,
+    swift, dart, apex, android, aws_lambda, gcp, azure, infra, chain,
 ];
 
 /// Inspects `root` once and collects its tags. Pure; see [`write_tech_json`].

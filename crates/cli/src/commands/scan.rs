@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Result;
-use isonomic_audit_core::registry::Matcher;
+use isonomic_audit_core::registry::{Matcher, ProjectAnalyzer};
 use isonomic_audit_scanner::declarative::load_project_matchers;
 use isonomic_audit_scanner::matchers::builtin;
 use isonomic_audit_scanner::scan::{ScanParams, ScanProgress, merge_matchers, scan};
@@ -28,6 +28,30 @@ pub fn registry(ws: &Workspace, root: &std::path::Path) -> Result<Vec<Arc<dyn Ma
         Some(c) => all.into_iter().filter(|m| c.config.matchers.allows(m.slug())).collect(),
         None => all,
     })
+}
+
+/// The whole-project analyzers (spec 5.10), filtered by ID like matchers.
+pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
+    let config = ws.config.as_ref().map(|c| &c.config);
+    let sol = match config.and_then(|c| c.sol.severities.as_ref()) {
+        Some(severities) => isonomic_audit_sol::analyzer::SolAnalyzer::new(severities)
+            .map_err(anyhow::Error::msg)?,
+        None => isonomic_audit_sol::analyzer::SolAnalyzer::default(),
+    }
+    .with_worker(std::env::current_exe().ok());
+    let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol)];
+    Ok(all.into_iter().filter(|a| config.is_none_or(|c| c.matchers.allows(a.id()))).collect())
+}
+
+/// What the analyzers skipped, for the end of a scan's output.
+pub fn print_notes(notes: &[String]) {
+    if !notes.is_empty() {
+        eprintln!();
+        eprintln!("{}Analyzer notes{}", BOLD(), RESET());
+        for note in notes {
+            eprintln!("  {}{note}{}", DIM(), RESET());
+        }
+    }
 }
 
 #[derive(Default)]
@@ -177,6 +201,7 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
         matchers.map(|m| m.split(',').map(|s| s.trim().to_owned()).collect());
     let root = ws.scan_root(&project_id, root)?;
     let registry = registry(&ws, &root)?;
+    let analyzers = analyzers(&ws)?;
 
     let (b, r, d) = (BOLD(), RESET(), DIM());
     eprintln!("{b}Scanning{r} {} for project {b}{project_id}{r}", root.display());
@@ -191,6 +216,7 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
             project_id: &project_id,
             root: &root,
             matchers: &registry,
+            analyzers: &analyzers,
             matcher_slugs: slugs.as_deref(),
             ignore_paths: None,
         },
@@ -269,7 +295,10 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
                 let mut cand: Vec<&str> = Vec::new();
                 if let Some(rec) = by_path.get(file.as_str()) {
                     for c in &rec.candidates {
-                        if active.contains(c.vuln_slug.as_str())
+                        let slug = c.vuln_slug.as_str();
+                        let analyzed =
+                            slug.split_once('-').is_some_and(|(id, _)| active.contains(id));
+                        if (active.contains(slug) || analyzed)
                             && !cand.contains(&c.vuln_slug.as_str())
                         {
                             cand.push(&c.vuln_slug);
@@ -285,6 +314,8 @@ pub fn run(project_id: Option<&str>, root: Option<&str>, matchers: Option<&str>)
             }
         }
     }
+
+    print_notes(&result.analyzer_notes);
 
     for s in result.language_stats.iter().filter(|s| s.scanned_files >= 50 && s.match_rate < 0.01) {
         let severity = if s.match_rate < 0.002 { "very low" } else { "low" };

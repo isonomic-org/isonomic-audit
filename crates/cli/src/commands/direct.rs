@@ -88,6 +88,7 @@ pub fn run(o: Options) -> Result<i32> {
 
     eprintln!("{b}Scanning {} file(s)…{r}", resolved.file_paths.len());
     let registry = crate::commands::scan::registry(&ws, &root)?;
+    let analyzers = crate::commands::scan::analyzers(&ws)?;
     let scanned = scan_files(
         &ws.store,
         ScanFilesParams {
@@ -95,6 +96,7 @@ pub fn run(o: Options) -> Result<i32> {
             root: &root,
             matchers: &registry,
             file_paths: &resolved.file_paths,
+            analyzers: &analyzers,
             matcher_slugs: None,
             source: Some(resolved.source_label.clone()),
         },

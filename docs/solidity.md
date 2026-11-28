@@ -1,0 +1,140 @@
+# Solidity analysis
+
+Spec section 5.10, track B1. `crates/sol` runs C2's linter on C1's front
+end (see `THIRD_PARTY_NOTICES.md`) and hands every diagnostic to the
+scanner as a candidate. No compiler is downloaded and nothing is built or
+executed.
+
+## What runs
+
+- `scan` detects the `solidity` tag (a `foundry.toml` or any `.sol` file,
+  anywhere below the root) and runs the `sol` analyzer after the matchers.
+  `--matchers sol` runs it alone.
+- Every lint diagnostic becomes a candidate: the slug is `sol-` plus the
+  lint ID, the pattern is the lint's message, the lines are those of its
+  primary span. From there nothing changes: `process`, `revalidate`,
+  SARIF and the CI gate treat it like any other candidate.
+- Severity sets the tier: high is precise, medium and low are normal,
+  informational, gas and code-size are noisy and off by default.
+
+```toml
+# .isonomic-audit/audit.toml
+[sol]
+severities = ["high", "med", "low"]   # also: "info", "gas", "code-size"
+```
+
+`matchers.only` and `matchers.exclude` take the analyzer by its ID, `sol`.
+
+## Projects and imports
+
+A contract belongs to the nearest directory at or above it that holds a
+`foundry.toml`; a contract with none belongs to the scan root. Per project:
+
+- `src`, `test`, `script` and `libs` come from `[profile.default]`, with
+  the toolchain's defaults (`src`, `test`, `script`, `lib`).
+- Remappings come from `remappings` in `foundry.toml`, then
+  `remappings.txt`. Each library directory `lib/<name>` also maps `<name>/`
+  to its `src/` when it has one and to its top otherwise, brings its own
+  `remappings.txt`, and the libraries it vendors are read the same way.
+  What the project wrote down wins over what was detected.
+- The library directories and `node_modules` are include paths.
+- Paths and remapping targets that leave the project are dropped.
+
+Libraries and `node_modules` are read when imported and never linted. As in
+C2, files under the test and script directories get only the two lints C2
+keeps for them.
+
+## When something does not resolve
+
+A scan never fails on a contract.
+
+| Case | What happens |
+|---|---|
+| An import cannot be resolved | The file gets the lints C2 runs on the syntax tree alone (`crates/sol/src/syntax_lints.rs`, 25 at the pin); the scan output names the file and says the semantic lints were skipped |
+| The file does not parse | No lints; the scan output names the file |
+| A lint stops unexpectedly | That run is dropped; the scan goes on |
+
+The same lines are kept with the run, under `stats.analyzerNotes` in
+`runs/<runId>.json`.
+
+One unresolved import stops C1 for the whole run, so when the project's
+contracts do not all load together each contract is run on its own, and
+only the ones that still fail fall back to the syntax lints.
+
+## Suppression
+
+C2's inline comments are honoured as C2 honours them, and the scan output
+counts the suppression comments in the linted files.
+
+## The scan gate
+
+In direct mode (`scan --diff`, `--files`, `--files-from`) a high-severity
+lint on a listed contract exits 1 and prints `path:line lint-id`; the same
+lines go into `--summary-out`. This is the one case where the `scan` job
+of the reusable workflow fails a pull request (spec section 8). Fix the
+code, or suppress the line with an inline comment that a reviewer accepts.
+
+The workflow checks out submodules, because a project that keeps its
+libraries in `lib/` as submodules has no resolvable imports without them
+and would get the syntax-level lints only. They are read, never built.
+
+## What the scanned repository controls
+
+The analyzer reads only regular files under the scanned directory, up to
+4 MiB each. An import, a remapping, a library directory or a source that
+leads outside it, by `..`, an absolute path or a symbolic link, is treated
+as missing. Nothing from the repository is built or run.
+`foundry.toml` and `remappings.txt` are read the same way, up to 1 MiB.
+
+Each lint run is a process of its own: the scan starts a copy of its own
+executable for it, with a limit of 120 seconds. C1 walks a syntax tree by
+recursion and keeps every diagnostic in memory, so a file can be written
+to end the process that parses it. Such a run costs its own files, which
+the notes name as not linted, and the scan goes on. Sources nested more
+than 256 levels deep are refused before parsing as a cheaper first check.
+
+The repository's own files still decide what is linted: its library
+directories, its `[sol] severities`, its suppression comments. The gate is
+a check for its authors, not a control against them. What it leaves out is
+always said in the notes, which the job summary carries: files skipped as
+dependencies, files that got the syntax-level lints only, files not read,
+and the number of suppression comments. A library directory that holds the
+project's `src`, `test` or `script` is ignored. A file that gets the
+syntax-level lints only does not fail the gate for lints that need the
+whole program; the note names it.
+
+## The copy
+
+`crates/sol/src/linter`, `src/sol`, `src/host/comments`, `src/host/iter.rs`
+and `src/host/lint.rs` are C2's source at its pin, with `testdata/` and
+`docs/` beside them. They are written only by:
+
+```
+python3 xtask/c2/vendor.py <C2 checkout>            # rewrite the copy
+python3 xtask/c2/vendor.py <C2 checkout> --check    # compare with the tree
+```
+
+The script is the whole record of what differs from C2: references to
+C2's other crates point at `src/host/mod.rs`, output goes to the host, and
+files over the repository's size limit are cut into `<name>_parts/`. The
+copied files keep C2's formatting and their own licence header.
+
+Ours: `src/host/mod.rs`, `run.rs`, `project.rs`, `analyzer.rs`.
+
+The script refuses a checkout that is not at the pin. `--check` is run by
+hand before a change to the copy is merged; it is not a CI job, since CI
+has no C2 checkout.
+
+To move the pin: check out C2 at the new commit, set `PIN` in the script,
+run it, set C1 to the version that commit requires, and run the tests.
+`tests/reference_output.rs` lints each of C2's test contracts with the
+flags it names and compares the rendered output with C2's expected file.
+
+## Not done here
+
+- C2's `[lint]` table in `foundry.toml` (excluded lints, ignored paths,
+  per-lint settings) is not read; severities come from `audit.toml`.
+- Automatic remapping detection covers the cases above, not everything
+  C2's toolchain infers. A project that needs more writes it in
+  `remappings.txt`.
+- The gap detectors and further detectors (tracks B2 and B3).

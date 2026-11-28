@@ -94,6 +94,7 @@ fn two_thousand_files_under_fifteen_seconds() {
             project_id: "timing",
             root: root.path(),
             matchers: &all,
+            analyzers: &[],
             matcher_slugs: None,
             ignore_paths: None,
         },

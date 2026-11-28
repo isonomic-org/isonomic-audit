@@ -14,6 +14,12 @@ Every port is made from this commit. Moving the pin is a needs-master
 change: it comes with re-run parity checks (`docs/parity.md`) and a list of
 what changed in R1 between the two commits.
 
+The blockchain layer has its own references, C1 to C9. C2 is copied as
+source at commit `4be7c860532ece6069edfd459ec55f3a10b46a3b`, and C1 is the
+version that commit requires (`docs/solidity.md`). The copied files are the
+one place outside `THIRD_PARTY_NOTICES.md` where an outside project's own
+names appear, because they are kept unchanged.
+
 ## How to port
 
 1. Read the R1 files a module names (architecture v0.4, section 4) at the pin.
@@ -38,6 +44,9 @@ what changed in R1 between the two commits.
 | The walk ignores `.isonomic-audit/data` in place of R1's own data directory | `crates/scanner/src/walk.rs` |
 | Symlinked directories are never entered; a symlinked file is kept only when its target is inside the root | `crates/scanner/src/walk.rs` |
 | A listed file (`--files`, `--diff`) that leaves the root, directly or through a symlink, is skipped like a missing one | `crates/scanner/src/scan/mod.rs` |
+| Project analyzers: a second extension point beside matchers, run once per scan over the file list (spec 5.10) | `crates/core/src/registry.rs`, `crates/scanner/src/scan/analyze.rs` |
+| The `solidity` and `rust-chain` tech tags, detected below the root | `crates/scanner/src/chain_tech.rs` |
+| A high-severity Solidity lint on a changed contract fails a direct-mode `scan` | `crates/cli/src/commands/scan_direct.rs` |
 | Regexes run on a linear-time engine; R1's JavaScript patterns are translated, and look-behind is emulated in code | `crates/scanner/src/jsre.rs`, matchers |
 | Project matchers are declarative TOML in `.isonomic-audit/matchers/*.toml`, one spec per file, R1's field names and validation; no code plugins | `crates/scanner/src/declarative.rs` |
 | The Isonomic pack (seven Rust matchers) runs after R1's built-ins, kept in its own directory | `crates/scanner/src/matchers/isonomic/` |

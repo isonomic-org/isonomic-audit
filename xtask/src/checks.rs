@@ -31,6 +31,10 @@ const ALLOWED: &[&str] = &[
     "tempfile",
     "unicode-normalization",
     "isonomic-model-protocol",
+    "solar-compiler",
+    "solar-lint",
+    "alloy-primitives",
+    "heck",
 ];
 
 /// Allowed only as dev-dependencies.

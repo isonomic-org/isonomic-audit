@@ -1,7 +1,9 @@
 # Third-party notices
 
 This file is the only place in this repository that names an outside
-project. Everywhere else each project below is called by its ID.
+project. Everywhere else each project below is called by its ID. The one
+exception is source copied unchanged from C2 (`crates/sol`, listed under
+C2 below), which keeps the names its own text uses.
 
 ## R1
 
@@ -70,3 +72,42 @@ text kept.
 `crates/scanner/src/glob/brace.rs` is a port of its expansion from
 JavaScript to Rust. The port is distributed under GPL-3.0-or-later, as the
 MIT licence permits, with the copyright and permission notice kept.
+
+## C1
+
+- Project: Solar, https://github.com/paradigmxyz/solar, crates
+  `solar-compiler` and `solar-lint`, version 0.3.1 (the version C2 requires
+  at its commit below), pinned in `Cargo.lock`
+- Licence: MIT or Apache License 2.0
+
+Used as a dependency, unchanged: the Solidity and Yul parser and semantic
+analysis under `crates/sol`.
+
+## C2
+
+- Project: Foundry, https://github.com/foundry-rs/foundry, directory
+  `crates/lint`, with `crates/common/src/comments`,
+  `crates/common/src/iter.rs` and `crates/config/src/lint.rs`, which it
+  needs
+- Commit copied from: `4be7c860532ece6069edfd459ec55f3a10b46a3b`
+- Licence: MIT or Apache License 2.0; the full texts are in
+  [`licenses/C2-MIT.txt`](licenses/C2-MIT.txt) and
+  [`licenses/C2-Apache-2.0.txt`](licenses/C2-Apache-2.0.txt).
+
+Copied as Rust source by `xtask/c2/vendor.py`, which is also the complete
+record of what was changed:
+
+- `crates/sol/src/linter/`, `crates/sol/src/sol/`,
+  `crates/sol/src/host/comments/`, `crates/sol/src/host/iter.rs` and
+  `crates/sol/src/host/lint.rs`: C2's source. References to C2's other
+  crates point at `crates/sol/src/host/mod.rs`, output goes to the host
+  instead of the terminal, terminal colours and command-line derives were
+  removed from the configuration types, and files over this repository's
+  size limit were cut into parts. Each file's header names its origin.
+- `crates/sol/testdata/`, `crates/sol/docs/` and `crates/sol/C2-README.md`:
+  C2's test contracts with their expected output, its lint documentation
+  and its README, byte for byte.
+
+These files stay under C2's licence terms (MIT or Apache License 2.0) and
+are distributed here as part of a work under GPL-3.0-or-later (`LICENSE`),
+as both licences permit.

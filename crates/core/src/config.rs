@@ -119,6 +119,16 @@ impl Default for AiConfig {
     }
 }
 
+/// `[sol]`: the Solidity analyzer (spec 5.10).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SolConfig {
+    /// The lint severities that run: `high`, `med`, `low`, `info`, `gas`,
+    /// `code-size`. Defaults to the first three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severities: Option<Vec<String>>,
+}
+
 /// The whole config file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -137,6 +147,12 @@ pub struct AuditConfig {
     pub data_dir: Option<String>,
     #[serde(default)]
     pub ai: AiConfig,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub sol: SolConfig,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// A config file and where it was found.

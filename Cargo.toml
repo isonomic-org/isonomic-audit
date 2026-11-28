@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
-rust-version = "1.90"
+rust-version = "1.100"
 
 # The dependency allow-list (docs/dependencies.md). `cargo xtask deps`
 # refuses any direct dependency not named here.
@@ -16,7 +16,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 toml = "0.8"
 regex = "1"
-globset = "0.4"
 ignore = "0.4"
 sha2 = "0.10"
 sha1 = "0.10"
@@ -32,8 +31,11 @@ tracing = "0.1"
 tempfile = "3"
 unicode-normalization = "0.1"
 proptest = "1"
-insta = "1"
 assert_cmd = "2"
+solar = { package = "solar-compiler", version = "=0.3.1", default-features = false }
+solar-lint = { version = "=0.3.1", default-features = false }
+alloy-primitives = { version = "1", default-features = false }
+heck = "0.5"
 isonomic-audit-core = { path = "crates/core" }
 isonomic-audit-scanner = { path = "crates/scanner" }
 isonomic-audit-model = { path = "crates/model" }
@@ -41,6 +43,7 @@ isonomic-audit-testkit = { path = "crates/testkit" }
 isonomic-audit-agent = { path = "crates/agent" }
 isonomic-audit-pipeline = { path = "crates/pipeline" }
 isonomic-audit-report = { path = "crates/report" }
+isonomic-audit-sol = { path = "crates/sol" }
 # Pinned to a commit of isonomic-inference (docs/dependencies.md).
 isonomic-model-protocol = { git = "https://github.com/isonomic-org/isonomic-inference", rev = "354809646d26189764f0dac7ef877bcc76969b06" }
 
