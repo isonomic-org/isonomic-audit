@@ -36,7 +36,11 @@ solar = { package = "solar-compiler", version = "=0.3.1", default-features = fal
 solar-lint = { version = "=0.3.1", default-features = false }
 alloy-primitives = { version = "1", default-features = false }
 heck = "0.5"
+syn = { version = "2", default-features = false, features = ["full", "parsing", "printing", "visit"] }
+proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
+semver = "1"
 isonomic-audit-core = { path = "crates/core" }
+isonomic-audit-rs = { path = "crates/rs" }
 isonomic-audit-scanner = { path = "crates/scanner" }
 isonomic-audit-model = { path = "crates/model" }
 isonomic-audit-testkit = { path = "crates/testkit" }

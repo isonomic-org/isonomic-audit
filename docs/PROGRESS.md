@@ -7,6 +7,7 @@
 | M2 Model, agent, process | Built. Gate met: all 11 prompt samples reproduced; the full loop green against the fake server, through the CLI; hostile table and canary green. Not yet run against a local model (none in the build container). |
 | M3 Revalidate to SARIF | Built. Gate met: self-run on this repo through every command; direct mode exit codes, PR comment and public mode as specified; report output matches R1. |
 | M4 Release, action, rollout | In progress. Release workflow, action and reusable workflow written; no release cut and no consumer rollout yet. |
-| B1 Solidity analysis | Built. C2's 115 test contracts reproduce its expected output. Open: the three launch repositories scanned. |
+| B1 Solidity analysis | Built. Gate met: C2's 115 test contracts reproduce its expected output; the three launch repositories scanned and the results read. |
+| B4 Rust chain analysis | Built. Gate met: C8's ten detectors with a vulnerable and a remediated case each; the two Rust repositories scanned and the results read. |
 | M5 Isonomic AI API | Blocked on the hosted service's decision record. |
 | M6 Guided setup, fan-out | Needs its own spec. |

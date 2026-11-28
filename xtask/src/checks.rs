@@ -35,6 +35,9 @@ const ALLOWED: &[&str] = &[
     "solar-lint",
     "alloy-primitives",
     "heck",
+    "syn",
+    "proc-macro2",
+    "semver",
 ];
 
 /// Allowed only as dev-dependencies.

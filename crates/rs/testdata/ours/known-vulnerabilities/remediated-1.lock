@@ -1,0 +1,17 @@
+# The same lock file with the package at a patched version.
+version = 3
+
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = ["shaky", "steady"]
+
+[[package]]
+name = "shaky"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "steady"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -6,7 +6,7 @@ other. Adding one needs a line in the pull request saying why.
 serde, serde_json, toml, regex, globset, ignore, sha2, sha1, clap, tokio, reqwest
 (rustls), async-trait, thiserror, anyhow, time, rand, tracing, tempfile,
 unicode-normalization, isonomic-model-protocol, solar-compiler, solar-lint,
-alloy-primitives, heck. Test only: proptest, insta, assert_cmd.
+alloy-primitives, heck, syn, proc-macro2, semver. Test only: proptest, insta, assert_cmd.
 
 Added beyond the spec's list (section 5.9):
 
@@ -22,6 +22,10 @@ Added beyond the spec's list (section 5.9):
   in the dependency graph. Replacing them would mean editing
   the copied source, which stays unchanged so that moving the pin is a
   diff.
+- semver (`crates/rs` only): the known-vulnerabilities detector compares
+  locked versions with the version requirements in the advisory database,
+  which are Cargo's. syn and proc-macro2 are on the spec's list; syn's
+  `printing` feature is on because line numbers come through it.
 
 C1 is pinned to the exact version C2 requires at its pin (`=0.3.1`), and
 needs Rust 1.100. `annotate-snippets` is held in `Cargo.lock` at the

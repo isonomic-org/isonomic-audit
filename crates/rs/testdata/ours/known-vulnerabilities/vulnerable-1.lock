@@ -1,0 +1,17 @@
+# A lock file with one package an advisory covers.
+version = 3
+
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = ["shaky", "steady"]
+
+[[package]]
+name = "shaky"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "steady"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"

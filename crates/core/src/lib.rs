@@ -11,6 +11,7 @@ pub mod atomic;
 pub mod clock;
 pub mod config;
 pub mod finding_id;
+pub mod isolate;
 pub mod lock;
 pub mod merge;
 pub mod num;

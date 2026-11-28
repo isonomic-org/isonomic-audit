@@ -19,6 +19,7 @@ isonomic-audit-model.workspace = true
 isonomic-audit-pipeline.workspace = true
 isonomic-audit-report.workspace = true
 isonomic-audit-sol.workspace = true
+isonomic-audit-rs.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "time"] }
 clap.workspace = true
 anyhow.workspace = true
