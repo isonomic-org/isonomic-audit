@@ -6,10 +6,12 @@
 //! no compiler download, no build, imports resolved by C1 from the
 //! project's remappings and include paths.
 
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use solar::interface::config::{CompileOpts, ErrorFormat, ImportRemapping};
 use solar::interface::diagnostics::{JsonEmitter, SilentEmitter};
+use solar::interface::source_map::FileLoader;
 use solar::interface::{ColorChoice, Session};
 
 use crate::host::compilers::ProjectPathsConfig;
@@ -36,6 +38,10 @@ pub struct Options {
     pub report_unused_suppressions: bool,
     /// Render as C2's tests expect.
     pub ui_testing: bool,
+    /// A canonical directory no read may leave: a source or an import
+    /// that resolves outside it, through `..`, an absolute path or a
+    /// symbolic link, is treated as missing. `None` reads anything.
+    pub boundary: Option<PathBuf>,
 }
 
 impl Options {
@@ -51,7 +57,72 @@ impl Options {
             lint_specific: LintSpecificConfig::default(),
             report_unused_suppressions: false,
             ui_testing: false,
+            boundary: None,
         }
+    }
+}
+
+/// The largest source file a confined run reads.
+pub const MAX_SOURCE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Reads regular files under `root` only, up to [`MAX_SOURCE_BYTES`].
+struct Confined {
+    root: PathBuf,
+}
+
+impl Confined {
+    fn inside(&self, path: &Path) -> io::Result<PathBuf> {
+        let canonical = path.canonicalize()?;
+        if !canonical.starts_with(&self.root) {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "outside the scanned directory"));
+        }
+        Ok(canonical)
+    }
+
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        let canonical = self.inside(path)?;
+        let meta = std::fs::metadata(&canonical)?;
+        if !meta.is_file() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
+        }
+        if meta.len() > MAX_SOURCE_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "source file too large"));
+        }
+        let mut bytes = Vec::new();
+        // The length can change after the check; the cap holds regardless.
+        io::Read::read_to_end(
+            &mut io::Read::take(std::fs::File::open(&canonical)?, MAX_SOURCE_BYTES + 1),
+            &mut bytes,
+        )?;
+        if bytes.len() as u64 > MAX_SOURCE_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "source file too large"));
+        }
+        Ok(bytes)
+    }
+}
+
+impl FileLoader for Confined {
+    fn canonicalize_path(&self, path: &Path) -> io::Result<PathBuf> {
+        self.inside(path)
+    }
+
+    fn load_stdin(&self) -> io::Result<String> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "no standard input"))
+    }
+
+    fn load_file(&self, path: &Path) -> io::Result<String> {
+        String::from_utf8(self.read(path)?)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    }
+
+    fn load_binary_file(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read(path)
+    }
+}
+
+fn confine(session: &Session, o: &Options) {
+    if let Some(root) = &o.boundary {
+        session.source_map().set_file_loader(Confined { root: root.clone() });
     }
 }
 
@@ -93,6 +164,7 @@ fn run(input: &[PathBuf], o: &Options, capture: Capture) -> Result<(), String> {
 
     let opts = CompileOpts { error_format: ErrorFormat::RustcJson, ..Default::default() };
     let session = Session::builder().opts(opts).build();
+    confine(&session, o);
     let emitter = JsonEmitter::new(
         Box::new(std::io::BufWriter::new(capture)),
         session.clone_source_map(),
@@ -159,6 +231,7 @@ fn run_syntax(input: &[PathBuf], o: &Options, capture: Capture) -> Result<(), St
         .with_lint_specific(&o.lint_specific);
     let opts = CompileOpts { error_format: ErrorFormat::RustcJson, ..Default::default() };
     let session = Session::builder().opts(opts).build();
+    confine(&session, o);
     // Errors from the missing imports are expected and not reported.
     session.dcx.set_emitter(Box::new(SilentEmitter::new_boxed(None)));
     let mut compiler = solar::sema::Compiler::new(session);

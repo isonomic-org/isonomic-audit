@@ -147,7 +147,8 @@ fn an_unresolved_import_never_fails_a_scan() {
     let (_d, repo) = make_repo(&orphan);
     let (code, s) = run(bin(&repo).args(["scan", "--project-id", "hub", "--root", "."]));
     assert_eq!(code, 0, "{s}");
-    assert!(s.contains("only the syntax-level lints ran on them: contracts/src/Vault.sol"), "{s}");
+    assert!(s.contains("only the syntax-level lints ran on them"), "{s}");
+    assert!(s.contains("are missing: contracts/src/Vault.sol"), "{s}");
     let rec = record(&repo, "contracts/src/Vault.sol");
     let slugs: Vec<&str> = rec["candidates"]
         .as_array()

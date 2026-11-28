@@ -49,10 +49,16 @@ impl Project {
             let values = profile?.get(key)?.as_array()?;
             Some(values.iter().filter_map(|v| v.as_str()).map(str::to_owned).collect())
         };
+        let (src, test, script) =
+            (text("src", "src"), text("test", "test"), text("script", "script"));
         let libs: Vec<String> = list("libs")
             .unwrap_or_else(|| vec!["lib".to_owned()])
             .into_iter()
             .filter(|l| safe_relative(l))
+            // A library directory that holds the project's own sources is
+            // not one: the sources win, so a config cannot hide them.
+            .filter(|l| ![&src, &test, &script].iter().any(|own| Path::new(own).starts_with(l)))
+            .filter(|l| inside(root, &root.join(l)))
             .collect();
 
         // Later entries win in C1, so the detected ones go first and the
@@ -70,14 +76,7 @@ impl Project {
         });
         remappings.extend(written);
 
-        Project {
-            root: root.to_owned(),
-            src: text("src", "src"),
-            test: text("test", "test"),
-            script: text("script", "script"),
-            libs,
-            remappings,
-        }
+        Project { root: root.to_owned(), src, test, script, libs, remappings }
     }
 
     pub fn import_remappings(&self) -> Vec<ImportRemapping> {
@@ -92,7 +91,7 @@ impl Project {
             .map(String::as_str)
             .chain(["node_modules"])
             .map(|d| self.root.join(d))
-            .filter(|d| d.is_dir())
+            .filter(|d| d.is_dir() && inside(&self.root, d))
             .collect()
     }
 
@@ -108,6 +107,15 @@ fn safe_relative(path: &str) -> bool {
     !path.is_empty()
         && p.is_relative()
         && p.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
+/// Whether `path`, with its symbolic links followed, is still under `root`.
+/// A path that does not exist is inside: nothing is read through it.
+fn inside(root: &Path, path: &Path) -> bool {
+    match (root.canonicalize(), path.canonicalize()) {
+        (Ok(root), Ok(path)) => path.starts_with(root),
+        _ => true,
+    }
 }
 
 /// A remapping whose target stays inside the project.
@@ -133,6 +141,9 @@ fn read_remappings(path: &Path) -> Vec<String> {
 /// library's own `remappings.txt` applies under it, and the libraries a
 /// library vendors are read the same way, `depth` levels down.
 fn detect(root: &Path, libs: &str, depth: u8, out: &mut Vec<String>) {
+    if !inside(root, &root.join(libs)) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(root.join(libs)) else { return };
     let mut names: Vec<String> = entries
         .flatten()

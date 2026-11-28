@@ -5,7 +5,8 @@
 //! project's contracts and hands each diagnostic to the scanner as a
 //! candidate. Never fails a scan: a file whose imports cannot be resolved
 //! gets the syntax-level lints, a file that cannot be parsed gets none, and
-//! both are reported in the notes.
+//! both are reported in the notes. Reads nothing outside the scanned
+//! directory, whatever the files in it say.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -72,14 +73,28 @@ impl ProjectAnalyzer for SolAnalyzer {
     fn analyze(&self, root: &Path, files: &[PathBuf]) -> Vec<(PathBuf, CandidateMatch)> {
         let mut notes = Vec::new();
         let mut out = Vec::new();
+        // Every path below is under the canonical root, so a file reached
+        // through a symbolic link is recognised for what it is.
+        let root = &root.canonicalize().unwrap_or_else(|_| root.to_owned());
         if !self.severities.is_empty() {
             // One run per project: a directory with its own `foundry.toml`.
             let mut projects: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+            let mut dependencies: Vec<&PathBuf> = Vec::new();
             for rel in files.iter().filter(|f| f.extension().is_some_and(|e| e == "sol")) {
                 // Dependencies are read when imported, not linted.
-                if let Some(project) = project_root(root, rel) {
-                    projects.entry(project).or_default().push(rel.clone());
+                match project_root(root, rel) {
+                    Some(project) => projects.entry(project).or_default().push(rel.clone()),
+                    None => dependencies.push(rel),
                 }
+            }
+            if !dependencies.is_empty() {
+                // Said every time: the directories come from the scanned
+                // repository's own configuration.
+                notes.push(format!(
+                    "{} Solidity file(s) are under a library directory and were not linted: {}",
+                    dependencies.len(),
+                    shown(&dependencies)
+                ));
             }
             for (project, rels) in projects {
                 analyze_project(root, &project, &rels, &self.severities, &mut out, &mut notes);
@@ -106,6 +121,14 @@ impl ProjectAnalyzer for SolAnalyzer {
     }
 }
 
+/// The first few of a list of files, for a note.
+fn shown(files: &[&PathBuf]) -> String {
+    let names: Vec<String> = files.iter().take(5).map(|f| f.display().to_string()).collect();
+    let more =
+        if files.len() > 5 { format!(", and {} more", files.len() - 5) } else { String::new() };
+    format!("{}{more}", names.join(", "))
+}
+
 /// A lint run that cannot take the scan down with it.
 fn guarded(run: impl FnOnce() -> Output) -> Output {
     catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Output {
@@ -123,10 +146,29 @@ fn analyze_project(
     notes: &mut Vec<String>,
 ) {
     let project = Project::read(project_root);
-    let in_project = |rel: &Path| root.join(rel).strip_prefix(project_root).map(Path::to_owned);
-    // Dependencies are read when imported, not linted.
-    let targets: Vec<&PathBuf> =
-        rels.iter().filter(|rel| in_project(rel).is_ok_and(|p| !project.is_library(&p))).collect();
+    // What is linted is the file a path leads to. A path that leads out of
+    // the scanned directory is not read.
+    let mut listed: BTreeMap<PathBuf, Vec<&PathBuf>> = BTreeMap::new();
+    let mut outside: Vec<&PathBuf> = Vec::new();
+    for rel in rels {
+        match root
+            .join(rel)
+            .canonicalize()
+            .ok()
+            .and_then(|p| Some(p.strip_prefix(root).ok()?.to_owned()))
+        {
+            Some(real) => listed.entry(real).or_default().push(rel),
+            None => outside.push(rel),
+        }
+    }
+    if !outside.is_empty() {
+        notes.push(format!(
+            "{} Solidity file(s) lead outside the scanned directory and were not read: {}",
+            outside.len(),
+            shown(&outside)
+        ));
+    }
+    let targets: Vec<&PathBuf> = listed.keys().collect();
     if targets.is_empty() {
         return;
     }
@@ -136,11 +178,12 @@ fn analyze_project(
     options.remappings = project.import_remappings();
     options.include_paths = project.include_paths();
     options.severity = Some(severities.to_vec());
+    options.boundary = Some(root.to_owned());
     let abs = |rel: &PathBuf| root.join(rel);
 
     let all: Vec<PathBuf> = targets.iter().map(|r| abs(r)).collect();
     let mut full: Vec<Output> = Vec::new();
-    let mut unresolved: Vec<&PathBuf> = Vec::new();
+    let mut partial: Vec<&PathBuf> = Vec::new();
     let together = guarded(|| lint(&all, &options));
     if together.error.is_none() {
         full.push(together);
@@ -149,55 +192,53 @@ fn analyze_project(
         // its own; the ones that still fail fall back to syntax.
         for rel in &targets {
             let alone = guarded(|| lint(&[abs(rel)], &options));
-            if alone.error.is_none() { full.push(alone) } else { unresolved.push(rel) }
+            if alone.error.is_none() { full.push(alone) } else { partial.push(rel) }
         }
     }
     let mut parsed: BTreeSet<&PathBuf> = BTreeSet::new();
-    if !unresolved.is_empty() {
-        // Each file on its own again: one that does not parse must not
-        // take the others' results with it.
-        for rel in &unresolved {
-            let syntax = guarded(|| lint_syntax(&[abs(rel)], &options));
-            if syntax.error.is_none() {
-                parsed.insert(rel);
-                full.push(syntax);
-            }
+    // Each file on its own again: one that does not parse must not take
+    // the others' results with it.
+    for rel in &partial {
+        let syntax = guarded(|| lint_syntax(&[abs(rel)], &options));
+        if syntax.error.is_none() {
+            parsed.insert(rel);
+            full.push(syntax);
         }
     }
 
-    let wanted: BTreeSet<&PathBuf> = targets.iter().copied().collect();
     let mut sources: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for output in &full {
-        for (rel, candidate) in candidates(root, &output.json, &mut sources) {
-            let key = (rel.clone(), candidate.vuln_slug.clone(), lines_key(&candidate));
-            if wanted.contains(&rel) && seen.insert((key, candidate.matched_pattern.clone())) {
-                out.push((rel, candidate));
+        for (real, candidate) in candidates(root, &output.json, &mut sources) {
+            // Under every listed path that leads to the file.
+            for rel in listed.get(&real).into_iter().flatten() {
+                let key = ((*rel).clone(), candidate.vuln_slug.clone(), lines_key(&candidate));
+                if seen.insert((key, candidate.matched_pattern.clone())) {
+                    out.push(((*rel).clone(), candidate.clone()));
+                }
             }
         }
     }
 
-    let shown = |files: Vec<&&PathBuf>| {
-        let names: Vec<String> = files.iter().take(5).map(|f| f.display().to_string()).collect();
-        let more =
-            if files.len() > 5 { format!(", and {} more", files.len() - 5) } else { String::new() };
-        format!("{}{more}", names.join(", "))
+    let names = |files: Vec<&PathBuf>| -> Vec<&PathBuf> {
+        files.into_iter().flat_map(|real| listed[real].iter().copied()).collect()
     };
-    let syntax_only: Vec<&&PathBuf> = unresolved.iter().filter(|r| parsed.contains(*r)).collect();
+    let syntax_only = names(partial.iter().copied().filter(|r| parsed.contains(r)).collect());
     if !syntax_only.is_empty() {
         notes.push(format!(
-            "{} Solidity file(s) import something that could not be resolved; only the \
-             syntax-level lints ran on them: {}",
+            "{} Solidity file(s) could not be analysed in full (an import that does not \
+             resolve, or an error in the analysis); only the syntax-level lints ran on them, \
+             so lints that need the whole program are missing: {}",
             syntax_only.len(),
-            shown(syntax_only)
+            shown(&syntax_only)
         ));
     }
-    let skipped: Vec<&&PathBuf> = unresolved.iter().filter(|r| !parsed.contains(*r)).collect();
+    let skipped = names(partial.iter().copied().filter(|r| !parsed.contains(r)).collect());
     if !skipped.is_empty() {
         notes.push(format!(
-            "{} Solidity file(s) could not be parsed and were not linted: {}",
+            "{} Solidity file(s) could not be read or parsed and were not linted: {}",
             skipped.len(),
-            shown(skipped)
+            shown(&skipped)
         ));
     }
     let mut suppressions = 0;

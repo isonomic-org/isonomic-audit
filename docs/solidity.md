@@ -78,6 +78,23 @@ The workflow checks out submodules, because a project that keeps its
 libraries in `lib/` as submodules has no resolvable imports without them
 and would get the syntax-level lints only. They are read, never built.
 
+## What the scanned repository controls
+
+The analyzer reads only regular files under the scanned directory, up to
+4 MiB each. An import, a remapping, a library directory or a source that
+leads outside it, by `..`, an absolute path or a symbolic link, is treated
+as missing. Nothing from the repository is built or run.
+
+The repository's own files still decide what is linted: its library
+directories, its `[sol] severities`, its suppression comments. The gate is
+a check for its authors, not a control against them. What it leaves out is
+always said in the notes, which the job summary carries: files skipped as
+dependencies, files that got the syntax-level lints only, files not read,
+and the number of suppression comments. A library directory that holds the
+project's `src`, `test` or `script` is ignored. A file that gets the
+syntax-level lints only does not fail the gate for lints that need the
+whole program; the note names it.
+
 ## The copy
 
 `crates/sol/src/linter`, `src/sol`, `src/host/comments`, `src/host/iter.rs`
@@ -95,6 +112,10 @@ files over the repository's size limit are cut into `<name>_parts/`. The
 copied files keep C2's formatting and their own licence header.
 
 Ours: `src/host/mod.rs`, `run.rs`, `project.rs`, `analyzer.rs`.
+
+The script refuses a checkout that is not at the pin. `--check` is run by
+hand before a change to the copy is merged; it is not a CI job, since CI
+has no C2 checkout.
 
 To move the pin: check out C2 at the new commit, set `PIN` in the script,
 run it, set C1 to the version that commit requires, and run the tests.

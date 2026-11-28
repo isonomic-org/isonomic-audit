@@ -24,6 +24,7 @@ The copy is mechanical, so moving the pin is a diff:
 
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -316,6 +317,9 @@ def syntax_lints(checkout):
             for kind, names in REGISTRATION.findall(text.split("register_lints!(", 1)[1]):
                 if kind == "early":
                     early.extend(n.strip() for n in names.split(",") if n.strip())
+    # A registration this does not read would silently shorten the list.
+    if not early or len(set(early)) != len(early) or any(n not in ids for n in early):
+        raise SystemExit("C2's lint registrations are not in the form this script reads")
     lines = "".join(f'    "{ids[name]}",\n' for name in sorted(early, key=lambda n: ids[n]))
     return (
         "// Copyright 2026 Anud Inc.\n"
@@ -347,6 +351,11 @@ def main():
     if len(args) != 1:
         raise SystemExit(__doc__)
     checkout = Path(args[0]).resolve()
+    head = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    if not head.startswith(PIN):
+        raise SystemExit(f"{checkout} is at {head or 'no commit'}, not at the pin {PIN}")
     want = build(checkout)
     have = owned()
     if "--check" in sys.argv:

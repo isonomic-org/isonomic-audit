@@ -55,12 +55,13 @@ fn lints_become_candidates() {
         "the suppressed call on line 24, the test and the dependency are left alone"
     );
     let notes = analyzer.notes();
-    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert_eq!(notes.len(), 4, "{notes:?}");
+    assert!(notes[0].contains("under a library directory") && notes[0].ends_with("Owned.sol"));
     assert!(
-        notes[0].contains("only the syntax-level lints ran") && notes[0].ends_with("Orphan.sol")
+        notes[1].contains("only the syntax-level lints ran") && notes[1].ends_with("Orphan.sol")
     );
-    assert!(notes[1].contains("could not be parsed") && notes[1].ends_with("Bad.sol"));
-    assert!(notes[2].starts_with("1 inline lint suppression comment"));
+    assert!(notes[2].contains("could not be read or parsed") && notes[2].ends_with("Bad.sol"));
+    assert!(notes[3].starts_with("1 inline lint suppression comment"));
 }
 
 #[test]
@@ -115,4 +116,104 @@ fn a_file_outside_any_project_is_linted_from_the_root() {
     let slugs: Vec<&str> = all.iter().map(|(_, c)| c.vuln_slug.as_str()).collect();
     assert!(slugs.contains(&"sol-unchecked-call"), "{slugs:?}");
     assert!(all.iter().all(|(p, _)| p == Path::new("Lone.sol")));
+}
+
+const SEND: &str = "pragma solidity ^0.8.20;\ncontract C {\n    function f(address payable t) external {\n        t.call{value: 1}(\"\");\n    }\n}\n";
+
+fn write(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn run(root: &Path, files: &[&str]) -> (Vec<String>, Vec<String>) {
+    let analyzer = SolAnalyzer::default();
+    let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    let mut hits: Vec<String> = analyzer
+        .analyze(root, &files)
+        .into_iter()
+        .map(|(path, c)| format!("{} {}", path.display(), c.vuln_slug))
+        .collect();
+    hits.sort();
+    hits.dedup();
+    (hits, analyzer.notes())
+}
+
+/// A scanned repository beside a directory it must not read.
+fn repo_with_outside() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("repo");
+    let outside = d.path().join("outside");
+    write(&outside, "S.sol", "pragma solidity ^0.8.20;\ncontract S {}\n");
+    std::fs::create_dir_all(&repo).unwrap();
+    (d, repo, outside)
+}
+
+#[test]
+fn an_import_cannot_leave_the_scanned_directory() {
+    let (_d, repo, outside) = repo_with_outside();
+    let absolute = outside.join("S.sol");
+    for import in [absolute.to_str().unwrap(), "../../outside/S.sol", "../outside/S.sol"] {
+        write(&repo, "src/A.sol", &format!("import \"{import}\";\n{SEND}"));
+        let (hits, notes) = run(&repo, &["src/A.sol"]);
+        // Unresolved, as a missing file is: the syntax-level lints only.
+        assert_eq!(hits, ["src/A.sol sol-unchecked-call"], "{import}");
+        assert!(notes[0].contains("could not be analysed in full"), "{import}: {notes:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn symbolic_links_do_not_lead_out() {
+    use std::os::unix::fs::symlink;
+    let (_d, repo, outside) = repo_with_outside();
+    // A library directory, an import and a source that are links out.
+    symlink(&outside, repo.join("lib")).unwrap();
+    write(&repo, "src/A.sol", &format!("import \"lib/S.sol\";\nimport \"./L.sol\";\n{SEND}"));
+    symlink(outside.join("S.sol"), repo.join("src/L.sol")).unwrap();
+    let (hits, notes) = run(&repo, &["src/A.sol", "src/L.sol"]);
+    assert_eq!(hits, ["src/A.sol sol-unchecked-call"]);
+    assert!(notes.iter().any(|n| n.contains("lead outside") && n.ends_with("L.sol")), "{notes:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_inside_the_directory_is_linted_under_its_own_name() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "other/Real.sol", SEND);
+    std::fs::create_dir_all(d.path().join("src")).unwrap();
+    std::os::unix::fs::symlink("../other/Real.sol", d.path().join("src/Link.sol")).unwrap();
+    let (hits, _) = run(d.path(), &["src/Link.sol"]);
+    assert!(hits.contains(&"src/Link.sol sol-unchecked-call".to_owned()), "{hits:?}");
+    assert!(hits.iter().all(|h| h.starts_with("src/Link.sol ")), "{hits:?}");
+    let (hits, _) = run(d.path(), &["src/Link.sol", "other/Real.sol"]);
+    assert!(hits.contains(&"src/Link.sol sol-unchecked-call".to_owned()), "{hits:?}");
+    assert!(hits.contains(&"other/Real.sol sol-unchecked-call".to_owned()), "{hits:?}");
+}
+
+#[test]
+fn an_oversized_or_special_import_is_not_read() {
+    let d = tempfile::tempdir().unwrap();
+    let big = vec![b' '; (isonomic_audit_sol::run::MAX_SOURCE_BYTES + 1) as usize];
+    std::fs::create_dir_all(d.path().join("src")).unwrap();
+    std::fs::write(d.path().join("src/Big.sol"), big).unwrap();
+    write(d.path(), "src/A.sol", &format!("import \"./Big.sol\";\n{SEND}"));
+    write(d.path(), "src/B.sol", &format!("import \"/dev/zero\";\n{SEND}"));
+    let (hits, notes) = run(d.path(), &["src/A.sol", "src/B.sol", "src/Big.sol"]);
+    assert_eq!(hits, ["src/A.sol sol-unchecked-call", "src/B.sol sol-unchecked-call"]);
+    assert!(notes.iter().any(|n| n.contains("could not be read") && n.ends_with("Big.sol")));
+}
+
+#[test]
+fn a_config_cannot_call_the_sources_a_library() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "foundry.toml", "[profile.default]\nlibs = [\"src\", \"lib\"]\n");
+    write(d.path(), "src/A.sol", SEND);
+    write(d.path(), "lib/x/X.sol", SEND);
+    let (hits, notes) = run(d.path(), &["src/A.sol", "lib/x/X.sol"]);
+    assert!(hits.contains(&"src/A.sol sol-arbitrary-send-eth".to_owned()), "{hits:?}");
+    assert!(hits.iter().all(|h| h.starts_with("src/A.sol ")), "{hits:?}");
+    // What is skipped as a dependency is always said.
+    assert!(notes[0].starts_with("1 Solidity file(s) are under a library directory"), "{notes:?}");
+    assert!(notes[0].ends_with("lib/x/X.sol"));
 }
