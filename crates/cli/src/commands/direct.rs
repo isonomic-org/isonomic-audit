@@ -5,7 +5,7 @@
 //! file list, create the project if needed, scan just those files, then
 //! investigate every one of them. Exit 0 when the run produced no
 //! findings (with `--fail-on`, none at or above that severity), 1 when it
-//! did or a batch failed. `--comment-out` writes the PR comment;
+//! did, a batch failed, or a budget stopped the run early. `--comment-out` writes the PR comment;
 //! `--public` keeps titles, paths and lines out of the comment and the log.
 
 use std::path::{Path, PathBuf};
@@ -152,6 +152,20 @@ pub fn run(o: Options) -> Result<i32> {
     }
     if let Some(q) = &out.quota_exhausted {
         eprintln!("{}Isonomic AI quota exhausted:{r} {q}", RED());
+        return Ok(1);
+    }
+    // A budget stop that leaves changed files uninvestigated is never a
+    // clean review. One that trips on the last batch left nothing out.
+    let stopped = if let Some((limit, actual)) = out.token_limit_reached {
+        Some(format!("the token limit ({actual} of {limit} tokens)"))
+    } else if let Some((limit, actual)) = out.cost_limit_reached {
+        Some(format!("the cost limit (${actual:.2} of ${limit:.2})"))
+    } else {
+        out.duration_limit_reached.map(|d| format!("the duration limit ({}s)", d.as_secs()))
+    };
+    if let Some(why) = stopped.filter(|_| out.analysis_count < resolved.file_paths.len()) {
+        eprintln!();
+        eprintln!("{}Stopped at {why} before every file was investigated — exiting 1.{r}", RED());
         return Ok(1);
     }
     if out.error_batch_count > 0 {
