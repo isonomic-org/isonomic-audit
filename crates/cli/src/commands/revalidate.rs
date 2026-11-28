@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `revalidate`: port of R1's `commands/revalidate.ts`. Exits 1 on a
-//! quota stop or when a requested finding got no verdict.
+//! quota stop or when a requested finding got no verdict. With `--fail-on`
+//! (Isonomic addition) it also exits 1 when a finding at or above that
+//! severity is left standing: not revalidated as false positive, fixed or
+//! duplicate. `--public` keeps paths and titles out of the log.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use isonomic_audit_core::shutdown;
-use isonomic_audit_core::types::Severity;
+use isonomic_audit_core::types::{FileRecord, Severity, Verdict};
 use isonomic_audit_pipeline::{RevalidateOptions, revalidate};
+use isonomic_audit_report::severity_rank;
 
 use super::common::{self, AgentFlags, interrupted, log_progress, parse_csv};
 use crate::style::{BOLD, CYAN, DIM, GREEN, RED, RESET, YELLOW};
@@ -64,6 +68,12 @@ pub struct Options {
     /// Skip findings with any of these slugs
     #[arg(long, value_name = "CSV")]
     pub skip_slugs: Option<String>,
+    /// Exit 1 when a finding at or above this severity is still standing after revalidation
+    #[arg(long, value_name = "SEVERITY")]
+    pub fail_on: Option<String>,
+    /// Public repository: log counts only, no paths or titles
+    #[arg(long)]
+    pub public: bool,
     /// Recorded exchanges to answer from (ai.mode = "replay")
     #[arg(long, value_name = "PATH", hide = true)]
     pub replay: Option<String>,
@@ -79,6 +89,12 @@ pub(crate) fn severity(s: &str) -> Result<Severity> {
 
 /// Runs the command. Returns the process exit code.
 pub fn run(o: Options) -> Result<i32> {
+    let fail_on = o.fail_on.as_deref().map(severity).transpose().map_err(|_| {
+        anyhow::anyhow!(
+            "--fail-on must be one of CRITICAL, HIGH, MEDIUM, HIGH_BUG, BUG, LOW, got \"{}\"",
+            o.fail_on.as_deref().unwrap_or_default()
+        )
+    })?;
     let ws = Workspace::load()?;
     let project_id = ws.project_id(o.project_id.as_deref())?;
     let min_severity = o.min_severity.as_deref().map(severity).transpose()?;
@@ -109,7 +125,7 @@ pub fn run(o: Options) -> Result<i32> {
     if o.force {
         eprintln!("  {y}Force re-checking all findings{r}");
     }
-    if let Some(f) = &o.filter {
+    if let Some(f) = o.filter.as_ref().filter(|_| !o.public) {
         eprintln!("  Filter: {f}");
     }
     if !only_slugs.is_empty() {
@@ -137,7 +153,8 @@ pub fn run(o: Options) -> Result<i32> {
     p.project_info = agent.decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.noise_tier = agent.noise_tier;
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
-    p.on_progress = Some(Arc::new(log_progress));
+    // The agent's progress names files and tools; a public log gets none of it.
+    p.on_progress = if o.public { None } else { Some(Arc::new(log_progress)) };
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     let result = rt.block_on(async {
@@ -193,10 +210,11 @@ pub fn run(o: Options) -> Result<i32> {
             RED(),
             out.unresolved.len()
         );
-        for u in out.unresolved.iter().take(20) {
+        let listed = if o.public { 0 } else { 20 };
+        for u in out.unresolved.iter().take(listed) {
             eprintln!("  {}-{r} {} {d}{}{r} \"{}\"", RED(), u.file_path, u.finding_id, u.title);
         }
-        if out.unresolved.len() > 20 {
+        if !o.public && out.unresolved.len() > 20 {
             eprintln!("  {d}… and {} more{r}", out.unresolved.len() - 20);
         }
         eprintln!(
@@ -210,5 +228,35 @@ pub fn run(o: Options) -> Result<i32> {
             "  {d}Tip: pass {r}{b}--force{r}{d} to revalidate findings again (e.g. after fixes).{r}"
         );
     }
+    if let Some(min) = fail_on {
+        let records = ws.store.load_all_file_records(&project_id)?;
+        let standing = standing(&records, min);
+        eprintln!();
+        if standing > 0 {
+            eprintln!(
+                "{}{standing} finding(s) at or above {} still standing — exiting 1{r}",
+                RED(),
+                min.as_str()
+            );
+            return Ok(1);
+        }
+        eprintln!("{}No standing findings at or above {}.{r}", GREEN(), min.as_str());
+    }
     Ok(0)
+}
+
+/// Findings at or above `min` not revalidated as false positive, fixed or
+/// duplicate. A finding with no verdict counts.
+pub(crate) fn standing(records: &[FileRecord], min: Severity) -> usize {
+    records
+        .iter()
+        .flat_map(|r| &r.findings)
+        .filter(|f| severity_rank(f.severity) <= severity_rank(min))
+        .filter(|f| {
+            !matches!(
+                f.revalidation.as_ref().map(|v| v.verdict),
+                Some(Verdict::FalsePositive | Verdict::Fixed | Verdict::Duplicate)
+            )
+        })
+        .count()
 }

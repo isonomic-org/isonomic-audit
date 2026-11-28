@@ -227,3 +227,42 @@ async fn process_enriches_then_enrich_adds_codeowners() {
     assert_eq!(g["ownership"]["escalationTeams"][0]["slug"], "app-sec");
     assert_eq!(g["ownership"]["approvers"][0]["pattern"], "/src/");
 }
+
+/// `--fail-on`: a confirmed finding at or above the severity exits 1, a
+/// false positive does not, and a lower one does not. `--public` keeps the
+/// path and the title out of the log.
+#[tokio::test(flavor = "multi_thread")]
+async fn fail_on_counts_standing_findings() {
+    for (verdict, fail_on, want) in [
+        ("true-positive", "HIGH", 1),
+        ("false-positive", "HIGH", 0),
+        ("true-positive", "CRITICAL", 0),
+    ] {
+        let (_d, repo) = repo();
+        let server = FakeServer::start(vec![
+            answer(),
+            no_refusal(),
+            verdicts(json!([{"findingId": "F1", "verdict": verdict, "reasoning": "checked"}])),
+            no_refusal(),
+        ])
+        .await;
+        configure(&repo, &server.base_url);
+        let (code, s) = cli(&repo, &["process", "--concurrency", "1"]).await;
+        assert_eq!(code, 0, "{s}");
+        let (code, s) =
+            cli(&repo, &["revalidate", "--concurrency", "1", "--fail-on", fail_on, "--public"])
+                .await;
+        assert_eq!(code, want, "{verdict} {fail_on}: {s}");
+        if want == 1 {
+            assert!(s.contains("1 finding(s) at or above HIGH still standing"), "{s}");
+        } else {
+            assert!(s.contains("No standing findings at or above"), "{s}");
+        }
+        assert!(!s.contains("src/a.ts"), "{s}");
+        assert!(!s.contains("SQL built"), "{s}");
+    }
+    let (_d, repo) = repo();
+    let (code, s) = cli(&repo, &["revalidate", "--fail-on", "SEVERE"]).await;
+    assert_ne!(code, 0);
+    assert!(s.contains("--fail-on must be one of"), "{s}");
+}

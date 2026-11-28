@@ -63,6 +63,7 @@ what changed in R1 between the two commits.
 | `enrich` does not commit and push the data directory afterwards | `crates/cli/src/commands/enrich.rs` |
 | Direct mode's git calls run through the hardened runner; `--diff` refuses a value starting with `-`, and a listed path that is a symlink out of the root is dropped | `crates/pipeline/src/files.rs` |
 | `--fail-on <severity>` (direct mode): only findings this run produced at or above it set exit 1. `--public` (direct mode): the PR comment carries counts by severity only, and the log leaves out the source label, agent progress and warnings (spec 7.6). Either flag outside direct mode is an error | `crates/cli/src/commands/direct.rs` |
+| `revalidate --fail-on <severity>`: exit 1 while a finding at or above it is not revalidated as false positive, fixed or duplicate. `revalidate --public`: no paths or titles in the log. Isonomic addition (spec 5.5, 8): the check gates after revalidation; R1 gates before it | `crates/cli/src/commands/revalidate.rs` |
 | The PR comment's severity badges are plain text and its footer names the tool without a link | `crates/report/src/pr_comment.rs` |
 | `export --format sarif` writes SARIF 2.1.0: rule per vulnSlug, level and `security-severity` from severity, `isonomicFindingId/v1` as the partial fingerprint, paths under `%SRCROOT%`. It takes the same filters as the JSON export | `crates/report/src/sarif.rs` |
 | `report` and `metrics` print to stderr; `export` writes JSON and SARIF to stdout when there is no `--out`, and its progress to stderr | `crates/cli/src/commands/` |

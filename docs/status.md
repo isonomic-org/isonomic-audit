@@ -16,8 +16,11 @@ Newest first.
   report, export (all three formats), metrics and status ran; direct
   `--diff HEAD --fail-on HIGH` exited 0 and wrote the comment; `--public`
   exited 1 with a counts-only comment and no paths in the log.
-- Open: `--fail-on` on `revalidate`, `--output human|json|jsonl`
-  (spec 5.7), and `--public` redaction of the remaining log lines.
+- `revalidate --fail-on <severity>` exits 1 while a finding at or above it
+  is standing (not false positive, fixed or duplicate); `revalidate
+  --public` logs counts only.
+- Deferred: `--output human|json|jsonl`. R1 has it on its guided-setup
+  commands only, which are Milestone 6.
 
 ## 2026-11-27: Milestone 2 built
 
