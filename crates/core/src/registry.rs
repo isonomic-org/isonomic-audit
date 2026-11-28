@@ -1,0 +1,329 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Extension points (port of R1's `plugin.ts` and its registry).
+//!
+//! Isonomic change: extension points are Rust traits compiled in; there is
+//! no plugin loading. Matchers, investigators and notifiers are additive;
+//! ownership, people and executor are single slots where the last one set
+//! wins.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use async_trait::async_trait;
+use serde_json::{Map, Value};
+
+use crate::types::{
+    CandidateMatch, FileRecord, Finding, OwnershipData, RefusalReport, Severity, Usage, Verdict,
+};
+
+// --- Matchers ---
+
+/// How false-positive-prone a matcher is; precise ones are processed first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NoiseTier {
+    Precise,
+    Normal,
+    Noisy,
+}
+
+impl NoiseTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NoiseTier::Precise => "precise",
+            NoiseTier::Normal => "normal",
+            NoiseTier::Noisy => "noisy",
+        }
+    }
+}
+
+/// A content check on a sentinel file: receives its relative path and text.
+pub type SentinelCheck = fn(&str, &str) -> bool;
+
+/// Whether a matcher runs at all on a repository, resolved once per scan.
+#[derive(Clone, Debug, Default)]
+pub struct MatcherGate {
+    /// Any of these detected tech tags.
+    pub tech: &'static [&'static str],
+    /// Any of these paths (globs allowed) exists under the root.
+    pub sentinel_files: &'static [&'static str],
+    /// When a sentinel matches, its content must also pass this check.
+    pub sentinel_contains: Option<SentinelCheck>,
+}
+
+/// A regex-driven candidate finder.
+pub trait Matcher: Send + Sync {
+    fn slug(&self) -> &str;
+    fn description(&self) -> &str;
+    fn noise_tier(&self) -> NoiseTier;
+    fn file_patterns(&self) -> &[&str];
+    fn requires(&self) -> Option<&MatcherGate> {
+        None
+    }
+    /// Snippets this matcher must flag; checked by the examples test.
+    fn examples(&self) -> &[&str] {
+        &[]
+    }
+    fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch>;
+}
+
+// --- Investigation ---
+
+/// Cancels in-flight work, for example when the quota runs out.
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken(Arc<(AtomicBool, tokio::sync::Notify)>);
+
+impl CancelToken {
+    pub fn new() -> Self {
+        CancelToken::default()
+    }
+    pub fn cancel(&self) {
+        self.0.0.store(true, Ordering::SeqCst);
+        self.0.1.notify_waiters();
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.0.0.load(Ordering::SeqCst)
+    }
+    /// Resolves once [`CancelToken::cancel`] has been called.
+    pub async fn cancelled(&self) {
+        loop {
+            let notified = self.0.1.notified();
+            if self.is_cancelled() {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+/// A progress event from an investigator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentProgress {
+    pub kind: ProgressKind,
+    pub message: String,
+    pub candidate_file: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProgressKind {
+    Started,
+    ToolUse,
+    Thinking,
+    Complete,
+    Error,
+}
+
+pub type ProgressSink<'a> = &'a (dyn Fn(AgentProgress) + Send + Sync);
+
+pub struct InvestigateParams<'a> {
+    pub batch: &'a [FileRecord],
+    pub project_root: PathBuf,
+    pub prompt_template: String,
+    pub project_info: String,
+    pub config: Map<String, Value>,
+    pub cancel: CancelToken,
+    pub project_id: String,
+    pub on_progress: ProgressSink<'a>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct InvestigateResult {
+    pub file_path: String,
+    pub findings: Vec<Finding>,
+}
+
+/// Batch-level cost and timing, split per file by the pipeline.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BatchMeta {
+    pub duration_ms: f64,
+    pub duration_api_ms: Option<f64>,
+    pub num_turns: Option<f64>,
+    pub cost_usd: Option<f64>,
+    pub agent_session_id: Option<String>,
+    pub usage: Option<Usage>,
+    pub refusal: Option<RefusalReport>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InvestigateOutput {
+    pub results: Vec<InvestigateResult>,
+    pub meta: BatchMeta,
+}
+
+pub struct RevalidateParams<'a> {
+    pub batch: &'a [FileRecord],
+    pub project_root: PathBuf,
+    pub project_info: String,
+    pub config: Map<String, Value>,
+    /// Re-check findings that already have a verdict.
+    pub force: bool,
+    /// Restrict the prompt to exactly these findings.
+    pub only_finding_ids: Option<Vec<String>>,
+    pub cancel: CancelToken,
+    pub project_id: String,
+    pub on_progress: ProgressSink<'a>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RevalidateVerdict {
+    pub finding_id: Option<String>,
+    pub file_path: Option<String>,
+    pub title: Option<String>,
+    pub verdict: Verdict,
+    pub reasoning: String,
+    pub adjusted_severity: Option<Severity>,
+    pub duplicate_of: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RawResponseKind {
+    Initial,
+    JsonRepair,
+    IdRepair,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RevalidateRawResponse {
+    pub kind: RawResponseKind,
+    pub prompt: Option<String>,
+    pub raw_text: String,
+    pub parsed_count: Option<usize>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RevalidateOutput {
+    pub verdicts: Vec<RevalidateVerdict>,
+    pub meta: BatchMeta,
+    pub raw_responses: Vec<RevalidateRawResponse>,
+    pub repair_attempts: usize,
+}
+
+/// Why an investigator stopped. Quota errors stop the whole run cleanly.
+#[derive(Debug, thiserror::Error)]
+pub enum InvestigateError {
+    #[error("quota exhausted: {0}")]
+    QuotaExhausted(String),
+    #[error("cancelled")]
+    Cancelled,
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Investigates batches and re-checks findings (R1's agent plugin).
+#[async_trait]
+pub trait Investigator: Send + Sync {
+    /// The value written to `agentType`.
+    fn agent_type(&self) -> &str;
+    async fn investigate(
+        &self,
+        params: InvestigateParams<'_>,
+    ) -> Result<InvestigateOutput, InvestigateError>;
+    async fn revalidate(
+        &self,
+        params: RevalidateParams<'_>,
+    ) -> Result<RevalidateOutput, InvestigateError>;
+}
+
+// --- Notifiers, ownership, people, executor ---
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FindingNotification {
+    pub notifier_name: String,
+    pub notified_at: String,
+    pub external_id: Option<String>,
+    pub external_url: Option<String>,
+}
+
+#[async_trait]
+pub trait Notifier: Send + Sync {
+    fn name(&self) -> &str;
+    async fn notify(
+        &self,
+        finding: &Finding,
+        record: &FileRecord,
+        project_id: &str,
+    ) -> Result<FindingNotification, String>;
+}
+
+#[async_trait]
+pub trait Ownership: Send + Sync {
+    fn name(&self) -> &str;
+    /// `None` means "not configured or not available", a soft failure.
+    async fn fetch_ownership(&self, file_path: &str, repo: &str) -> Option<OwnershipData>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Person {
+    pub name: String,
+    pub email: String,
+    pub title: Option<String>,
+    pub department: Option<String>,
+    pub profile_url: Option<String>,
+    pub manager_key: Option<String>,
+}
+
+#[async_trait]
+pub trait People: Send + Sync {
+    fn name(&self) -> &str;
+    async fn lookup(&self, query: &str) -> Option<Person>;
+    async fn lookup_manager(&self, _person: &Person) -> Option<Person> {
+        None
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExecutorLaunchRequest {
+    pub project_id: String,
+    pub command: String,
+    pub files: Vec<String>,
+    pub parallelism: Option<usize>,
+    pub timeout_ms: Option<u64>,
+}
+
+/// Runs a subcommand somewhere. v1 ships the local executor only.
+#[async_trait]
+pub trait Executor: Send + Sync {
+    fn name(&self) -> &str;
+    async fn launch(&self, req: ExecutorLaunchRequest) -> Result<String, String>;
+    async fn collect(&self, run_id: &str) -> Result<(), String>;
+}
+
+/// Everything compiled in, merged.
+#[derive(Default, Clone)]
+pub struct Registry {
+    pub matchers: Vec<Arc<dyn Matcher>>,
+    pub investigators: Vec<Arc<dyn Investigator>>,
+    pub notifiers: Vec<Arc<dyn Notifier>>,
+    pub ownership: Option<Arc<dyn Ownership>>,
+    pub people: Option<Arc<dyn People>>,
+    pub executor: Option<Arc<dyn Executor>>,
+}
+
+impl Registry {
+    pub fn add_matcher(&mut self, m: Arc<dyn Matcher>) {
+        self.matchers.push(m);
+    }
+    pub fn add_investigator(&mut self, i: Arc<dyn Investigator>) {
+        self.investigators.push(i);
+    }
+    pub fn add_notifier(&mut self, n: Arc<dyn Notifier>) {
+        self.notifiers.push(n);
+    }
+    /// Last one set wins.
+    pub fn set_ownership(&mut self, o: Arc<dyn Ownership>) {
+        self.ownership = Some(o);
+    }
+    /// Last one set wins.
+    pub fn set_people(&mut self, p: Arc<dyn People>) {
+        self.people = Some(p);
+    }
+    /// Last one set wins.
+    pub fn set_executor(&mut self, e: Arc<dyn Executor>) {
+        self.executor = Some(e);
+    }
+    pub fn investigator(&self, agent_type: &str) -> Option<Arc<dyn Investigator>> {
+        self.investigators.iter().rev().find(|i| i.agent_type() == agent_type).cloned()
+    }
+}

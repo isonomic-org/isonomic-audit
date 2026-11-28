@@ -1,0 +1,293 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! `.isonomic-audit/audit.toml` and per-project `config.json` (port of R1's
+//! `config.ts` and `load-config.ts`; Isonomic change: a TOML file instead of
+//! a script, and the `ai` table of the spec's section 6).
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Directory holding the config in a scanned repository.
+pub const CONFIG_DIR: &str = ".isonomic-audit";
+/// The config file's name inside [`CONFIG_DIR`].
+pub const CONFIG_FILE: &str = "audit.toml";
+
+/// One codebase the tool knows.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectDeclaration {
+    pub id: String,
+    /// The codebase root, relative to the config file's directory.
+    pub root: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_url: Option<String>,
+    /// Repo context for the prompt; replaces `data/<id>/INFO.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub info_markdown: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_append: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority_paths: Option<Vec<String>>,
+}
+
+/// Filter on the matcher set. When `only` is set, `exclude` is ignored.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MatcherFilter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude: Option<Vec<String>>,
+}
+
+impl MatcherFilter {
+    /// Whether a matcher with this slug runs.
+    pub fn allows(&self, slug: &str) -> bool {
+        if let Some(only) = &self.only {
+            return only.iter().any(|s| s == slug);
+        }
+        !self.exclude.as_ref().is_some_and(|ex| ex.iter().any(|s| s == slug))
+    }
+}
+
+/// Which model route is used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AiMode {
+    /// The Isonomic AI API.
+    #[default]
+    Isonomic,
+    /// A loopback endpoint speaking the same format, for development.
+    Local,
+    /// Recorded exchanges, for tests and CI.
+    Replay,
+}
+
+/// Whether endpoint attestation must verify before source code is sent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Attestation {
+    #[default]
+    Required,
+    Off,
+}
+
+/// The `[ai]` table. Holds the name of the key's variable, never a key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AiConfig {
+    #[serde(default)]
+    pub mode: AiMode,
+    #[serde(default = "default_base_url")]
+    pub base_url: String,
+    #[serde(default = "default_api_key_env")]
+    pub api_key_env: String,
+    #[serde(default)]
+    pub attestation: Attestation,
+    /// Investigation model.
+    #[serde(default)]
+    pub model: String,
+    /// The smaller model, for triage.
+    #[serde(default)]
+    pub triage_model: String,
+}
+
+/// Placeholder until the hosted service's decision record.
+pub const DEFAULT_BASE_URL: &str = "https://api.isonomic.com";
+pub const DEFAULT_API_KEY_ENV: &str = "ISONOMIC_API_KEY";
+
+fn default_base_url() -> String {
+    DEFAULT_BASE_URL.to_owned()
+}
+
+fn default_api_key_env() -> String {
+    DEFAULT_API_KEY_ENV.to_owned()
+}
+
+impl Default for AiConfig {
+    fn default() -> Self {
+        AiConfig {
+            mode: AiMode::default(),
+            base_url: default_base_url(),
+            api_key_env: default_api_key_env(),
+            attestation: Attestation::default(),
+            model: String::new(),
+            triage_model: String::new(),
+        }
+    }
+}
+
+/// The whole config file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuditConfig {
+    #[serde(default)]
+    pub projects: Vec<ProjectDeclaration>,
+    #[serde(default)]
+    pub matchers: MatcherFilter,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_thinking_level: Option<String>,
+    /// The data directory, relative to the config file's directory.
+    /// Defaults to `data`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_dir: Option<String>,
+    #[serde(default)]
+    pub ai: AiConfig,
+}
+
+/// A config file and where it was found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadedConfig {
+    pub config: AuditConfig,
+    pub path: PathBuf,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: std::io::Error },
+    #[error("{path}: {message}")]
+    Parse { path: PathBuf, message: String },
+}
+
+impl LoadedConfig {
+    /// The directory the config file is in; relative paths resolve here.
+    pub fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new("."))
+    }
+
+    /// The data root this config selects.
+    pub fn data_root(&self) -> PathBuf {
+        self.dir().join(self.config.data_dir.as_deref().unwrap_or("data"))
+    }
+
+    pub fn find_project(&self, id: &str) -> Option<&ProjectDeclaration> {
+        self.config.projects.iter().find(|p| p.id == id)
+    }
+}
+
+impl AuditConfig {
+    pub fn parse(text: &str, path: &Path) -> Result<AuditConfig, ConfigError> {
+        toml::from_str(text)
+            .map_err(|e| ConfigError::Parse { path: path.to_owned(), message: e.to_string() })
+    }
+}
+
+/// Walks up from `start` to the first `.isonomic-audit/audit.toml`.
+pub fn find_config_file(start: &Path) -> Option<PathBuf> {
+    let mut dir = std::path::absolute(start).ok()?;
+    loop {
+        let candidate = dir.join(CONFIG_DIR).join(CONFIG_FILE);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        if !dir.pop() {
+            return None;
+        }
+    }
+}
+
+/// Finds and parses the config, or `None` when there is no config file.
+pub fn load_config(start: &Path) -> Result<Option<LoadedConfig>, ConfigError> {
+    let Some(path) = find_config_file(start) else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(&path)
+        .map_err(|source| ConfigError::Io { path: path.clone(), source })?;
+    let config = AuditConfig::parse(&text, &path)?;
+    Ok(Some(LoadedConfig { config, path }))
+}
+
+/// Per-project `data/<id>/config.json`. Overrides the declaration.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectLocalConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority_paths: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_append: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_paths: Option<Vec<String>>,
+}
+
+impl ProjectLocalConfig {
+    /// Reads `config.json` in `project_dir`. A missing or unreadable file
+    /// is an empty config, as in R1.
+    pub fn read(project_dir: &Path) -> ProjectLocalConfig {
+        std::fs::read_to_string(project_dir.join("config.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+}
+
+/// A project id as R1 accepts it: a letter or digit, then up to 63 of
+/// letters, digits, `.`, `_` and `-`.
+pub fn validate_project_id(id: &str) -> Result<&str, String> {
+    let b = id.as_bytes();
+    let ok = !b.is_empty()
+        && b.len() <= 64
+        && b[0].is_ascii_alphanumeric()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+    if ok {
+        Ok(id)
+    } else {
+        Err(format!(
+            "Invalid project id {id:?}: must be letters, digits, '.', '_', '-'; up to 64 chars; \
+             must not start with a separator."
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_spec_example() {
+        let text = r#"
+            dataDir = "data"
+            [[projects]]
+            id = "isonomic-audit"
+            root = ".."
+            priorityPaths = ["crates/core"]
+            [matchers]
+            exclude = ["noisy-one"]
+            [ai]
+            mode = "local"
+            baseUrl = "http://127.0.0.1:8080"
+            attestation = "off"
+        "#;
+        let c = AuditConfig::parse(text, Path::new("audit.toml")).unwrap();
+        assert_eq!(c.projects[0].priority_paths.as_deref(), Some(&["crates/core".to_owned()][..]));
+        assert_eq!(c.ai.mode, AiMode::Local);
+        assert_eq!(c.ai.api_key_env, DEFAULT_API_KEY_ENV);
+        assert!(c.matchers.allows("xss"));
+        assert!(!c.matchers.allows("noisy-one"));
+    }
+
+    #[test]
+    fn unknown_keys_are_refused() {
+        assert!(AuditConfig::parse("[ai]\napiKey = \"x\"\n", Path::new("a")).is_err());
+        assert!(AuditConfig::parse("provider = \"x\"\n", Path::new("a")).is_err());
+    }
+
+    #[test]
+    fn only_wins_over_exclude() {
+        let f = MatcherFilter { only: Some(vec!["a".into()]), exclude: Some(vec!["a".into()]) };
+        assert!(f.allows("a"));
+        assert!(!f.allows("b"));
+    }
+
+    #[test]
+    fn project_ids() {
+        assert!(validate_project_id("my-app_1.0").is_ok());
+        for bad in ["", ".hidden", "../x", "a/b", "a b", &"x".repeat(65)] {
+            assert!(validate_project_id(bad).is_err(), "{bad}");
+        }
+    }
+}

@@ -25,4 +25,20 @@ what changed in R1 between the two commits.
 
 ## Isonomic changes made so far
 
-None yet.
+| Change | Where |
+|---|---|
+| Unknown JSON fields are kept on a round trip (R1 drops them) | `crates/core/src/types.rs` |
+| Keys keep the order they were read in, so an unchanged record is rewritten byte for byte | `crates/core/src/schema.rs` |
+| Every record write is a temp file plus rename (R1 writes records and run metadata in place) | `crates/core/src/store.rs` |
+| The data root is `.isonomic-audit/data`, overridden by `ISONOMIC_AUDIT_DATA_ROOT` | `crates/core/src/paths.rs` |
+| Config is `.isonomic-audit/audit.toml`, unknown keys refused, with the `[ai]` table of the spec's section 6 | `crates/core/src/config.rs` |
+| `matchers.only` and `matchers.exclude` are applied (R1 documents them but its code at the pin does not read them) | `crates/core/src/config.rs` |
+| Extension points are compiled-in traits, not loaded plugins | `crates/core/src/registry.rs` |
+| A backend-specific stderr field on analysis entries is kept as read and never written | `crates/core/src/types.rs` |
+
+## Where R1's code differs from the spec's summary
+
+- Run IDs end in 16 hex characters, not 4 (`generateRunId`). Older records
+  carry 4; both are read.
+- Re-investigation dedups on slug plus the title trimmed and lower-cased,
+  not on the exact title.

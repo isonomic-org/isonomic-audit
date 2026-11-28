@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask"]
+members = ["crates/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -32,7 +32,7 @@ tempfile = "3"
 proptest = "1"
 insta = "1"
 assert_cmd = "2"
-
+isonomic-audit-core = { path = "crates/core" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
