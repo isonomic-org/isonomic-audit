@@ -31,6 +31,13 @@ impl Workspace {
         Ok(Workspace { config, store })
     }
 
+    fn stored_projects(&self) -> Vec<String> {
+        isonomic_audit_report::export::list_project_ids(&self.store)
+            .into_iter()
+            .filter(|id| validate_project_id(id).is_ok())
+            .collect()
+    }
+
     /// R1's `resolveProjectId`.
     pub fn project_id(&self, provided: Option<&str>) -> Result<String> {
         if let Some(id) = provided {
@@ -39,6 +46,10 @@ impl Workspace {
         let projects = self.config.as_ref().map(|c| c.config.projects.as_slice()).unwrap_or(&[]);
         match projects {
             [one] => Ok(validate_project_id(&one.id).map_err(anyhow::Error::msg)?.to_owned()),
+            // Isonomic change: with nothing declared, the one project the
+            // data directory holds is used, so the commands that follow a
+            // direct-mode run find the project it created.
+            [] if self.stored_projects().len() == 1 => Ok(self.stored_projects().remove(0)),
             [] => bail!(
                 "No --project-id specified and no projects found in {CONFIG_DIR}/{CONFIG_FILE}.\n  \
                  Run `isonomic-audit init` to register a codebase, or add an entry to\n  \

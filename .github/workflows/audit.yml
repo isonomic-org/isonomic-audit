@@ -49,6 +49,7 @@ jobs:
   scan:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -112,6 +113,7 @@ jobs:
       github.event_name == 'pull_request' && vars.ISONOMIC_AUDIT_AI == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       security-events: write
@@ -174,12 +176,14 @@ jobs:
             --max-tokens "$MAX_TOKENS" --fail-on "$FAIL_ON" $PUBLIC
           rc=$?
           set -e
-          # 0: nothing found. 1 with a comment: findings, checked next.
-          # 1 without one, or anything else: the run itself failed.
-          if [ "$rc" -eq 0 ]; then echo "findings=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [ "$rc" -eq 1 ] && [ -s "$RUNNER_TEMP/comment.md" ]; then
+          # The comment is written whenever the run produced a finding, at
+          # any severity: those are revalidated and reported below, and
+          # FAIL_ON only decides the gate. 0 without a comment: nothing
+          # found. Anything else without one: the run itself failed.
+          if [ "$rc" -le 1 ] && [ -s "$RUNNER_TEMP/comment.md" ]; then
             echo "findings=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          if [ "$rc" -eq 0 ]; then echo "findings=false" >> "$GITHUB_OUTPUT"; fi
           exit "$rc"
       - name: Revalidate what the run produced
         id: revalidate
@@ -191,7 +195,7 @@ jobs:
           PUBLIC: ${{ github.event.repository.private == false && '--public' || '' }}
         run: |
           set +e
-          isonomic-audit revalidate --fail-on "$FAIL_ON" $PUBLIC
+          isonomic-audit revalidate --fail-on "$FAIL_ON" --max-tokens "$MAX_TOKENS" $PUBLIC
           echo "rc=$?" >> "$GITHUB_OUTPUT"
       - name: Export SARIF
         if: steps.process.outputs.findings == 'true'

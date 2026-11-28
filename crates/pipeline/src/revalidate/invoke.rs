@@ -49,6 +49,8 @@ struct State {
     completed: usize,
     quota: Option<String>,
     tokens: u64,
+    /// Fed by the investigator; counts failed invocations too.
+    meter: TokenMeter,
     /// The budget that stopped the run, as a sentence.
     pub(super) budget: Option<String>,
     artifact_seq: usize,
@@ -99,7 +101,10 @@ impl<'a> Run<'a> {
             artifacts,
             total,
             stop: CancelToken::new(),
-            state: Mutex::new(State::default()),
+            state: Mutex::new(State {
+                meter: TokenMeter::with_limit(o.budgets.max_tokens),
+                ..State::default()
+            }),
         }
     }
 
@@ -195,6 +200,7 @@ impl<'a> Run<'a> {
             return Ok(Counts::default());
         }
         let idx = inv.idx;
+        let meter = lock(&self.state).meter.clone();
         let sink = |a: AgentProgress| {
             emit(
                 &o.on_progress,
@@ -219,9 +225,10 @@ impl<'a> Run<'a> {
                 cancel: self.stop.clone(),
                 project_id: o.project_id.clone(),
                 on_progress: &sink,
-                tokens: TokenMeter::new(),
+                tokens: meter,
             })
-            .await?;
+            .await
+            .inspect_err(|_| self.check_budgets())?;
         self.spend(&output.meta);
         let rec = reconcile(&expected, &output.verdicts);
         let (resolved, persisted) = self.apply(inv.files, &expected, &rec);
@@ -429,18 +436,27 @@ impl<'a> Run<'a> {
     /// Adds one invocation's cost and tokens; the first budget crossed
     /// stops the run (Isonomic addition, as on `process`).
     fn spend(&self, meta: &isonomic_audit_core::registry::BatchMeta) {
+        {
+            let mut s = lock(&self.state);
+            s.cost_usd += meta.cost_usd.unwrap_or(0.0);
+            if let Some(u) = &meta.usage {
+                s.tokens += (u.input_tokens.get() + u.output_tokens.get()) as u64;
+            }
+        }
+        self.check_budgets();
+    }
+
+    /// Run after every invocation, failed or not.
+    fn check_budgets(&self) {
         let b = self.o.budgets;
         let mut s = lock(&self.state);
-        s.cost_usd += meta.cost_usd.unwrap_or(0.0);
-        if let Some(u) = &meta.usage {
-            s.tokens += (u.input_tokens.get() + u.output_tokens.get()) as u64;
-        }
+        let used = s.meter.total().max(s.tokens);
         let hit = match (b.max_cost_usd, b.max_tokens) {
             (Some(max), _) if s.cost_usd >= max => {
                 Some(format!("Cost limit ${max:.2} reached (spent ${:.2})", s.cost_usd))
             }
-            (_, Some(max)) if s.tokens >= max => {
-                Some(format!("Token limit {max} reached (used {})", s.tokens))
+            (_, Some(max)) if used >= max => {
+                Some(format!("Token limit {max} reached (used {used})"))
             }
             _ => None,
         };

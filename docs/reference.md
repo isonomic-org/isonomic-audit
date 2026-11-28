@@ -42,6 +42,7 @@ what changed in R1 between the two commits.
 | Project matchers are declarative TOML in `.isonomic-audit/matchers/*.toml`, one spec per file, R1's field names and validation; no code plugins | `crates/scanner/src/declarative.rs` |
 | The Isonomic pack (seven Rust matchers) runs after R1's built-ins, kept in its own directory | `crates/scanner/src/matchers/isonomic/` |
 | `init` writes `.isonomic-audit/audit.toml` in the codebase (or adds to one above the current directory); no workspace, package install or interactive setup | `crates/cli/src/commands/init.rs` |
+| With no project declared, a command uses the one project the data directory holds (what a direct-mode run created) | `crates/cli/src/workspace.rs` |
 | CLI colours go to a terminal only and honour `NO_COLOR` | `crates/cli/src/style.rs` |
 | The model is reached as a chat API through one client with three modes (the Isonomic AI API, a loopback-only local endpoint, replay), with an attestation hook that fails closed | `crates/model/` |
 | The agent runs its own loop with seven read-only tools jailed to the root; `.git` is refused because a checkout's config can hold a credential; git runs with no repo-configured command (hooks, pager, fsmonitor, external diff, textconv) | `crates/agent/src/tools/` |
