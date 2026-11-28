@@ -22,7 +22,7 @@ pub struct RepairError {
 
 /// Repairs `text` into a JSON document, or fails as the original does.
 pub fn json_repair(text: &str) -> Result<String, RepairError> {
-    let mut r = Repair { t: text.encode_utf16().collect(), i: 0, o: Vec::new() };
+    let mut r = Repair { t: text.encode_utf16().collect(), i: 0, o: Vec::new(), depth: 0 };
     r.run()?;
     Ok(String::from_utf16_lossy(&r.o))
 }
@@ -31,7 +31,12 @@ struct Repair {
     t: Vec<u16>,
     i: usize,
     o: Vec<u16>,
+    depth: usize,
 }
+
+/// R1-D1 recurses without bound on some inputs and its host turns that into
+/// a catchable error. Here the same inputs fail at this depth instead.
+const MAX_DEPTH: usize = 128;
 
 type R<T> = Result<T, RepairError>;
 
@@ -84,7 +89,17 @@ impl Repair {
         Err(self.err_unexpected_character())
     }
 
+    /// One level deeper, or the error R1-D1's host raises on a full stack.
+    fn enter(&mut self) -> R<()> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(self.err("Maximum call stack size exceeded"));
+        }
+        Ok(())
+    }
+
     fn parse_value(&mut self) -> R<bool> {
+        self.enter()?;
         self.parse_whitespace_and_skip_comments(true);
         let processed = self.parse_object()?
             || self.parse_array()?
@@ -94,6 +109,7 @@ impl Repair {
             || self.parse_unquoted_string(false)?
             || self.parse_regex();
         self.parse_whitespace_and_skip_comments(true);
+        self.depth -= 1;
         Ok(processed)
     }
 

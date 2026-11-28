@@ -6,7 +6,8 @@
 //! Git runs as a subprocess with a fixed argument list (spec 5.4): a
 //! cleared environment, no system or global config, no pager, hooks
 //! pointed at the null device, no external diff or textconv, no
-//! fsmonitor, every transport protocol disallowed. Paths are jailed and
+//! fsmonitor, every transport protocol disallowed, no repository embedded
+//! in the checkout, and blame read from the commit so no filter runs. Paths are jailed and
 //! passed as literal pathspecs; revisions are checked against a narrow
 //! pattern. Output is read up to the cap and the process is killed at the
 //! timeout.
@@ -96,7 +97,9 @@ pub(super) fn blame(tb: &ToolBox, a: Blame) -> Result<String, String> {
         return Err(format!("range is longer than {MAX_BLAME_LINES} lines"));
     }
     let range = format!("{},{}", a.start, a.end);
-    run(tb, &["blame", "--no-textconv", "--date=short", "-L", &range, "--", &rel])
+    // Blame the commit, never the working tree: reading the working file
+    // would run it through any clean filter the repository configures.
+    run(tb, &["blame", "--no-textconv", "--date=short", "-L", &range, "HEAD", "--", &rel])
 }
 
 /// R1's per-file "Recent git history" for the revalidation prompt:
@@ -137,6 +140,10 @@ fn base_args(root: &Path) -> Vec<OsString> {
         "protocol.allow=never".to_owned(),
         "core.untrackedCache=false".to_owned(),
         "color.ui=never".to_owned(),
+        // A directory inside the checkout that merely looks like a
+        // repository (HEAD, config, objects, refs) is never used: its
+        // config would be the checkout's to write.
+        "safe.bareRepository=explicit".to_owned(),
     ] {
         v.push("-c".into());
         v.push(kv.into());
@@ -164,6 +171,7 @@ pub fn hardened(
         .env_clear()
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
+        .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")

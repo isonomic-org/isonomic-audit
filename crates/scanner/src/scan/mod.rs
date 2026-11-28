@@ -136,7 +136,7 @@ fn is_project_dir(dir: &Path, id: &str) -> bool {
         .is_some_and(|c| c.project_id == id)
 }
 
-/// minimatch's `escape(s, { magicalBraces: true })`.
+/// R1-D2's `escape(s, { magicalBraces: true })`.
 fn escape_glob(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -478,7 +478,16 @@ pub fn scan_files(
 
     let mut total = 0;
     for rel in &paths {
-        let abs = abs_root.join(rel);
+        // Isonomic change (spec 7.3): a listed path that leaves the root,
+        // directly or through a symlink, is skipped like a missing one.
+        let Ok(abs) = isonomic_audit_core::paths::jail(&abs_root, rel) else {
+            progress(ScanProgress::FileScanned {
+                file_path: rel.clone(),
+                matches: 0,
+                message: "Skipping a path outside the project root".to_owned(),
+            });
+            continue;
+        };
         if !abs.is_file() {
             progress(ScanProgress::FileScanned {
                 file_path: rel.clone(),

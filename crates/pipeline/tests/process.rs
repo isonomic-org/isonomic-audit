@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{empty_results, setup, usage};
-use isonomic_audit_core::registry::{BatchMeta, InvestigateError, NoiseTier};
+use isonomic_audit_core::registry::{
+    AgentProgress, BatchMeta, InvestigateError, NoiseTier, ProgressKind,
+};
 use isonomic_audit_core::types::{
     AnalysisEntry, AnalysisPhase, FileStatus, RefusalReport, RunPhase,
 };
@@ -223,6 +225,52 @@ async fn stops_at_the_token_budget() {
     assert_eq!(out.token_limit_reached, Some((1000, 1200)));
     assert_eq!(calls(&stub), 2);
     assert_eq!(fx.read("c.ts").status, FileStatus::Pending);
+}
+
+/// Batches that fail still spent tokens; the limit counts them.
+#[tokio::test]
+async fn failed_batches_count_towards_the_token_budget() {
+    let fx = setup(&["a.ts", "b.ts", "c.ts"]);
+    fx.add(&["a.ts", "b.ts", "c.ts"]);
+    let stub = Arc::new(StubInvestigator::new().with_investigate(|p| {
+        p.tokens.add(600);
+        Err(InvestigateError::Failed("the answer did not parse".to_owned()))
+    }));
+    let mut p = fx.params(stub.clone());
+    p.batch_size = Some(1);
+    p.budgets.max_tokens = Some(1000);
+    let out = process(p).await.unwrap();
+    assert_eq!(out.token_limit_reached, Some((1000, 1200)));
+    assert_eq!(out.total_tokens, 1200);
+    assert_eq!(calls(&stub), 2);
+    assert_eq!(fx.read("c.ts").status, FileStatus::Pending);
+}
+
+/// The limit is checked on every agent event, so one long batch is
+/// cancelled between model calls instead of running to its turn limit.
+#[tokio::test]
+async fn the_token_budget_stops_a_batch_in_flight() {
+    let fx = setup(&["a.ts"]);
+    fx.add(&["a.ts"]);
+    let stub = Arc::new(StubInvestigator::new().with_investigate(|p| {
+        for _turn in 0..40 {
+            if p.cancel.is_cancelled() {
+                return Err(InvestigateError::Cancelled);
+            }
+            p.tokens.add(600);
+            (p.on_progress)(AgentProgress {
+                kind: ProgressKind::ToolUse,
+                message: "read_file: a.ts".to_owned(),
+                candidate_file: None,
+            });
+        }
+        Err(InvestigateError::Failed("ran every turn".to_owned()))
+    }));
+    let mut p = fx.params(stub.clone());
+    p.budgets.max_tokens = Some(1000);
+    let out = process(p).await.unwrap();
+    assert_eq!(out.token_limit_reached, Some((1000, 1200)));
+    assert_eq!(out.analysis_count, 0);
 }
 
 #[tokio::test]
