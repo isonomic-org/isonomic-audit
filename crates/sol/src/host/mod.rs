@@ -12,6 +12,48 @@ pub mod comments;
 pub mod iter;
 pub mod lint;
 
+thread_local! {
+    static CAPTURE: std::cell::RefCell<Option<Capture>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Where a run's JSON diagnostics go, and whether it renders them the
+/// way C2's tests expect (line numbers blanked).
+#[derive(Clone, Default)]
+pub struct Capture {
+    pub buffer: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    pub ui_testing: bool,
+}
+
+impl std::io::Write for Capture {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.buffer.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Runs `f` with the linter's output captured on this thread.
+pub fn with_capture<T>(capture: Capture, f: impl FnOnce() -> T) -> T {
+    let before = CAPTURE.with(|c| c.replace(Some(capture)));
+    let out = f();
+    CAPTURE.with(|c| *c.borrow_mut() = before);
+    out
+}
+
+/// The linter's JSON writer: the capture when one is set, else stderr.
+pub fn output() -> Box<dyn std::io::Write + Send> {
+    match CAPTURE.with(|c| c.borrow().clone()) {
+        Some(capture) => Box::new(capture),
+        None => Box::new(std::io::stderr()),
+    }
+}
+
+pub fn ui_testing() -> bool {
+    CAPTURE.with(|c| c.borrow().as_ref().is_some_and(|c| c.ui_testing))
+}
+
 /// Stands in for C2's error crate, on top of `anyhow`.
 pub mod eyre {
     pub use anyhow::{Error as Report, Result, bail, ensure};

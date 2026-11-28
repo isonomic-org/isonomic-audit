@@ -8,4 +8,5 @@
 
 pub mod host;
 pub mod linter;
+pub mod run;
 pub mod sol;

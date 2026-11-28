@@ -294,16 +294,12 @@ impl<'a> Linter for SolidityLinter<'a> {
         let mut warn_count_before = compiler.dcx().warn_count();
         let mut note_count_before = compiler.dcx().note_count();
 
-        let ui_testing = std::env::var_os("FOUNDRY_LINT_UI_TESTING").is_some();
+        let ui_testing = crate::host::ui_testing();
 
         let sm = compiler.sess().clone_source_map();
         let prev_emitter = compiler.dcx().set_emitter(if self.with_json_emitter {
-            let writer: Box<dyn std::io::Write + Send> = if self.json_emitter_stdout && !ui_testing
-            {
-                Box::new(std::io::BufWriter::new(std::io::stdout()))
-            } else {
-                Box::new(std::io::BufWriter::new(std::io::stderr()))
-            };
+            let writer: Box<dyn std::io::Write + Send> =
+                Box::new(std::io::BufWriter::new(crate::host::output()));
             let json_emitter = JsonEmitter::new(writer, sm, ColorChoice::Never)
                 .rustc_like(true)
                 .ui_testing(ui_testing);
