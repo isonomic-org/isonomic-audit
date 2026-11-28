@@ -37,7 +37,8 @@ pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
         Some(severities) => isonomic_audit_sol::analyzer::SolAnalyzer::new(severities)
             .map_err(anyhow::Error::msg)?,
         None => isonomic_audit_sol::analyzer::SolAnalyzer::default(),
-    };
+    }
+    .with_worker(std::env::current_exe().ok());
     let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol)];
     Ok(all.into_iter().filter(|a| config.is_none_or(|c| c.matchers.allows(a.id()))).collect())
 }

@@ -190,3 +190,33 @@ fn severities_come_from_the_config() {
     assert_eq!(code, 1, "{s}");
     assert!(s.contains("unknown Solidity severity `severe`"), "{s}");
 }
+
+#[test]
+fn a_file_that_ends_its_lint_run_costs_only_itself() {
+    let (_d, repo) = make_repo(VAULT);
+    // Each of these ends the process that parses it; none trips the
+    // nesting check on the way in.
+    let chain = "[(1)]".repeat(50_000);
+    write(&repo, "contracts/src/Deep.sol", &format!("contract R {{ uint{chain} x; }}\n"));
+    let slots = ".slot".repeat(20_000);
+    write(
+        &repo,
+        "contracts/src/Yul.sol",
+        &format!(
+            "contract Y {{ function f() external {{ uint x; assembly {{ x := x{slots} }} }} }}\n"
+        ),
+    );
+    let (code, s) = run(bin(&repo).args(["scan", "--project-id", "hub", "--root", "."]));
+    assert_eq!(code, 0, "{s}");
+    assert!(!s.contains("overflow"), "{s}");
+    assert!(s.contains("could not be read or parsed and were not linted"), "{s}");
+    // The contract beside them still gets its full run.
+    let rec = record(&repo, "contracts/src/Vault.sol");
+    let slugs: Vec<&str> = rec["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["vulnSlug"].as_str())
+        .collect();
+    assert!(slugs.contains(&"sol-arbitrary-send-eth"), "{slugs:?}");
+}

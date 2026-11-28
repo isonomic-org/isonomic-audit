@@ -86,6 +86,10 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    // One Solidity lint run for a scan in progress; not a command.
+    if std::env::args().nth(1).as_deref() == Some(isonomic_audit_sol::worker::ARGUMENT) {
+        return ExitCode::from(isonomic_audit_sol::worker::serve() as u8);
+    }
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Init { target_root, id, force } => {

@@ -109,7 +109,8 @@ const MAX_NESTING: usize = 256;
 
 /// Whether a source nests deeper than [`MAX_NESTING`]. C1 walks types by
 /// recursion, so a type nested tens of thousands deep would end the
-/// process, which nothing can catch. Comments and strings are skipped.
+/// process. This is a cheap first refusal of the plain cases, not the
+/// guard: the guard is the process each run gets (`worker.rs`).
 fn too_deep(src: &[u8]) -> bool {
     let (mut depth, mut suffixes, mut after_close) = (0usize, 0usize, false);
     let mut i = 0;
@@ -118,14 +119,15 @@ fn too_deep(src: &[u8]) -> bool {
         i += 1;
         match c {
             b'/' if src.get(i) == Some(&b'/') => {
-                i += src[i..].iter().position(|&b| b == b'\n').unwrap_or(src.len() - i);
+                let end = src[i..].iter().position(|&b| b == b'\n' || b == b'\r');
+                i += end.unwrap_or(src.len() - i);
             }
             b'/' if src.get(i) == Some(&b'*') => {
                 let rest = &src[i + 1..];
                 i += 1 + rest.windows(2).position(|w| w == b"*/").map_or(rest.len(), |p| p + 2);
             }
             b'"' | b'\'' => {
-                while i < src.len() && src[i] != c && src[i] != b'\n' {
+                while i < src.len() && src[i] != c {
                     i += if src[i] == b'\\' { 2 } else { 1 };
                 }
                 i += 1;

@@ -16,11 +16,11 @@ use std::sync::Mutex;
 use isonomic_audit_core::CandidateMatch;
 use isonomic_audit_core::registry::{MatcherGate, NoiseTier, ProjectAnalyzer};
 
-use crate::host::compilers::ProjectPathsConfig;
 use crate::host::config::lint::Severity;
-use crate::project::{Project, project_root};
-use crate::run::{Options, Output, lint, lint_syntax};
+use crate::project::project_root;
+use crate::run::Output;
 use crate::sol::SolLint;
+use crate::worker::{Request, perform};
 
 /// The prefix of every slug the analyzer produces.
 pub const PREFIX: &str = "sol-";
@@ -33,7 +33,9 @@ static GATE: MatcherGate =
     MatcherGate { tech: &["solidity"], sentinel_files: &[], sentinel_contains: None };
 
 pub struct SolAnalyzer {
-    severities: Vec<Severity>,
+    severities: Vec<String>,
+    /// The executable that serves a run in a process of its own.
+    worker: Option<PathBuf>,
     notes: Mutex<Vec<String>>,
 }
 
@@ -41,11 +43,22 @@ impl SolAnalyzer {
     /// `severities` as written in `audit.toml`: `high`, `med`, `low`,
     /// `info`, `gas`, `code-size`.
     pub fn new(severities: &[String]) -> Result<SolAnalyzer, String> {
-        let severities = severities
-            .iter()
-            .map(|s| s.parse::<Severity>().map_err(|_| format!("unknown Solidity severity `{s}`")))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(SolAnalyzer { severities, notes: Mutex::new(Vec::new()) })
+        for s in severities {
+            s.parse::<Severity>().map_err(|_| format!("unknown Solidity severity `{s}`"))?;
+        }
+        Ok(SolAnalyzer {
+            severities: severities.to_vec(),
+            worker: None,
+            notes: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Runs each lint run in a process of `executable`, which must serve
+    /// [`crate::worker::ARGUMENT`], so that a run that dies or does not end
+    /// costs its own files and not the scan. Without it runs are in-process.
+    pub fn with_worker(mut self, executable: Option<PathBuf>) -> SolAnalyzer {
+        self.worker = executable;
+        self
     }
 }
 
@@ -97,7 +110,7 @@ impl ProjectAnalyzer for SolAnalyzer {
                 ));
             }
             for (project, rels) in projects {
-                analyze_project(root, &project, &rels, &self.severities, &mut out, &mut notes);
+                analyze_project(self, root, &project, &rels, &mut out, &mut notes);
             }
         }
         *self.notes.lock().unwrap_or_else(|e| e.into_inner()) = notes;
@@ -129,56 +142,50 @@ fn shown(files: &[&PathBuf]) -> String {
     format!("{}{more}", names.join(", "))
 }
 
-/// A lint run that cannot take the scan down with it, on a thread with
-/// room for C1's recursion.
-fn guarded(run: impl FnOnce() -> Output + Send) -> Output {
-    let stopped =
-        || Output { json: Vec::new(), error: Some("the analysis stopped unexpectedly".to_owned()) };
-    std::thread::scope(|scope| {
-        std::thread::Builder::new()
-            .stack_size(256 * 1024 * 1024)
-            .spawn_scoped(scope, || {
-                catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| stopped())
-            })
-            .ok()
-            .and_then(|thread| thread.join().ok())
-            .unwrap_or_else(stopped)
-    })
+/// A lint run that cannot take the scan down with it: in a process of
+/// its own when there is a worker, else behind a panic guard.
+fn guarded(worker: Option<&Path>, request: &Request) -> Output {
+    match worker {
+        Some(executable) => crate::worker::request(executable, request),
+        None => catch_unwind(AssertUnwindSafe(|| perform(request))).unwrap_or_else(|_| Output {
+            json: Vec::new(),
+            error: Some("the analysis stopped unexpectedly".to_owned()),
+        }),
+    }
 }
 
-/// Lints `files` together; when that fails, each half on its own, down to
-/// the single files that cannot be analysed in full. One file with a
-/// missing import stops a whole run, and running every file alone would
-/// read their common imports once per file.
+/// Lints the request's files together; when that fails, each half on its
+/// own, down to the single files that cannot be analysed in full. One file
+/// with a missing import stops a whole run, and running every file alone
+/// would read their common imports once per file.
 fn lint_groups<'a>(
-    root: &Path,
+    worker: Option<&Path>,
+    base: &Request,
     files: &[&'a PathBuf],
-    options: &Options,
     full: &mut Vec<Output>,
     partial: &mut Vec<&'a PathBuf>,
 ) {
-    let paths: Vec<PathBuf> = files.iter().map(|rel| root.join(rel)).collect();
-    let output = guarded(|| lint(&paths, options));
+    let files_abs = files.iter().map(|rel| base.root.join(rel)).collect();
+    let output = guarded(worker, &Request { files: files_abs, ..base.clone() });
     if output.error.is_none() {
         full.push(output);
     } else if let [file] = files {
         partial.push(file);
     } else {
         let (left, right) = files.split_at(files.len() / 2);
-        lint_groups(root, left, options, full, partial);
-        lint_groups(root, right, options, full, partial);
+        lint_groups(worker, base, left, full, partial);
+        lint_groups(worker, base, right, full, partial);
     }
 }
 
 fn analyze_project(
+    analyzer: &SolAnalyzer,
     root: &Path,
     project_root: &Path,
     rels: &[PathBuf],
-    severities: &[Severity],
     out: &mut Vec<(PathBuf, CandidateMatch)>,
     notes: &mut Vec<String>,
 ) {
-    let project = Project::read(project_root);
     // What is linted is the file a path leads to. A path that leads out of
     // the scanned directory is not read.
     let mut listed: BTreeMap<PathBuf, Vec<&PathBuf>> = BTreeMap::new();
@@ -205,23 +212,25 @@ fn analyze_project(
     if targets.is_empty() {
         return;
     }
-    let mut options = Options::new(project_root.to_owned());
-    options.paths =
-        ProjectPathsConfig::new(project_root.to_owned(), &project.test, &project.script);
-    options.remappings = project.import_remappings();
-    options.include_paths = project.include_paths();
-    options.severity = Some(severities.to_vec());
-    options.boundary = Some(root.to_owned());
+    let worker = analyzer.worker.as_deref();
+    let base = Request {
+        root: root.to_owned(),
+        project: project_root.to_owned(),
+        files: Vec::new(),
+        severities: analyzer.severities.clone(),
+        syntax: false,
+    };
     let abs = |rel: &PathBuf| root.join(rel);
 
     let mut full: Vec<Output> = Vec::new();
     let mut partial: Vec<&PathBuf> = Vec::new();
-    lint_groups(root, &targets, &options, &mut full, &mut partial);
+    lint_groups(worker, &base, &targets, &mut full, &mut partial);
     let mut parsed: BTreeSet<&PathBuf> = BTreeSet::new();
     // Each file on its own again: one that does not parse must not take
     // the others' results with it.
     for rel in &partial {
-        let syntax = guarded(|| lint_syntax(&[abs(rel)], &options));
+        let syntax =
+            guarded(worker, &Request { files: vec![abs(rel)], syntax: true, ..base.clone() });
         if syntax.error.is_none() {
             parsed.insert(rel);
             full.push(syntax);

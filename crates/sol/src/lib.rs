@@ -17,3 +17,4 @@ pub mod run;
 #[allow(clippy::crate_in_macro_def)]
 pub mod sol;
 pub mod syntax_lints;
+pub mod worker;
