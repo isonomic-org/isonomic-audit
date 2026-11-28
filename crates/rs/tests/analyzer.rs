@@ -61,10 +61,14 @@ fn hits_become_candidates() {
 
     run(&analyzer, d.path(), &files);
     let notes = analyzer.notes();
-    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert_eq!(notes.len(), 3, "{notes:?}");
     assert!(notes[0].starts_with("2 Rust file(s) could not be read or parsed"), "{notes:?}");
     assert!(notes[0].ends_with("gone.rs, signer/src/broken.rs"), "{notes:?}");
-    assert!(notes[1].contains("no advisory database"), "{notes:?}");
+    assert_eq!(
+        notes[1],
+        "1 Rust file(s) are tests, benches or examples of a package and were not analysed"
+    );
+    assert!(notes[2].contains("no advisory database"), "{notes:?}");
 }
 
 #[test]
@@ -152,7 +156,12 @@ fn tests_benches_and_examples_are_left_out_beside_their_package_only() {
         "tests/it.rs",
         "odd/examples/lib.rs",
         "odd/tests/it.rs",
+        // Packages of their own that live under those names.
+        "examples/token/src/lib.rs",
+        "tests/helper/src/lib.rs",
     ];
+    write(d.path(), "examples/token/Cargo.toml", &format!("[package]\nname = \"token\"\n{on}"));
+    write(d.path(), "tests/helper/Cargo.toml", &format!("[package]\nname = \"helper\"\n{on}"));
     write(d.path(), "src/lib.rs", "#[cfg(test)]\nmod real;\n#[cfg(test)]\nmod Cargo;\n");
     for file in &files[4..] {
         write(d.path(), file, SIGNER);
@@ -160,9 +169,11 @@ fn tests_benches_and_examples_are_left_out_beside_their_package_only() {
     assert_eq!(
         run(&RsAnalyzer::default(), d.path(), &files),
         [
+            "examples/token/src/lib.rs:2 rs-unsafe-unwrap",
             "odd/examples/lib.rs:2 rs-unsafe-unwrap",
             "src/examples/prod.rs:2 rs-unsafe-unwrap",
-            "src/real.rs:2 rs-unsafe-unwrap"
+            "src/real.rs:2 rs-unsafe-unwrap",
+            "tests/helper/src/lib.rs:2 rs-unsafe-unwrap"
         ]
     );
 }
@@ -175,8 +186,7 @@ fn a_file_of_nothing_but_hits_is_cut_short_and_named() {
     assert_eq!(run(&analyzer, d.path(), &["src/lib.rs"]).len(), 200);
     assert_eq!(
         analyzer.notes(),
-        ["1 Rust file(s) had more than 200 hits of one detector; the rest were left out: \
-          src/lib.rs"]
+        ["1 Rust file(s) had more hits than are reported; the rest were left out: src/lib.rs"]
     );
 }
 
@@ -189,5 +199,42 @@ fn nothing_starts_after_the_time_budget() {
     assert_eq!(
         analyzer.notes(),
         ["1 Rust file(s) were not reached in the time allowed and were not analysed: src/lib.rs"]
+    );
+}
+
+#[test]
+fn what_the_scan_is_handed_is_bounded() {
+    use isonomic_audit_rs::analyzer::MAX_CANDIDATES;
+    let d = tempfile::tempdir().unwrap();
+    // 200 hits a file, each beside a very long line.
+    let long = "x".repeat(100_000);
+    let body = format!("fn f() {{\n{}}}\n", "    1 ^ 1;\n".repeat(200));
+    let count = MAX_CANDIDATES / 200 + 2;
+    let names: Vec<String> = (0..count).map(|i| format!("src/f{i:04}.rs")).collect();
+    for name in &names {
+        write(d.path(), name, &format!("// {long}\n{body}"));
+    }
+    let files: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
+    let analyzer = RsAnalyzer::default();
+    let out = analyzer.analyze(d.path(), &files);
+    assert_eq!(out.len(), MAX_CANDIDATES);
+    assert!(out.iter().all(|(_, c)| c.snippet.len() < 2_500), "long lines are cut");
+    assert_eq!(
+        analyzer.notes(),
+        ["2 Rust file(s) were not analysed: the project already has too many candidates: \
+          src/f0100.rs, src/f0101.rs"]
+    );
+}
+
+#[test]
+fn a_worker_that_cannot_start_is_said_once() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "src/a.rs", SIGNER);
+    write(d.path(), "src/b.rs", SIGNER);
+    let analyzer = RsAnalyzer::default().with_worker(Some(PathBuf::from("/nonexistent/worker")));
+    assert!(run(&analyzer, d.path(), &["src/a.rs", "src/b.rs"]).is_empty());
+    assert_eq!(
+        analyzer.notes(),
+        ["2 Rust file(s) were not analysed: the analysis could not be started: src/a.rs, src/b.rs"]
     );
 }

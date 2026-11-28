@@ -272,6 +272,9 @@ impl S { #[cfg(test)] fn d(x: Option<u8>) -> u8 { x.unwrap() } }
         let hits = found(&format!("#[{cfg}]\n{unwrap}"));
         assert_eq!(!hits.is_empty(), compiled, "{cfg}");
     }
+    // A predicate nested out of reach is not known, so it is compiled.
+    let deep = format!("#[cfg({}test{})]\n{unwrap}", "not(".repeat(4_000), ")".repeat(4_000));
+    assert_eq!(found(&deep), ["unsafe-unwrap:2"]);
     // A file that is a test module as a whole.
     assert!(found("#![cfg(test)]\nfn f(x: Option<u8>) -> u8 { x.unwrap() }").is_empty());
     // An item nested in a body is not part of that body.
@@ -298,5 +301,17 @@ fn hits_of_one_detector_in_one_file_are_capped() {
         [(2, 6)]
     );
     assert_eq!(lines("fn f() {\n    unsafe {\n        g()\n    };\n}"), [(2, 4)]);
+    // An attribute is part of what it is on.
+    let attributed = "fn f(x: Option<u8>) -> u8 {\n    #[allow(x)]\n    x\n        .unwrap()\n}";
+    assert_eq!(lines(attributed), [(2, 4)]);
+    let nested = "fn f(x: Option<u8>) -> u8 {\n    g(1)[0]\n        .h?\n        .unwrap()\n}";
+    assert_eq!(lines(nested), [(2, 4)]);
+    assert_eq!(lines("fn f() {\n    assert!(\n        true\n    );\n}"), [(2, 4)]);
+    assert_eq!(
+        lines(
+            "fn f(a: u8) {\n    let _ = 1 ^ {\n        a\n    };\n    let _ = 1 ^ if a > 0 { 1 } else {\n        2\n    };\n}"
+        ),
+        [(2, 4), (5, 7)]
+    );
     assert!(!check("fn f() { 1 ^ 1; }").unwrap().capped);
 }

@@ -40,7 +40,7 @@ the detectors C8 runs on the compiled program, and read by
 
 At most 200 hits of one detector are reported for one file, and at most
 20,000 candidates for one project; the notes name the files that had more
-or were not reached.
+or were not reached. A snippet shows at most 400 bytes of a line.
 
 ## Known vulnerabilities
 
@@ -59,13 +59,15 @@ under the scanned directory, up to 4 MiB. A path that leads outside it,
 by a symbolic link included, is not read. Each batch of files is analysed
 in a process of its own, a copy of the scan's executable, which answers
 file by file and may run for 60 seconds; the parser walks a syntax tree by
-recursion, so a file can be written to end the process that reads it. Such
-a file costs itself only: what was answered before it is kept, the files
-after it go to a new process, and it is named in the notes with the files
-that do not parse. The analyzer as a whole stops after 10 minutes on one
-project, and the notes name the files it did not reach, so enough slow
-files can keep later ones from being read, never silently. The process's
-memory is not limited beyond what the size of a file allows.
+recursion, so a file can be written to end the process that reads it. What
+was answered before a run ended is kept, and the next run starts at the
+file the last one was on. A file that ends a run it is first in is left
+out and named in the notes with the files that do not parse, so such a
+file costs itself and up to two runs' time. The analyzer as a whole stops
+after 10 minutes on one project, and the notes name the files it did not
+reach: enough slow files can keep later ones from being read, never
+silently. The process's memory is not limited beyond what the size of a
+file allows.
 
 ## Tests
 

@@ -12,6 +12,8 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// A regular file's bytes, if there are at most `cap` of them.
@@ -80,10 +82,15 @@ pub fn run(
     };
     let writer = std::thread::spawn(move || stdin.write_all(&input));
     // Returning drops the pipe, so a run that writes on finds it closed.
-    let reader = std::thread::spawn(move || {
-        let mut output = Vec::new();
-        let _ = stdout.take(max_output + 1).read_to_end(&mut output);
-        output
+    let over = Arc::new(AtomicBool::new(false));
+    let reader = std::thread::spawn({
+        let over = over.clone();
+        move || {
+            let mut output = Vec::new();
+            let _ = stdout.take(max_output + 1).read_to_end(&mut output);
+            over.store(output.len() as u64 > max_output, Ordering::Relaxed);
+            output
+        }
     });
 
     let deadline = Instant::now() + time_limit;
@@ -91,8 +98,7 @@ pub fn run(
         match child.try_wait() {
             Ok(Some(status)) => break status.code(),
             Ok(None) if Instant::now() < deadline => {
-                if reader.is_finished() {
-                    // Nothing reads it any more: it wrote too much.
+                if over.load(Ordering::Relaxed) {
                     let _ = child.kill();
                 }
                 std::thread::sleep(Duration::from_millis(5));

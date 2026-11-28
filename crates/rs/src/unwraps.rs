@@ -110,18 +110,31 @@ impl Constants {
     /// C8's rule for a constant initializer. `value` is the last value
     /// met on the way, which is what C8 keeps for the local.
     fn is_constant(&self, expr: &syn::Expr, value: &mut Option<Constant>) -> bool {
+        self.constant_within(expr, value, 32)
+    }
+
+    /// An initializer nested past `depth` levels is not taken for one:
+    /// each level evaluates what is under it.
+    fn constant_within(
+        &self,
+        expr: &syn::Expr,
+        value: &mut Option<Constant>,
+        depth: usize,
+    ) -> bool {
+        let Some(depth) = depth.checked_sub(1) else { return false };
         if let Some(v) = evaluate(expr) {
             *value = Some(v);
             return true;
         }
         match expr {
-            syn::Expr::Paren(p) => self.is_constant(&p.expr, value),
-            syn::Expr::Array(a) => a.elems.iter().all(|e| self.is_constant(e, value)),
+            syn::Expr::Paren(p) => self.constant_within(&p.expr, value, depth),
+            syn::Expr::Array(a) => a.elems.iter().all(|e| self.constant_within(e, value, depth)),
             syn::Expr::Binary(b) => {
-                self.is_constant(&b.left, value) && self.is_constant(&b.right, value)
+                self.constant_within(&b.left, value, depth)
+                    && self.constant_within(&b.right, value, depth)
             }
-            syn::Expr::Cast(c) => self.is_constant(&c.expr, value),
-            syn::Expr::Field(f) => self.is_constant(&f.base, value),
+            syn::Expr::Cast(c) => self.constant_within(&c.expr, value, depth),
+            syn::Expr::Field(f) => self.constant_within(&f.base, value, depth),
             syn::Expr::Lit(_) => true,
             syn::Expr::Path(p) if p.qself.is_none() => {
                 let last = p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
@@ -130,11 +143,13 @@ impl Constants {
                     || is_const_name(&last)
                     || local(expr).is_some_and(|n| self.found.contains_key(&n))
             }
-            syn::Expr::Repeat(r) => self.is_constant(&r.expr, value),
-            syn::Expr::Struct(s) => s.fields.iter().all(|f| self.is_constant(&f.expr, value)),
+            syn::Expr::Repeat(r) => self.constant_within(&r.expr, value, depth),
+            syn::Expr::Struct(s) => {
+                s.fields.iter().all(|f| self.constant_within(&f.expr, value, depth))
+            }
             syn::Expr::Call(c) => {
-                self.is_constant(&c.func, value)
-                    && c.args.iter().all(|a| self.is_constant(a, value))
+                self.constant_within(&c.func, value, depth)
+                    && c.args.iter().all(|a| self.constant_within(a, value, depth))
             }
             _ => false,
         }
@@ -395,7 +410,7 @@ impl Checks {
         }) {
             return;
         }
-        self.hits.node(id, call);
+        self.hits.call(id, call);
     }
 }
 

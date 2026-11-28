@@ -49,6 +49,9 @@ pub struct Answer {
     pub unread: bool,
     /// More hits than are reported ([`source::MAX_HITS`] a detector).
     pub capped: bool,
+    /// A test, a bench or an example of a package, which is not read.
+    #[serde(default)]
+    pub left_out: bool,
 }
 
 /// Whether a file is one the analyzer reads.
@@ -62,19 +65,24 @@ fn is_source(rel: &Path) -> bool {
 }
 
 /// Whether the file is a test, a bench or an example of a package: under
-/// a directory of that name beside the package's `Cargo.toml`, and not
-/// where that manifest says its library or a binary is. C8 sees what a
-/// plain build compiles, which leaves those out. `src/examples/` is not
-/// one.
+/// a directory of that name at the top of the package the file belongs
+/// to, whose manifest does not place its library or a binary there. C8
+/// sees what a plain build compiles, which leaves those out. The package
+/// is the nearest directory above the file with a `Cargo.toml`, so
+/// `src/examples/` is not one, nor is a package that lives under
+/// `examples/`.
 fn beside_package(root: &Path, rel: &Path) -> bool {
-    rel.ancestors().skip(1).any(|dir| {
-        let Some(name) = dir.file_name().and_then(|n| n.to_str()) else { return false };
-        matches!(name, "tests" | "benches" | "examples")
-            && dir
-                .parent()
-                .and_then(|package| text(root, &package.join("Cargo.toml")))
-                .is_some_and(|manifest| manifest::leaves_out(&manifest, name))
-    })
+    let Some(package) =
+        rel.ancestors().skip(1).find(|dir| root.join(dir).join("Cargo.toml").exists())
+    else {
+        return false;
+    };
+    let top = rel.strip_prefix(package).ok().and_then(|inner| inner.components().next());
+    let Some(name) = top.and_then(|c| c.as_os_str().to_str()) else { return false };
+    matches!(name, "tests" | "benches" | "examples")
+        && rel.strip_prefix(package).is_ok_and(|inner| inner.components().count() > 1)
+        && text(root, &package.join("Cargo.toml"))
+            .is_some_and(|manifest| manifest::leaves_out(&manifest, name))
 }
 
 fn text(root: &Path, rel: &Path) -> Option<String> {
@@ -115,9 +123,13 @@ pub fn answer(
             None => Vec::new(),
         };
         Answer { hits, ..Answer::default() }
-    } else if is_source(rel) && !beside_package(root, rel) {
+    } else if is_source(rel) && beside_package(root, rel) {
+        Answer { left_out: true, ..Answer::default() }
+    } else if is_source(rel) {
         match source::check(&text) {
-            Ok(checked) => Answer { hits: checked.hits, capped: checked.capped, unread: false },
+            Ok(checked) => {
+                Answer { hits: checked.hits, capped: checked.capped, ..Answer::default() }
+            }
             Err(_) => unread,
         }
     } else {
@@ -146,18 +158,17 @@ pub fn serve() -> i32 {
 
 /// The batch, in a process of `executable` that may run for `time_limit`:
 /// the answers it gave before it ended, which are all of them when it
-/// ended well.
-pub fn request(executable: &Path, request: &Request, time_limit: Duration) -> Vec<Answer> {
-    let Ok(body) = serde_json::to_vec(request) else { return Vec::new() };
-    let Some(outcome) = run(executable, ARGUMENT, body, time_limit, MAX_OUTPUT_BYTES) else {
-        return Vec::new();
-    };
+/// ended well. `None` when the process could not be started.
+pub fn request(executable: &Path, request: &Request, time_limit: Duration) -> Option<Vec<Answer>> {
+    let body = serde_json::to_vec(request).ok()?;
+    let outcome = run(executable, ARGUMENT, body, time_limit, MAX_OUTPUT_BYTES)?;
     // A last line without its end was cut off.
     let whole = outcome.output.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-    outcome.output[..whole]
+    let answers = outcome.output[..whole]
         .split(|b| *b == b'\n')
         .filter(|line| !line.is_empty())
         .map_while(|line| serde_json::from_slice(line).ok())
         .take(request.files.len())
-        .collect()
+        .collect();
+    Some(answers)
 }

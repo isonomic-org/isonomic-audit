@@ -73,35 +73,64 @@ impl Hits {
         }
     }
 
-    /// A hit on any other node.
-    pub(crate) fn node(&mut self, id: &'static str, node: &impl Spanned) {
+    /// A hit on a method call.
+    pub(crate) fn call(&mut self, id: &'static str, call: &syn::ExprMethodCall) {
         if self.room(id) {
-            let span = node.span();
-            self.found.push(Hit::new(id, span.start().line as u32, span.end().line as u32));
+            let first = match call.attrs.first() {
+                Some(attr) => line(attr.pound_token.span.start()),
+                None => first_line(&call.receiver),
+            };
+            self.found.push(Hit::new(id, first, line(call.paren_token.span.close().end())));
+        }
+    }
+
+    /// A hit on a macro call.
+    fn mac(&mut self, id: &'static str, mac: &syn::Macro) {
+        if self.room(id) {
+            let first = match (&mac.path.leading_colon, mac.path.segments.first()) {
+                (None, Some(segment)) => line(segment.ident.span().start()),
+                _ => line(mac.path.span().start()),
+            };
+            let last = line(mac.delimiter.span().close().end());
+            self.found.push(Hit::new(id, first, last));
         }
     }
 }
 
-/// The line an expression starts on. Asking a long chain of operators for
-/// its span reads the whole chain; its first operand is found by walking
-/// down its left side.
+fn line(at: proc_macro2::LineColumn) -> u32 {
+    at.line as u32
+}
+
+/// The line an expression starts on. Asking an expression for its span
+/// reads all of it, which for a long chain of operators or a large block
+/// is the cost of the file again for every hit; the ends are found by
+/// walking down its sides instead. An expression with attributes, or of a
+/// kind not listed, is asked for its span.
 fn first_line(mut expr: &syn::Expr) -> u32 {
     use syn::Expr::*;
     loop {
         expr = match expr {
-            Binary(e) => &e.left,
-            MethodCall(e) => &e.receiver,
-            Field(e) => &e.base,
-            Try(e) => &e.expr,
-            Index(e) => &e.expr,
-            Call(e) => &e.func,
-            Cast(e) => &e.expr,
-            Assign(e) => &e.left,
-            Unsafe(e) if e.attrs.is_empty() => return e.unsafe_token.span.start().line as u32,
-            Paren(e) if e.attrs.is_empty() => {
-                return e.paren_token.span.open().start().line as u32;
+            Binary(e) if e.attrs.is_empty() => &e.left,
+            MethodCall(e) if e.attrs.is_empty() => &e.receiver,
+            Field(e) if e.attrs.is_empty() => &e.base,
+            Try(e) if e.attrs.is_empty() => &e.expr,
+            Index(e) if e.attrs.is_empty() => &e.expr,
+            Call(e) if e.attrs.is_empty() => &e.func,
+            Cast(e) if e.attrs.is_empty() => &e.expr,
+            Assign(e) if e.attrs.is_empty() => &e.left,
+            Unsafe(e) if e.attrs.is_empty() => return line(e.unsafe_token.span.start()),
+            Paren(e) if e.attrs.is_empty() => return line(e.paren_token.span.open().start()),
+            Block(e) if e.attrs.is_empty() && e.label.is_none() => {
+                return line(e.block.brace_token.span.open().start());
             }
-            other => return other.span().start().line as u32,
+            Lit(e) if e.attrs.is_empty() => return line(e.lit.span().start()),
+            If(e) if e.attrs.is_empty() => return line(e.if_token.span.start()),
+            Match(e) if e.attrs.is_empty() => return line(e.match_token.span.start()),
+            Reference(e) if e.attrs.is_empty() => return line(e.and_token.span.start()),
+            Tuple(e) if e.attrs.is_empty() => return line(e.paren_token.span.open().start()),
+            Array(e) if e.attrs.is_empty() => return line(e.bracket_token.span.open().start()),
+            Return(e) if e.attrs.is_empty() => return line(e.return_token.span.start()),
+            other => return line(other.span().start()),
         }
     }
 }
@@ -113,13 +142,29 @@ fn last_line(mut expr: &syn::Expr) -> u32 {
         expr = match expr {
             Binary(e) => &e.right,
             Assign(e) => &e.right,
-            MethodCall(e) => return e.paren_token.span.close().end().line as u32,
-            Call(e) => return e.paren_token.span.close().end().line as u32,
-            Index(e) => return e.bracket_token.span.close().end().line as u32,
-            Paren(e) => return e.paren_token.span.close().end().line as u32,
-            Unsafe(e) => return e.block.brace_token.span.close().end().line as u32,
-            Try(e) => return e.question_token.span.end().line as u32,
-            other => return other.span().end().line as u32,
+            Reference(e) => &e.expr,
+            Unary(e) => &e.expr,
+            Closure(e) => &e.body,
+            Return(syn::ExprReturn { expr: Some(e), .. }) => e,
+            MethodCall(e) => return line(e.paren_token.span.close().end()),
+            Call(e) => return line(e.paren_token.span.close().end()),
+            Index(e) => return line(e.bracket_token.span.close().end()),
+            Paren(e) => return line(e.paren_token.span.close().end()),
+            Tuple(e) => return line(e.paren_token.span.close().end()),
+            Array(e) => return line(e.bracket_token.span.close().end()),
+            Unsafe(e) => return line(e.block.brace_token.span.close().end()),
+            Block(e) => return line(e.block.brace_token.span.close().end()),
+            Match(e) => return line(e.brace_token.span.close().end()),
+            Struct(e) => return line(e.brace_token.span.close().end()),
+            Macro(e) => return line(e.mac.delimiter.span().close().end()),
+            If(e) => match &e.else_branch {
+                Some((_, otherwise)) => otherwise,
+                None => return line(e.then_branch.brace_token.span.close().end()),
+            },
+            Try(e) => return line(e.question_token.span.end()),
+            Lit(e) => return line(e.lit.span().end()),
+            Field(e) => return line(e.member.span().end()),
+            other => return line(other.span().end()),
         }
     }
 }
@@ -136,15 +181,13 @@ fn is_test(attrs: &[syn::Attribute]) -> bool {
 }
 
 /// What a `cfg` predicate comes to in a plain build, where `test` is
-/// off and nothing else is known.
-fn evaluate(predicate: &syn::Meta) -> Option<bool> {
+/// off and nothing else is known. A predicate nested past `depth` levels
+/// is not known either.
+fn evaluate(predicate: &syn::Meta, depth: usize) -> Option<bool> {
+    type Parts = syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>;
     let each = |list: &syn::MetaList| -> Option<Vec<Option<bool>>> {
-        let parts = list
-            .parse_args_with(
-                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
-            )
-            .ok()?;
-        Some(parts.iter().map(evaluate).collect())
+        let parts = list.parse_args_with(Parts::parse_terminated).ok()?;
+        Some(parts.iter().map(|part| evaluate(part, depth.checked_sub(1)?)).collect())
     };
     match predicate {
         syn::Meta::Path(path) if path.is_ident("test") => Some(false),
@@ -179,7 +222,7 @@ fn is_uncompiled(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|attr| {
         let path = attr.path();
         if path.is_ident("cfg") {
-            return attr.parse_args::<syn::Meta>().is_ok_and(|p| evaluate(&p) == Some(false));
+            return attr.parse_args::<syn::Meta>().is_ok_and(|p| evaluate(&p, 8) == Some(false));
         }
         let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
         matches!(
@@ -274,13 +317,13 @@ impl Walk {
             return;
         }
         if ASSERTS.iter().any(|name| mac.path.is_ident(name)) {
-            self.hits.node(ASSERT_VIOLATION, mac);
+            self.hits.mac(ASSERT_VIOLATION, mac);
         }
         // C8 looks at macro calls that are expressions; a `panic!(..);`
         // statement is one here too (docs/rs-not-ported.md).
         let _ = expression;
         if self.result_fns > 0 && mac.path.is_ident("panic") {
-            self.hits.node(AVOID_PANIC_ERROR, mac);
+            self.hits.mac(AVOID_PANIC_ERROR, mac);
         }
     }
 }

@@ -16,13 +16,19 @@ tree gives. This file says where the two can differ.
   is treated as not compiled; so is a file that opens with
   `#![cfg(test)]`. Every other `cfg` is treated as compiled:
   `cfg(any(test, ..))`, `cfg(not(test))`, `cfg_attr(test, ..)`, features
-  and targets. The file of a module declared `#[cfg(test)] mod name;` is
+  and targets, and a predicate nested more than eight levels deep.
+  `assert-violation` and `avoid-panic-error` also keep C8's own rule for
+  a test item, which is wider: any attribute on an item with `test` among
+  its arguments, `cfg_attr(test, ..)` included. The file of a module declared `#[cfg(test)] mod name;` is
   read as compiled, since one file is not allowed to decide whether
   another is read; C8 would not see it.
 - **Tests, benches and examples of a package are not read**: files under
   a directory of that name beside the `Cargo.toml` of a package, unless
   that manifest places its library or a binary there. A plain build does
-  not compile them.
+  not compile them. The package is the nearest directory above the file
+  with a `Cargo.toml`. A file a module reaches with `#[path]` from
+  outside those directories is left out all the same; the notes count the
+  files left out.
 - **Names stand in for resolution.** A local variable is known by its
   name, so a shadowed name is taken for the same variable. A path written
   in capitals (`MAX_SUPPLY`) is taken for a constant.

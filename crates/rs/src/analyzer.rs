@@ -17,7 +17,6 @@ use isonomic_audit_core::registry::{MatcherGate, NoiseTier, ProjectAnalyzer};
 
 use crate::detectors::{Hit, Severity, detector};
 use crate::manifest::Advisories;
-use crate::source::MAX_HITS;
 use crate::worker::{Answer, BATCH, MAX_SOURCE_BYTES, Request, TIME_LIMIT, answer, wanted};
 
 /// The prefix of every slug the analyzer produces.
@@ -72,23 +71,26 @@ impl RsAnalyzer {
         self
     }
 
-    /// The answers for the first files of `batch`: all of them, unless
-    /// one ended the run or the time ran out.
+    /// The answers for the first files of the request: all of them,
+    /// unless one ended the run or the time ran out. `None` when the run
+    /// could not be started.
     fn answers(
         &self,
         request: &Request,
         time_limit: Duration,
         advisories: &mut Option<Advisories>,
-    ) -> Vec<Answer> {
+    ) -> Option<Vec<Answer>> {
         match &self.worker {
             Some(executable) => crate::worker::request(executable, request, time_limit),
-            None => request
-                .files
-                .iter()
-                .map_while(|rel| {
-                    catch_unwind(AssertUnwindSafe(|| answer(request, rel, advisories))).ok()
-                })
-                .collect(),
+            None => Some(
+                request
+                    .files
+                    .iter()
+                    .map_while(|rel| {
+                        catch_unwind(AssertUnwindSafe(|| answer(request, rel, advisories))).ok()
+                    })
+                    .collect(),
+            ),
         }
     }
 }
@@ -118,7 +120,9 @@ impl ProjectAnalyzer for RsAnalyzer {
 
     fn analyze(&self, root: &Path, files: &[PathBuf]) -> Vec<(PathBuf, CandidateMatch)> {
         let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
-        let files: Vec<PathBuf> = files.iter().filter(|f| wanted(f)).cloned().collect();
+        // A path that is not text cannot be handed to the worker.
+        let (files, unnamed): (Vec<PathBuf>, Vec<PathBuf>) =
+            files.iter().filter(|f| wanted(f)).cloned().partition(|f| f.to_str().is_some());
         let mut notes = Vec::new();
         let base = Request {
             root: root.clone(),
@@ -128,37 +132,45 @@ impl ProjectAnalyzer for RsAnalyzer {
         let deadline = Instant::now() + self.budget.unwrap_or(TIME_BUDGET);
         // In this process a file that panics is caught one at a time.
         let size = if self.worker.is_some() { BATCH } else { 1 };
-        let (mut unread, mut capped) = (Vec::new(), Vec::new());
+        let (mut unread, mut capped, mut left_out) = (unnamed, Vec::new(), 0);
         let mut advisories = None;
         let mut out = Vec::new();
         let mut next = 0;
         let mut stopped = None;
-        while next < files.len() {
+        'runs: while next < files.len() {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 stopped = Some("were not reached in the time allowed and were not analysed");
                 break;
             }
-            if out.len() >= MAX_CANDIDATES {
-                stopped = Some("were not analysed: the project already has too many candidates");
-                break;
-            }
             let batch = &files[next..files.len().min(next + size)];
             let request = Request { files: batch.to_vec(), ..base.clone() };
-            let answers = self.answers(&request, left.min(TIME_LIMIT), &mut advisories);
+            let Some(answers) = self.answers(&request, left.min(TIME_LIMIT), &mut advisories)
+            else {
+                stopped = Some("were not analysed: the analysis could not be started");
+                break;
+            };
             let answered = answers.len();
             for (rel, answer) in batch.iter().zip(answers) {
+                if out.len() >= MAX_CANDIDATES {
+                    stopped =
+                        Some("were not analysed: the project already has too many candidates");
+                    break 'runs;
+                }
                 if answer.unread {
                     unread.push(rel.clone());
                 }
-                if answer.capped {
+                left_out += usize::from(answer.left_out);
+                let fitted = candidates(&root, rel, answer.hits, &mut out);
+                if answer.capped || !fitted {
                     capped.push(rel.clone());
                 }
-                candidates(&root, rel, answer.hits, &mut out);
+                next += 1;
             }
-            next += answered;
-            // The file after the last answer is the one that ended the run.
-            if answered < batch.len() {
+            // A run that ended early is taken up again from the file it
+            // was on. The file that gets nowhere a second time, at the
+            // head of its own run, is the one that ends runs.
+            if answered == 0 {
                 unread.push(files[next].clone());
                 next += 1;
             }
@@ -173,11 +185,14 @@ impl ProjectAnalyzer for RsAnalyzer {
         if let Some(why) = stopped {
             notes.push(listed(&files[next..], why));
         }
-        if !capped.is_empty() {
-            notes.push(listed(
-                &capped,
-                &format!("had more than {MAX_HITS} hits of one detector; the rest were left out"),
+        if left_out > 0 {
+            notes.push(format!(
+                "{left_out} Rust file(s) are tests, benches or examples of a package and were \
+                 not analysed"
             ));
+        }
+        if !capped.is_empty() {
+            notes.push(listed(&capped, "had more hits than are reported; the rest were left out"));
         }
         if self.advisory_db.is_none() && files.iter().any(|f| f.ends_with("Cargo.lock")) {
             notes.push(format!(
@@ -202,31 +217,48 @@ impl ProjectAnalyzer for RsAnalyzer {
     }
 }
 
-/// One file's hits as candidates. The file is read once, and its lines
-/// found once, however many hits it has.
-fn candidates(root: &Path, rel: &Path, hits: Vec<Hit>, out: &mut Vec<(PathBuf, CandidateMatch)>) {
+/// The most of one line a snippet shows.
+const MAX_LINE_BYTES: usize = 400;
+
+/// One file's hits as candidates, up to [`MAX_CANDIDATES`] in `out`;
+/// whether all of them fitted. The file is read once, and its lines found
+/// once, however many hits it has.
+fn candidates(
+    root: &Path,
+    rel: &Path,
+    hits: Vec<Hit>,
+    out: &mut Vec<(PathBuf, CandidateMatch)>,
+) -> bool {
     if hits.is_empty() {
-        return;
+        return true;
     }
     let text = read_inside(root, &root.join(rel), MAX_SOURCE_BYTES)
         .map(|bytes| String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
         .unwrap_or_default();
-    let starts: Vec<usize> =
-        std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
-    for hit in hits {
-        // The line with two lines either side, as the matchers cut it.
-        let line = (hit.line as usize).saturating_sub(1).min(starts.len() - 1);
-        let end = match starts.get(line + 3) {
-            Some(start) => start - 1,
-            None => text.len(),
-        };
-        let snippet = &text[starts[line.saturating_sub(2)]..end];
+    let lines: Vec<&str> = text.split('\n').collect();
+    let room = MAX_CANDIDATES.saturating_sub(out.len());
+    let fitted = hits.len() <= room;
+    for hit in hits.into_iter().take(room) {
+        // The line with two lines either side, as the matchers cut it,
+        // each line no longer than a reader would follow.
+        let at = (hit.line as usize).saturating_sub(1).min(lines.len() - 1);
+        let shown: Vec<&str> = lines[at.saturating_sub(2)..lines.len().min(at + 3)]
+            .iter()
+            .map(|line| {
+                let mut end = line.len().min(MAX_LINE_BYTES);
+                while !line.is_char_boundary(end) {
+                    end -= 1;
+                }
+                &line[..end]
+            })
+            .collect();
         // A hit on a whole block is anchored to its first lines.
-        let lines: Vec<u32> = (hit.line..=hit.end_line).take(20).collect();
+        let numbers: Vec<u32> = (hit.line..=hit.end_line).take(20).collect();
         let slug = format!("{PREFIX}{}", hit.detector);
         out.push((
             rel.to_owned(),
-            CandidateMatch::new(&slug, &lines, snippet.to_owned(), &hit.message),
+            CandidateMatch::new(&slug, &numbers, shown.join("\n"), &hit.message),
         ));
     }
+    fitted
 }
