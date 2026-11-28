@@ -76,12 +76,15 @@ impl Serialize for Num {
             return serializer.serialize_none();
         }
         if v.fract() == 0.0 && v.abs() < INTEGER_LIMIT {
-            if v >= 0.0 && v <= u64::MAX as f64 {
+            // `u64::MAX as f64` is 2^64, which does not fit: strictly below.
+            if v >= 0.0 && v < u64::MAX as f64 {
                 return serializer.serialize_u64(v as u64);
             }
-            if v >= i64::MIN as f64 {
+            if v < 0.0 && v >= i64::MIN as f64 {
                 return serializer.serialize_i64(v as i64);
             }
+            // Whole numbers past the integer types keep their value as a
+            // float (R1 prints the digits; the number read back is equal).
         }
         serializer.serialize_f64(v)
     }
@@ -102,6 +105,17 @@ mod tests {
         assert_eq!(serde_json::to_string(&Num(5000.0)).unwrap(), "5000");
         assert_eq!(serde_json::to_string(&Num(-3.0)).unwrap(), "-3");
         assert_eq!(serde_json::to_string(&Num(0.0)).unwrap(), "0");
+    }
+
+    #[test]
+    fn whole_numbers_past_the_integer_types_keep_their_value() {
+        for v in [1e20, 18446744073709551616.0, -1e20, 9.2e18, -9.3e18] {
+            let text = serde_json::to_string(&Num(v)).unwrap();
+            let back: Num = serde_json::from_str(&text).unwrap();
+            assert_eq!(back.0, v, "{text}");
+            let via_value = serde_json::to_value(Num(v)).unwrap().to_string();
+            assert_eq!(serde_json::from_str::<Num>(&via_value).unwrap().0, v, "{via_value}");
+        }
     }
 
     #[test]
