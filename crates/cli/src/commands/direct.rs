@@ -155,10 +155,18 @@ pub fn run(o: Options) -> Result<i32> {
         return Ok(1);
     }
     // A budget stop that leaves changed files uninvestigated is never a
-    // clean review. One that trips on the last batch left nothing out.
-    let stopped = if let Some((limit, actual)) = out.token_limit_reached {
-        Some(format!("the token limit ({actual} of {limit} tokens)"))
-    } else if let Some((limit, actual)) = out.cost_limit_reached {
+    // clean review. A cost or duration limit that trips on the last batch
+    // left nothing out; the token limit also cuts batches in flight short,
+    // so it always counts.
+    if let Some((limit, actual)) = out.token_limit_reached {
+        eprintln!();
+        eprintln!(
+            "{}Stopped at the token limit ({actual} of {limit} tokens); the investigation was cut short — exiting 1.{r}",
+            RED()
+        );
+        return Ok(1);
+    }
+    let stopped = if let Some((limit, actual)) = out.cost_limit_reached {
         Some(format!("the cost limit (${actual:.2} of ${limit:.2})"))
     } else {
         out.duration_limit_reached.map(|d| format!("the duration limit ({}s)", d.as_secs()))

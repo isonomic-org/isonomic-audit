@@ -20,7 +20,9 @@ for (const m of createDefaultRegistry().getAll()) {
   for (const p of m.filePatterns) patterns.add(p);
   for (const p of m.requires?.sentinelFiles ?? []) patterns.add(p);
 }
-for (const p of IGNORE_DIRS) patterns.add(p);
+// R1 ignores its own data directory; the port ignores ours in its place.
+const own = `.${projectName("R1")}/`;
+for (const p of IGNORE_DIRS) patterns.add(p.replace(own, ".isonomic-audit/"));
 for (const p of [
   "*", ".*", "*.*", "?", "??.js", "a/**", "**", "**/*", "a/**/b", "**/a/**/b/**", "a/*/b",
   "[abc]", "[!a]x", "[^a]x", "[a-c]?", "[[:alpha:]]*", "x[", "\\*a", "a\\[b]", "@(a|b).js",

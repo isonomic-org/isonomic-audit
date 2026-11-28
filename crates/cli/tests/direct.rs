@@ -236,6 +236,14 @@ async fn a_budget_stop_exits_1() {
     let (code, s) = cli(&repo, &args).await;
     assert_eq!(code, 1, "{s}");
     assert!(s.contains("Stopped at the token limit"), "{s}");
-    assert!(s.contains("before every file was investigated"), "{s}");
+    assert!(s.contains("the investigation was cut short"), "{s}");
+    assert!(!s.contains("No findings."), "{s}");
+
+    // The cap tripping inside the only batch is not a clean review either.
+    let server = FakeServer::start(vec![clean("src/a.ts"), no_refusal()]).await;
+    let (_d, repo) = repo(&server.base_url);
+    let (code, s) = cli(&repo, &["process", "--files", "src/a.ts", "--max-tokens", "50"]).await;
+    assert_eq!(code, 1, "{s}");
+    assert!(s.contains("Stopped at the token limit"), "{s}");
     assert!(!s.contains("No findings."), "{s}");
 }

@@ -28,6 +28,9 @@ Newest first.
 - `revalidate --fail-on <severity>` exits 1 while a finding at or above it
   is standing (not false positive, fixed or duplicate); `revalidate
   --public` logs counts only.
+- In direct mode a token-limit stop always exits 1; a cost or duration
+  stop exits 1 when files were left uninvestigated.
+- Deferred to Milestone 4: budget flags on `revalidate`.
 - Deferred: `--output human|json|jsonl`. R1 has it on its guided-setup
   commands only, which are Milestone 6.
 
