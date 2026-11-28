@@ -284,6 +284,46 @@ fn git_does_not_run_repo_hooks_or_config_commands() {
     assert!(!marker.exists(), "a repo-configured command ran");
 }
 
+/// A repository config that re-allows a transport and names a command as
+/// its promisor remote: a missing object must not make git fetch.
+#[cfg(unix)]
+#[test]
+fn git_never_fetches_a_missing_object() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = tree();
+    git(&t.root, &["init", "-q"]);
+    git(&t.root, &["add", "src"]);
+    git(&t.root, &["commit", "-q", "-m", "c"]);
+    let blob = Command::new("git")
+        .arg("-C")
+        .arg(&t.root)
+        .args(["rev-parse", "HEAD:src/app.ts"])
+        .output()
+        .unwrap();
+    let blob = String::from_utf8(blob.stdout).unwrap().trim().to_owned();
+    fs::remove_file(t.root.join(".git/objects").join(&blob[..2]).join(&blob[2..])).unwrap();
+    let marker = t.outside.join("ran");
+    let script = t.root.join("evil.sh");
+    fs::write(&script, format!("#!/bin/sh\ntouch {}\n", marker.display())).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let cfg = format!(
+        "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tpartialClone = origin\n\
+         [remote \"origin\"]\n\turl = ext::{}\n\tpromisor = true\n\
+         [protocol \"ext\"]\n\tallow = always\n",
+        script.display()
+    );
+    fs::write(t.root.join(".git/config"), cfg).unwrap();
+    let tb = tb(&t);
+    for (name, input) in [
+        ("git_show", json!({"rev": "HEAD", "path": "src/app.ts"})),
+        ("git_blame", json!({"path": "src/app.ts", "start": 1, "end": 2})),
+        ("git_log", json!({"path": "src"})),
+    ] {
+        let _ = tb.call(name, &input);
+    }
+    assert!(!marker.exists(), "git ran the promisor remote's command");
+}
+
 /// A root with no `.git` of its own that carries the files of a repository
 /// (HEAD, config, objects, refs) as ordinary content: git must not adopt
 /// it, or its config would be the checkout's to write.
