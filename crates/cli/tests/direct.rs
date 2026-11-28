@@ -182,3 +182,27 @@ async fn creates_an_undeclared_project() {
     assert!(s.contains("Auto-created project at"), "{s}");
     assert!(repo.join(".isonomic-audit/data/side/files/x.ts.json").exists());
 }
+
+/// A budget that stops the run before every file was investigated is not
+/// a clean review: exit 1 even though nothing was found.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_budget_stop_exits_1() {
+    let server = FakeServer::start(vec![clean("src/a.ts"), no_refusal()]).await;
+    let (_d, repo) = repo(&server.base_url);
+    let args = [
+        "process",
+        "--files",
+        "src/a.ts,src/b.ts",
+        "--concurrency",
+        "1",
+        "--batch-size",
+        "1",
+        "--max-tokens",
+        "50",
+    ];
+    let (code, s) = cli(&repo, &args).await;
+    assert_eq!(code, 1, "{s}");
+    assert!(s.contains("Stopped at the token limit"), "{s}");
+    assert!(s.contains("before every file was investigated"), "{s}");
+    assert!(!s.contains("No findings."), "{s}");
+}
