@@ -16,7 +16,7 @@ what changed in R1 between the two commits.
 
 ## How to port
 
-1. Read the R1 files a module names (architecture v0.3, section 4) at the pin.
+1. Read the R1 files a module names (architecture v0.4, section 4) at the pin.
 2. Write the Rust equivalent with the same behaviour, field names and edge
    cases. R1's code wins over its docs and over the spec's summaries of it.
 3. Only the spec's "Isonomic change" items differ. Each one is listed below
@@ -37,6 +37,7 @@ what changed in R1 between the two commits.
 | A backend-specific stderr field on analysis entries is kept as read and never written | `crates/core/src/types.rs` |
 | The walk ignores `.isonomic-audit/data` in place of R1's own data directory | `crates/scanner/src/walk.rs` |
 | Symlinked directories are never entered; a symlinked file is kept only when its target is inside the root | `crates/scanner/src/walk.rs` |
+| A listed file (`--files`, `--diff`) that leaves the root, directly or through a symlink, is skipped like a missing one | `crates/scanner/src/scan/mod.rs` |
 | Regexes run on a linear-time engine; R1's JavaScript patterns are translated, and look-behind is emulated in code | `crates/scanner/src/jsre.rs`, matchers |
 | Project matchers are declarative TOML in `.isonomic-audit/matchers/*.toml`, one spec per file, R1's field names and validation; no code plugins | `crates/scanner/src/declarative.rs` |
 | The Isonomic pack (seven Rust matchers) runs after R1's built-ins, kept in its own directory | `crates/scanner/src/matchers/isonomic/` |

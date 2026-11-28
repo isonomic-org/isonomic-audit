@@ -148,6 +148,7 @@ impl Investigator for ChatInvestigator {
             p.cancel.clone(),
             p.on_progress,
         );
+        s.meter = p.tokens.clone();
         let text = s.run(cfg.max_turns, cfg.max_tokens).await?;
         if text.trim().is_empty() {
             return Err(InvestigateError::Failed(

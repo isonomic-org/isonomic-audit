@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value};
@@ -98,6 +98,24 @@ impl CancelToken {
     }
 }
 
+/// Counts tokens as they are spent, across every batch of a run. An
+/// investigator adds each model response to it as it arrives, so a run
+/// limit also sees batches that later fail and batches still in flight.
+#[derive(Clone, Debug, Default)]
+pub struct TokenMeter(Arc<AtomicU64>);
+
+impl TokenMeter {
+    pub fn new() -> Self {
+        TokenMeter::default()
+    }
+    pub fn add(&self, tokens: u64) {
+        self.0.fetch_add(tokens, Ordering::SeqCst);
+    }
+    pub fn total(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 /// A progress event from an investigator.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgentProgress {
@@ -126,6 +144,8 @@ pub struct InvestigateParams<'a> {
     pub cancel: CancelToken,
     pub project_id: String,
     pub on_progress: ProgressSink<'a>,
+    /// The run's token count; see [`TokenMeter`].
+    pub tokens: TokenMeter,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -164,6 +184,8 @@ pub struct RevalidateParams<'a> {
     pub cancel: CancelToken,
     pub project_id: String,
     pub on_progress: ProgressSink<'a>,
+    /// The run's token count; see [`TokenMeter`].
+    pub tokens: TokenMeter,
 }
 
 #[derive(Clone, Debug, PartialEq)]

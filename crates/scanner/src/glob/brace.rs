@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Brace expansion (port of brace-expansion 5).
+//! Brace expansion (port of R1-D3).
 
 const ESC_SLASH: char = '\u{E000}';
 const ESC_OPEN: char = '\u{E001}';

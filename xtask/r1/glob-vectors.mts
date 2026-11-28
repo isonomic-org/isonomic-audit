@@ -7,10 +7,12 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { projectName } from "./notices.mts";
 
 const [r1, out] = process.argv.slice(2);
 const req = createRequire(`${r1}/packages/scanner/package.json`);
-const { minimatch } = req("minimatch");
+const globLib = projectName("R1-D2");
+const match = req(globLib)[globLib];
 const { createDefaultRegistry, IGNORE_DIRS } = await import(`${r1}/packages/scanner/src/index.ts`);
 
 const patterns = new Set<string>();
@@ -49,7 +51,7 @@ for (const dot of [false, true]) {
   const cases: [string, string][] = [];
   for (const p of patterns) {
     let bits = "";
-    for (const f of paths) bits += minimatch(f, p, { dot, nocomment: true, nonegate: true }) ? "1" : "0";
+    for (const f of paths) bits += match(f, p, { dot, nocomment: true, nonegate: true }) ? "1" : "0";
     cases.push([p, hex(bits)]);
   }
   const name = dot ? "glob-dot.json" : "glob-nodot.json";

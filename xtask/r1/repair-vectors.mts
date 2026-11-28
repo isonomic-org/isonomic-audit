@@ -12,15 +12,17 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { projectName } from "./notices.mts";
 
 const [r1, dir] = process.argv.slice(2).map((a) => path.resolve(a));
 const req = createRequire(`${r1}/packages/processor/package.json`);
-const { jsonrepair } = req("jsonrepair");
+const repairLib = projectName("R1-D1");
+const repair = req(repairLib)[repairLib];
 const input = JSON.parse(fs.readFileSync(`${dir}/repair-inputs.json`, "utf8"));
 
 const run = (s: string): string => {
   try {
-    return `OK:${jsonrepair(s)}`;
+    return `OK:${repair(s)}`;
   } catch (e) {
     return `ERR:${(e as Error).message}`;
   }

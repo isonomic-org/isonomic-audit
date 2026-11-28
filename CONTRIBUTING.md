@@ -1,6 +1,6 @@
 # Contributing to Isonomic Audit
 
-Read the spec (Isonomic Audit: architecture v0.2) and `docs/reference.md`
+Read the spec (Isonomic Audit: architecture v0.4) and `docs/reference.md`
 before changing behaviour, and `docs/status.md` for where things stand.
 
 ## Rules

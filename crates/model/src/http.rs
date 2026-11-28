@@ -114,10 +114,19 @@ impl HttpClient {
                 "local mode only talks to a loopback address; {base_url} is not one"
             )));
         }
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| ModelError::Config(e.to_string()))?;
+        let loopback = is_loopback(base_url);
+        if !loopback && !base_url.to_ascii_lowercase().starts_with("https://") {
+            return Err(ModelError::Config(format!(
+                "ai.baseUrl must use https unless it is a loopback address; {base_url} does not"
+            )));
+        }
+        let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+        if loopback {
+            // A proxy named in the environment would otherwise receive
+            // requests meant for this machine.
+            builder = builder.no_proxy();
+        }
+        let http = builder.build().map_err(|e| ModelError::Config(e.to_string()))?;
         let endpoint = format!("{}/v1/chat/completions", base_url.trim_end_matches('/'));
         Ok(HttpClient {
             http,
