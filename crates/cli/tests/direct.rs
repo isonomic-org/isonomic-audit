@@ -183,6 +183,39 @@ async fn creates_an_undeclared_project() {
     assert!(repo.join(".isonomic-audit/data/side/files/x.ts.json").exists());
 }
 
+/// The CI sequence with no project declared: direct mode creates one, and
+/// `revalidate` and `status` then find it without `--project-id`.
+#[tokio::test(flavor = "multi_thread")]
+async fn later_commands_find_the_project_direct_mode_created() {
+    let verdict = json!([{"findingId": "F1", "verdict": "true-positive", "reasoning": "checked"}]);
+    let server = FakeServer::start(vec![
+        answer("src/a.ts", "HIGH"),
+        no_refusal(),
+        Step::text(&format!("```json\n{verdict}\n```")),
+        no_refusal(),
+    ])
+    .await;
+    let (_d, repo) = repo(&server.base_url);
+    let cfg = repo.join(".isonomic-audit/audit.toml");
+    fs::write(
+        &cfg,
+        format!(
+            "[ai]\nmode = \"local\"\nbaseUrl = \"{}\"\nmodel = \"fake-model\"\n",
+            server.base_url
+        ),
+    )
+    .unwrap();
+    let (code, s) = cli(&repo, &["process", "--files", "src/a.ts", "--fail-on", "CRITICAL"]).await;
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("Auto-created project at"), "{s}");
+    let (code, s) = cli(&repo, &["revalidate", "--fail-on", "HIGH"]).await;
+    assert_eq!(code, 1, "{s}");
+    assert!(s.contains("1 finding(s) at or above HIGH still standing"), "{s}");
+    let (code, s) = cli(&repo, &["status"]).await;
+    assert_eq!(code, 0, "{s}");
+    assert_eq!(server.remaining(), 0);
+}
+
 /// A budget that stops the run before every file was investigated is not
 /// a clean review: exit 1 even though nothing was found.
 #[tokio::test(flavor = "multi_thread")]

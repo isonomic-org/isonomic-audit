@@ -6,6 +6,6 @@
 | M1 Scanner, matchers, scan | Built. Gate met: every example fires; glob, matcher and whole-scan parity vectors green; 2,000 files in about 1 s. |
 | M2 Model, agent, process | Built. Gate met: all 11 prompt samples reproduced; the full loop green against the fake server, through the CLI; hostile table and canary green. Not yet run against a local model (none in the build container). |
 | M3 Revalidate to SARIF | Built. Gate met: self-run on this repo through every command; direct mode exit codes, PR comment and public mode as specified; report output matches R1. |
-| M4 Release, action, rollout | Not started. |
+| M4 Release, action, rollout | In progress. Release workflow, action and reusable workflow written; no release cut and no consumer rollout yet. |
 | M5 Isonomic AI API | Blocked on the hosted service's decision record. |
 | M6 Guided setup, fan-out | Needs its own spec. |

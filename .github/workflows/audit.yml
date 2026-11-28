@@ -1,0 +1,221 @@
+name: Isonomic Audit
+
+# The reusable workflow each repository calls from its own .github, pinned
+# to a full commit SHA:
+#
+#   jobs:
+#     audit:
+#       uses: isonomic-org/isonomic-audit/.github/workflows/audit.yml@<sha>
+#       permissions:
+#         contents: read
+#         security-events: write
+#         pull-requests: write
+#       secrets: inherit
+#       with:
+#         version: v0.1.0
+#
+# Neither job builds, runs or tests anything from the checkout: the binary
+# is downloaded and it reads files.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release tag of isonomic-audit to run.
+        type: string
+        required: true
+      sha256:
+        description: Expected SHA-256 of the Linux x86-64 archive. Pins the binary.
+        type: string
+        default: ""
+      fail-on:
+        description: Severity at or above which a standing finding fails the analyze job.
+        type: string
+        default: HIGH
+      max-tokens:
+        description: Hard cap on model tokens for one analyze run.
+        type: number
+        default: 2000000
+    secrets:
+      ISONOMIC_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Always on, no secrets: regex matchers over the changed files, counts in
+  # the job summary. Informational.
+  scan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install isonomic-audit
+        env:
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        # action/install.sh, inlined so that a caller's pin of this workflow pins it too.
+        run: |
+          #!/usr/bin/env bash
+          # Downloads one release of isonomic-audit for this runner, verifies it, and
+          # puts the binary on PATH. Needs VERSION (a release tag) and GH_TOKEN.
+          # SHA256, when set, is the expected checksum of the archive and pins it.
+          set -euo pipefail
+          repo=isonomic-org/isonomic-audit
+          case "$(uname -s)-$(uname -m)" in
+            Linux-x86_64) target=x86_64-unknown-linux-musl ;;
+            Darwin-arm64) target=aarch64-apple-darwin ;;
+            Darwin-x86_64) target=x86_64-apple-darwin ;;
+            *) echo "isonomic-audit has no release for $(uname -s) $(uname -m)" >&2; exit 2 ;;
+          esac
+          asset="isonomic-audit-$target.tar.gz"
+          dir="${RUNNER_TEMP:-/tmp}/isonomic-audit-$VERSION"
+          mkdir -p "$dir"
+          cd "$dir"
+          gh release download "$VERSION" --repo "$repo" --pattern "$asset" --pattern SHA256SUMS --clobber
+          sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          got="$(sum "$asset")"
+          want="$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' SHA256SUMS)"
+          if [ -z "$want" ] || [ "$got" != "$want" ]; then
+            echo "checksum mismatch for $asset" >&2; exit 2
+          fi
+          if [ -n "${SHA256:-}" ] && [ "$got" != "$SHA256" ]; then
+            echo "$asset is not the pinned archive" >&2; exit 2
+          fi
+          gh attestation verify "$asset" --repo "$repo" >/dev/null
+          tar -xzf "$asset"
+          chmod +x isonomic-audit
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Scan the changed files
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          isonomic-audit scan --diff "origin/$BASE" --summary-out "$RUNNER_TEMP/scan.md"
+          cat "$RUNNER_TEMP/scan.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete the data directory
+        if: always()
+        run: rm -rf .isonomic-audit/data
+
+  # Off until the repository variable ISONOMIC_AUDIT_AI is "true". Pull
+  # requests from forks are skipped. One job: findings never leave it except
+  # as the SARIF upload and the comment.
+  analyze:
+    if: >-
+      github.event_name == 'pull_request' && vars.ISONOMIC_AUDIT_AI == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Install isonomic-audit
+        env:
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        # action/install.sh, inlined so that a caller's pin of this workflow pins it too.
+        run: |
+          #!/usr/bin/env bash
+          # Downloads one release of isonomic-audit for this runner, verifies it, and
+          # puts the binary on PATH. Needs VERSION (a release tag) and GH_TOKEN.
+          # SHA256, when set, is the expected checksum of the archive and pins it.
+          set -euo pipefail
+          repo=isonomic-org/isonomic-audit
+          case "$(uname -s)-$(uname -m)" in
+            Linux-x86_64) target=x86_64-unknown-linux-musl ;;
+            Darwin-arm64) target=aarch64-apple-darwin ;;
+            Darwin-x86_64) target=x86_64-apple-darwin ;;
+            *) echo "isonomic-audit has no release for $(uname -s) $(uname -m)" >&2; exit 2 ;;
+          esac
+          asset="isonomic-audit-$target.tar.gz"
+          dir="${RUNNER_TEMP:-/tmp}/isonomic-audit-$VERSION"
+          mkdir -p "$dir"
+          cd "$dir"
+          gh release download "$VERSION" --repo "$repo" --pattern "$asset" --pattern SHA256SUMS --clobber
+          sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          got="$(sum "$asset")"
+          want="$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' SHA256SUMS)"
+          if [ -z "$want" ] || [ "$got" != "$want" ]; then
+            echo "checksum mismatch for $asset" >&2; exit 2
+          fi
+          if [ -n "${SHA256:-}" ] && [ "$got" != "$SHA256" ]; then
+            echo "$asset is not the pinned archive" >&2; exit 2
+          fi
+          gh attestation verify "$asset" --repo "$repo" >/dev/null
+          tar -xzf "$asset"
+          chmod +x isonomic-audit
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Investigate the changed files
+        id: process
+        env:
+          ISONOMIC_API_KEY: ${{ secrets.ISONOMIC_API_KEY }}
+          BASE: ${{ github.base_ref }}
+          FAIL_ON: ${{ inputs.fail-on }}
+          MAX_TOKENS: ${{ inputs.max-tokens }}
+          PUBLIC: ${{ github.event.repository.private == false && '--public' || '' }}
+        run: |
+          set +e
+          isonomic-audit process --diff "origin/$BASE" --comment-out "$RUNNER_TEMP/comment.md" \
+            --max-tokens "$MAX_TOKENS" --fail-on "$FAIL_ON" $PUBLIC
+          rc=$?
+          set -e
+          # The comment is written whenever the run produced a finding, at
+          # any severity: those are revalidated and reported below, and
+          # FAIL_ON only decides the gate. 0 without a comment: nothing
+          # found. Anything else without one: the run itself failed.
+          if [ "$rc" -le 1 ] && [ -s "$RUNNER_TEMP/comment.md" ]; then
+            echo "findings=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$rc" -eq 0 ]; then echo "findings=false" >> "$GITHUB_OUTPUT"; fi
+          exit "$rc"
+      - name: Revalidate what the run produced
+        id: revalidate
+        if: steps.process.outputs.findings == 'true'
+        env:
+          ISONOMIC_API_KEY: ${{ secrets.ISONOMIC_API_KEY }}
+          FAIL_ON: ${{ inputs.fail-on }}
+          MAX_TOKENS: ${{ inputs.max-tokens }}
+          PUBLIC: ${{ github.event.repository.private == false && '--public' || '' }}
+        run: |
+          set +e
+          isonomic-audit revalidate --fail-on "$FAIL_ON" --max-tokens "$MAX_TOKENS" $PUBLIC
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+      - name: Export SARIF
+        if: steps.process.outputs.findings == 'true'
+        run: isonomic-audit export --format sarif --out "$RUNNER_TEMP/audit.sarif"
+      - uses: github/codeql-action/upload-sarif@v3
+        if: steps.process.outputs.findings == 'true'
+        with:
+          sarif_file: ${{ runner.temp }}/audit.sarif
+          category: isonomic-audit
+      - name: Post the comment
+        if: steps.process.outputs.findings == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+      - name: Delete the data directory
+        if: always()
+        run: rm -rf .isonomic-audit/data "$RUNNER_TEMP/audit.sarif" "$RUNNER_TEMP/comment.md"
+      - name: Gate
+        if: steps.process.outputs.findings == 'true'
+        env:
+          RC: ${{ steps.revalidate.outputs.rc }}
+        run: exit "${RC:-1}"

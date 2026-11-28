@@ -42,6 +42,7 @@ what changed in R1 between the two commits.
 | Project matchers are declarative TOML in `.isonomic-audit/matchers/*.toml`, one spec per file, R1's field names and validation; no code plugins | `crates/scanner/src/declarative.rs` |
 | The Isonomic pack (seven Rust matchers) runs after R1's built-ins, kept in its own directory | `crates/scanner/src/matchers/isonomic/` |
 | `init` writes `.isonomic-audit/audit.toml` in the codebase (or adds to one above the current directory); no workspace, package install or interactive setup | `crates/cli/src/commands/init.rs` |
+| With no project declared, a command uses the one project the data directory holds (what a direct-mode run created) | `crates/cli/src/workspace.rs` |
 | CLI colours go to a terminal only and honour `NO_COLOR` | `crates/cli/src/style.rs` |
 | The model is reached as a chat API through one client with three modes (the Isonomic AI API, a loopback-only local endpoint, replay), with an attestation hook that fails closed | `crates/model/` |
 | The agent runs its own loop with seven read-only tools jailed to the root; `.git` is refused because a checkout's config can hold a credential; git runs with no repo-configured command (hooks, pager, fsmonitor, external diff, textconv) | `crates/agent/src/tools/` |
@@ -65,6 +66,8 @@ what changed in R1 between the two commits.
 | Direct mode's git calls run through the hardened runner; `--diff` refuses a value starting with `-`, and a listed path that is a symlink out of the root is dropped | `crates/pipeline/src/files.rs` |
 | `--fail-on <severity>` (direct mode): only findings this run produced at or above it set exit 1. `--public` (direct mode): the PR comment carries counts by severity only, and the log leaves out the source label, agent progress and warnings (spec 7.6). Either flag outside direct mode is an error | `crates/cli/src/commands/direct.rs` |
 | `revalidate --fail-on <severity>`: exit 1 while a finding at or above it is not revalidated as false positive, fixed or duplicate. `revalidate --public`: no paths or titles in the log. Isonomic addition (spec 5.5, 8): the check gates after revalidation; R1 gates before it | `crates/cli/src/commands/revalidate.rs` |
+| `revalidate --max-cost-usd`, `--max-tokens`, `--max-duration`: the first budget crossed stops the run with exit 1; verdicts so far are kept. Isonomic addition (spec 5.5) | `crates/pipeline/src/revalidate/invoke.rs` |
+| `scan` direct mode with `--summary-out`: scans only the named files and writes matcher slugs and counts as markdown. Isonomic addition (spec 8); R1's `scan` has no file sources | `crates/cli/src/commands/scan_direct.rs` |
 | The PR comment's severity badges are plain text and its footer names the tool without a link | `crates/report/src/pr_comment.rs` |
 | `export --format sarif` writes SARIF 2.1.0: rule per vulnSlug, level and `security-severity` from severity, `isonomicFindingId/v1` as the partial fingerprint, paths under `%SRCROOT%`. It takes the same filters as the JSON export | `crates/report/src/sarif.rs` |
 | `report` and `metrics` print to stderr; `export` writes JSON and SARIF to stdout when there is no `--out`, and its progress to stderr | `crates/cli/src/commands/` |

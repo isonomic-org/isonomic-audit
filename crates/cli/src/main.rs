@@ -46,6 +46,8 @@ enum Command {
         /// Comma-separated matcher slugs to run (default: all registered matchers)
         #[arg(long)]
         matchers: Option<String>,
+        #[command(flatten)]
+        direct: commands::scan_direct::DirectFlags,
     },
     /// Run the investigator over the candidate files and record findings
     Process(Box<commands::process::Options>),
@@ -89,8 +91,15 @@ fn main() -> ExitCode {
         Command::Init { target_root, id, force } => {
             commands::init::run(target_root.as_deref(), id.as_deref(), force)
         }
-        Command::Scan { project_id, root, matchers } => {
-            commands::scan::run(project_id.as_deref(), root.as_deref(), matchers.as_deref())
+        Command::Scan { project_id, root, matchers, direct } => {
+            let (p, r, m) = (project_id.as_deref(), root.as_deref(), matchers.as_deref());
+            if direct.sources().is_direct() {
+                commands::scan_direct::run(p, r, m, &direct)
+            } else if direct.summary_out.is_some() {
+                Err(anyhow::anyhow!("--summary-out needs a direct-mode file source"))
+            } else {
+                commands::scan::run(p, r, m)
+            }
         }
         Command::Status { project_id } => commands::status::run(project_id.as_deref()),
         Command::Process(a) => exit(commands::process::run(*a)),

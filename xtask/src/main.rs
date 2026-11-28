@@ -24,12 +24,13 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("deps") => checks::deps(),
         Some("sizes") => checks::sizes(),
+        Some("ci") => checks::ci(),
         Some("r1-data") => r1data::run(&args[1..]),
         Some("scan-vectors") => scanvec::run(&args[1..]),
         Some("prompts") => prompts::run(&args[1..]),
         Some("repair-vectors") => prompts::repair_vectors(&args[1..]),
         Some("report-samples") => prompts::report_samples(&args[1..]),
-        _ => Err("usage: cargo xtask <deps|sizes|r1-data|scan-vectors|prompts|repair-vectors|report-samples>"
+        _ => Err("usage: cargo xtask <deps|sizes|ci|r1-data|scan-vectors|prompts|repair-vectors|report-samples>"
             .to_owned()),
     };
     match result {

@@ -266,3 +266,24 @@ async fn fail_on_counts_standing_findings() {
     assert_ne!(code, 0);
     assert!(s.contains("--fail-on must be one of"), "{s}");
 }
+
+/// `--max-tokens`: the first invocation crosses the cap, the run stops and
+/// exits 1 with the verdicts it has.
+#[tokio::test(flavor = "multi_thread")]
+async fn token_budget_stops_revalidation() {
+    let (_d, repo) = repo();
+    let server = FakeServer::start(vec![
+        answer(),
+        no_refusal(),
+        verdicts(json!([{"findingId": "F1", "verdict": "true-positive", "reasoning": "checked"}])),
+        no_refusal(),
+    ])
+    .await;
+    configure(&repo, &server.base_url);
+    let (code, s) = cli(&repo, &["process", "--concurrency", "1"]).await;
+    assert_eq!(code, 0, "{s}");
+    let (code, s) = cli(&repo, &["revalidate", "--concurrency", "1", "--max-tokens", "50"]).await;
+    assert_eq!(code, 1, "{s}");
+    assert!(s.contains("Token limit 50 reached"), "{s}");
+    assert_eq!(record(&repo)["findings"][0]["revalidation"]["verdict"], "true-positive");
+}
