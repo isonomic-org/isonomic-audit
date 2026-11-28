@@ -96,3 +96,21 @@ pub fn sizes() -> Result<(), String> {
     }
     if problems.is_empty() { Ok(()) } else { Err(problems.join("\n")) }
 }
+
+/// The reusable workflow inlines `action/install.sh` so that a caller's pin
+/// covers it; both of its copies must match the file line for line.
+pub fn ci() -> Result<(), String> {
+    let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
+    let script = read("action/install.sh")?;
+    let workflow = read(".github/workflows/audit.yml")?;
+    let lines: Vec<&str> = workflow.lines().map(str::trim).collect();
+    let want: Vec<&str> = script.lines().map(str::trim).collect();
+    let copies = lines.windows(want.len()).filter(|w| *w == want.as_slice()).count();
+    if copies == 2 {
+        Ok(())
+    } else {
+        Err(format!(
+            ".github/workflows/audit.yml holds {copies} exact copies of action/install.sh, expected 2"
+        ))
+    }
+}

@@ -1,0 +1,37 @@
+name: Isonomic Audit
+description: Downloads a release of isonomic-audit, verifies its checksum and provenance, and optionally runs one command.
+
+inputs:
+  version:
+    description: Release tag to install, such as v0.1.0.
+    required: true
+  sha256:
+    description: Expected SHA-256 of the archive for this runner. Pins the binary.
+    required: false
+    default: ""
+  args:
+    description: Arguments for one isonomic-audit run. Empty installs only.
+    required: false
+    default: ""
+  token:
+    description: Token used to download the release.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install isonomic-audit
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    - name: Run
+      if: inputs.args != ''
+      shell: bash
+      env:
+        ARGS: ${{ inputs.args }}
+      run: isonomic-audit $ARGS

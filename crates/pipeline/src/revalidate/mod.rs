@@ -65,6 +65,8 @@ pub struct RevalidateOptions {
     pub project_info: Option<String>,
     pub noise_tier: Arc<dyn Fn(&str) -> NoiseTier + Send + Sync>,
     pub enrich: Option<EnrichFn>,
+    /// Isonomic addition: caps on cost, tokens and time, as on `process`.
+    pub budgets: crate::process::Budgets,
     pub cancel: CancelToken,
     pub on_progress: Option<ProgressFn>,
 }
@@ -93,6 +95,7 @@ impl RevalidateOptions {
             project_info: None,
             noise_tier: Arc::new(|_| NoiseTier::Normal),
             enrich: None,
+            budgets: Default::default(),
             cancel: CancelToken::new(),
             on_progress: None,
         }
@@ -117,6 +120,8 @@ pub struct RevalidateOutcome {
     /// incomplete.
     pub unresolved: Vec<ExpectedFinding>,
     pub quota_exhausted: Option<String>,
+    /// The cost, token or duration budget that stopped the run.
+    pub budget_reached: Option<String>,
     pub total_cost_usd: f64,
 }
 
@@ -274,10 +279,22 @@ async fn run_body(
             revalidate_batch(&run, batch, idx).await;
         }
     };
-    let work = join_all((0..concurrency.min(total)).map(|_| worker()).collect());
-    tokio::select! {
-        _ = work => {}
-        _ = o.cancel.cancelled() => run.stop.cancel(),
+    {
+        let work = join_all((0..concurrency.min(total)).map(|_| worker()).collect());
+        tokio::pin!(work);
+        let limit = o.budgets.max_duration;
+        let mut timed = limit.is_none();
+        let deadline = tokio::time::Instant::now() + limit.unwrap_or_default();
+        loop {
+            tokio::select! {
+                _ = &mut work => break,
+                _ = o.cancel.cancelled() => { run.stop.cancel(); break }
+                _ = tokio::time::sleep_until(deadline), if !timed => {
+                    timed = true;
+                    run.out_of_time(limit.unwrap_or_default());
+                }
+            }
+        }
     }
     // An external cancel leaves the workers mid-batch; their writes so far
     // are on disk and the run is closed by the interrupt handler.

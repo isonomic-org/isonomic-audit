@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2026-11-28: Milestone 4 started
+
+- `scan` direct mode (`--diff*`, `--files`, `--files-from`) with
+  `--summary-out`; cost, token and duration budgets on `revalidate`.
+- Release workflow, `action/`, the reusable workflow (`docs/ci.md`).
+- Gate still open: a first release, the action green in two consumer
+  repos, the public-repo check of code scanning visibility, and the
+  decision on failing the check for precise-tier hits.
+
 ## 2026-11-27: Milestone 3 built
 
 - `revalidate`, `triage`, `enrich` (R1's committer index and per-file hook,

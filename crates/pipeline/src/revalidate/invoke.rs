@@ -48,6 +48,9 @@ struct State {
     in_flight: usize,
     completed: usize,
     quota: Option<String>,
+    tokens: u64,
+    /// The budget that stopped the run, as a sentence.
+    pub(super) budget: Option<String>,
     artifact_seq: usize,
 }
 
@@ -218,9 +221,7 @@ impl<'a> Run<'a> {
                 on_progress: &sink,
             })
             .await?;
-        if let Some(c) = output.meta.cost_usd {
-            lock(&self.state).cost_usd += c;
-        }
+        self.spend(&output.meta);
         let rec = reconcile(&expected, &output.verdicts);
         let (resolved, persisted) = self.apply(inv.files, &expected, &rec);
         self.record_history(inv.files, &rec, &resolved, &output);
@@ -424,6 +425,36 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// Adds one invocation's cost and tokens; the first budget crossed
+    /// stops the run (Isonomic addition, as on `process`).
+    fn spend(&self, meta: &isonomic_audit_core::registry::BatchMeta) {
+        let b = self.o.budgets;
+        let mut s = lock(&self.state);
+        s.cost_usd += meta.cost_usd.unwrap_or(0.0);
+        if let Some(u) = &meta.usage {
+            s.tokens += (u.input_tokens.get() + u.output_tokens.get()) as u64;
+        }
+        let hit = match (b.max_cost_usd, b.max_tokens) {
+            (Some(max), _) if s.cost_usd >= max => {
+                Some(format!("Cost limit ${max:.2} reached (spent ${:.2})", s.cost_usd))
+            }
+            (_, Some(max)) if s.tokens >= max => {
+                Some(format!("Token limit {max} reached (used {})", s.tokens))
+            }
+            _ => None,
+        };
+        if hit.is_some() && s.budget.is_none() {
+            s.budget = hit;
+            self.stop.cancel();
+        }
+    }
+
+    /// The duration budget ran out.
+    pub(super) fn out_of_time(&self, d: std::time::Duration) {
+        lock(&self.state).budget.get_or_insert(format!("Duration limit {}s reached", d.as_secs()));
+        self.stop.cancel();
+    }
+
     pub(super) fn finish(self) -> Result<RevalidateOutcome, StoreError> {
         let s = self.state.into_inner().unwrap_or_else(|e| e.into_inner());
         let n = |v: usize| Some(Num::from(v));
@@ -474,6 +505,7 @@ impl<'a> Run<'a> {
             requested: s.requested,
             unresolved: s.unresolved,
             quota_exhausted: s.quota,
+            budget_reached: s.budget,
             total_cost_usd: s.cost_usd,
         })
     }

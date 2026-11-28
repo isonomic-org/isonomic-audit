@@ -68,6 +68,15 @@ pub struct Options {
     /// Skip findings with any of these slugs
     #[arg(long, value_name = "CSV")]
     pub skip_slugs: Option<String>,
+    /// Stop when the run's estimated cost reaches this many dollars
+    #[arg(long, value_name = "USD")]
+    pub max_cost_usd: Option<f64>,
+    /// Stop when the run has used this many model tokens
+    #[arg(long, value_name = "N")]
+    pub max_tokens: Option<u64>,
+    /// Stop after this long, such as 900, 15m or 2h
+    #[arg(long, value_name = "DURATION")]
+    pub max_duration: Option<String>,
     /// Exit 1 when a finding at or above this severity is still standing after revalidation
     #[arg(long, value_name = "SEVERITY")]
     pub fail_on: Option<String>,
@@ -95,6 +104,7 @@ pub fn run(o: Options) -> Result<i32> {
             o.fail_on.as_deref().unwrap_or_default()
         )
     })?;
+    let max_duration = o.max_duration.as_deref().map(super::process::parse_duration).transpose()?;
     let ws = Workspace::load()?;
     let project_id = ws.project_id(o.project_id.as_deref())?;
     let min_severity = o.min_severity.as_deref().map(severity).transpose()?;
@@ -152,6 +162,11 @@ pub fn run(o: Options) -> Result<i32> {
     p.skip_slugs = skip_slugs;
     p.project_info = agent.decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.noise_tier = agent.noise_tier;
+    p.budgets = isonomic_audit_pipeline::Budgets {
+        max_cost_usd: o.max_cost_usd,
+        max_tokens: o.max_tokens,
+        max_duration,
+    };
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.
     p.on_progress = if o.public { None } else { Some(Arc::new(log_progress)) };
@@ -198,6 +213,10 @@ pub fn run(o: Options) -> Result<i32> {
         out.uncertain
     );
     eprintln!("  {d}Persisted {}/{} requested verdicts{r}", out.revalidated, out.requested);
+    if let Some(why) = &out.budget_reached {
+        eprintln!("{}{why}.{r} {d}Verdicts written so far are kept; re-run to finish.{r}", RED());
+        return Ok(1);
+    }
     if let Some(q) = &out.quota_exhausted {
         eprintln!("{}Isonomic AI quota exhausted:{r} {q}", RED());
         eprintln!("{d}Verdicts written so far are kept; re-run once the quota resets.{r}");

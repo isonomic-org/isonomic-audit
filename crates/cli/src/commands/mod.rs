@@ -11,5 +11,6 @@ pub mod process;
 pub mod report;
 pub mod revalidate;
 pub mod scan;
+pub mod scan_direct;
 pub mod status;
 pub mod triage;

@@ -17,4 +17,4 @@ jobs:
     secrets: inherit
     with:
       features: --all-features --locked
-      xtask: deps sizes
+      xtask: deps sizes ci

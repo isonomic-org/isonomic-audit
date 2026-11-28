@@ -1,0 +1,74 @@
+name: Release
+
+# A tag v* builds the binary for Linux x86-64 and macOS on both
+# architectures, writes SHA256SUMS, attests the build provenance of every
+# archive, and publishes the release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: macos-14, target: aarch64-apple-darwin }
+          - { os: macos-14, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "$TARGET"
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -y -q musl-tools; fi
+      - name: Check the tag against the workspace version
+        run: |
+          v="$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "isonomic-audit") | .version')"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match version $v" >&2; exit 1; }
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cargo build --release --locked --target "$TARGET" -p isonomic-audit
+          mkdir dist
+          cp "target/$TARGET/release/isonomic-audit" LICENSE THIRD_PARTY_NOTICES.md dist/
+          cp -R licenses dist/
+          tar -C dist -czf "isonomic-audit-$TARGET.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isonomic-audit-${{ matrix.target }}
+          path: isonomic-audit-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Checksums
+        run: sha256sum isonomic-audit-*.tar.gz > SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: isonomic-audit-*.tar.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes isonomic-audit-*.tar.gz SHA256SUMS

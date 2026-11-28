@@ -1,0 +1,50 @@
+# CI integration
+
+Spec section 8. Three pieces ship from this repo.
+
+## Release (`.github/workflows/release.yml`)
+
+A tag `vX.Y.Z` that matches the workspace version builds `isonomic-audit`
+for Linux x86-64 (static) and macOS on both architectures, writes
+`SHA256SUMS`, attests the build provenance of every archive, and publishes
+the release.
+
+## Action (`action/`)
+
+A composite action: downloads one release for the runner, checks it against
+`SHA256SUMS`, against the `sha256` input when given, and against its
+provenance attestation, puts the binary on `PATH`, and runs one command
+when `args` is set.
+
+## Reusable workflow (`.github/workflows/audit.yml`)
+
+Each repository calls it from its own `.github`, pinned to a full commit
+SHA. The install script is inlined in the workflow so that the pin covers
+it; `cargo xtask ci` fails if the copies drift from `action/install.sh`.
+
+```yaml
+jobs:
+  audit:
+    uses: isonomic-org/isonomic-audit/.github/workflows/audit.yml@<sha>
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    secrets: inherit
+    with:
+      version: v0.1.0
+```
+
+| Job | Runs | What it does |
+|---|---|---|
+| `scan` | every pull request, no secrets | `scan --diff origin/<base> --summary-out`: matcher slugs and candidate counts in the job summary. Informational |
+| `analyze` | when the repository variable `ISONOMIC_AUDIT_AI` is `true`, same-repo pull requests only | `process --diff` with `--fail-on` and `--max-tokens`, `revalidate --fail-on`, SARIF to code scanning, the PR comment, then the data directory is deleted. The check fails on the revalidation gate |
+
+Neither job builds or runs anything from the checkout. On a public
+repository both commands get `--public`: the comment and the log carry
+counts only, and finding details leave the job only as the SARIF upload.
+Nothing is uploaded as an artifact or cached.
+
+`analyze` treats `process` exit 1 with a comment written as "findings, go
+on to revalidation", and exit 1 without one (an errored batch or a quota
+stop) as a failed run.
