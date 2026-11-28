@@ -95,11 +95,18 @@ pub fn agent(ws: &Workspace, project_id: &str, root: &Path, f: &AgentFlags<'_>) 
     let matchers = crate::commands::scan::registry(ws, root)?;
     let tiers: HashMap<String, NoiseTier> =
         matchers.iter().map(|m| (m.slug().to_owned(), m.noise_tier())).collect();
+    let analyzers = crate::commands::scan::analyzers(ws)?;
     Ok(Agent {
         model,
         config,
         investigator: Arc::new(investigator),
-        noise_tier: Arc::new(move |s| tiers.get(s).copied().unwrap_or(NoiseTier::Normal)),
+        noise_tier: Arc::new(move |s| {
+            tiers
+                .get(s)
+                .copied()
+                .or_else(|| analyzers.iter().find_map(|a| a.noise_tier(s)))
+                .unwrap_or(NoiseTier::Normal)
+        }),
         decl: ws.config.as_ref().and_then(|c| c.find_project(project_id).cloned()),
     })
 }

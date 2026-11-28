@@ -6,11 +6,14 @@
 
 #![allow(elided_lifetimes_in_paths)]
 
+pub mod analyzer;
 pub mod host;
 // Copied source keeps its own formatting (xtask/c2/vendor.py).
 #[rustfmt::skip]
 pub mod linter;
+pub mod project;
 pub mod run;
 #[rustfmt::skip]
 #[allow(clippy::crate_in_macro_def)]
 pub mod sol;
+pub mod syntax_lints;

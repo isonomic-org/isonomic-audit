@@ -62,6 +62,7 @@ fn scan_matches_the_reference() {
                 project_id: &id,
                 root: &root,
                 matchers: &all,
+                analyzers: &[],
                 matcher_slugs: want["all"].as_bool().unwrap().then_some(every.as_slice()),
                 ignore_paths: None,
             },

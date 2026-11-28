@@ -1698,6 +1698,7 @@ dependencies = [
  "isonomic-audit-pipeline",
  "isonomic-audit-report",
  "isonomic-audit-scanner",
+ "isonomic-audit-sol",
  "isonomic-audit-testkit",
  "serde_json",
  "tempfile",
@@ -1815,12 +1816,15 @@ dependencies = [
  "alloy-primitives",
  "anyhow",
  "heck",
+ "isonomic-audit-core",
  "regex",
  "serde",
  "serde_json",
  "solar-compiler",
  "solar-lint",
+ "tempfile",
  "thiserror",
+ "toml",
  "tracing",
 ]
 

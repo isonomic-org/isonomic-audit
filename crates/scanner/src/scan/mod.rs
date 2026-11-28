@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use isonomic_audit_core::config::ProjectLocalConfig;
-use isonomic_audit_core::registry::Matcher;
+use isonomic_audit_core::registry::{Matcher, ProjectAnalyzer};
 use isonomic_audit_core::run::{NewRun, create_run_meta};
 use isonomic_audit_core::types::{
     CandidateMatch, FileRecord, RunPhase, RunStats, RunType, ScanMode, ScannerConfig,
@@ -22,8 +22,12 @@ use crate::glob::{Glob, GlobError};
 use crate::tech::{DetectedTech, detect_tech, read_tech_json, write_tech_json};
 use crate::walk::{IGNORE_DIRS, IgnoreSet, filter_files, walk_files};
 
+mod analyze;
+mod data_globs;
 mod lang;
 
+use analyze::{Analysis, run_analyzers, select_analyzers};
+pub use data_globs::data_ignore_globs;
 pub use lang::LanguageStats;
 use lang::language_stats;
 
@@ -89,65 +93,6 @@ pub fn by_slugs(all: &[Arc<dyn Matcher>], slugs: &[String]) -> Vec<Arc<dyn Match
     slugs.iter().filter_map(|s| all.iter().find(|m| m.slug() == s).cloned()).collect()
 }
 
-/// The glob patterns that keep the tool's own data out of a scan: R1's
-/// data-ignore globs. Only project directories whose `project.json`
-/// names them are ignored, under the active data root and under `root/data`.
-pub fn data_ignore_globs(root: &Path, data_root: &Path) -> Vec<String> {
-    let abs_root = std::path::absolute(root).unwrap_or_else(|_| root.to_owned());
-    let mut globs = Vec::new();
-    let mut seen = Vec::new();
-    for data in [
-        std::path::absolute(data_root).unwrap_or_else(|_| data_root.to_owned()),
-        abs_root.join("data"),
-    ] {
-        if seen.contains(&data) {
-            continue;
-        }
-        seen.push(data.clone());
-        let Ok(rel) = data.strip_prefix(&abs_root) else { continue };
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if rel.is_empty() {
-            continue;
-        }
-        let Ok(entries) = fs::read_dir(&data) else { continue };
-        let mut entries: Vec<_> = entries.flatten().collect();
-        entries.sort_by_key(|e| e.file_name());
-        for e in entries {
-            if !e.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
-            }
-            let name = e.file_name().to_string_lossy().into_owned();
-            if !is_project_dir(&e.path(), &name) {
-                continue;
-            }
-            let p = escape_glob(&format!("{rel}/{name}"));
-            for tail in ["files/**", "runs/**", "reports/**", "project.json", "tech.json"] {
-                globs.push(format!("{p}/{tail}"));
-            }
-        }
-    }
-    globs
-}
-
-fn is_project_dir(dir: &Path, id: &str) -> bool {
-    fs::read_to_string(dir.join("project.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<isonomic_audit_core::types::ProjectConfig>(&t).ok())
-        .is_some_and(|c| c.project_id == id)
-}
-
-/// R1-D2's `escape(s, { magicalBraces: true })`.
-fn escape_glob(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        if matches!(c, '?' | '*' | '(' | ')' | '[' | ']' | '{' | '}') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
-}
-
 /// A file's text as the scanner sees it: lossy UTF-8 with CRLF as LF.
 pub fn read_source(path: &Path) -> Option<String> {
     let bytes = fs::read(path).ok()?;
@@ -177,6 +122,8 @@ pub struct ScanParams<'a> {
     pub root: &'a Path,
     /// The registry: built-ins merged with project matchers.
     pub matchers: &'a [Arc<dyn Matcher>],
+    /// Whole-project analyzers (spec 5.10); a slug names one by its ID.
+    pub analyzers: &'a [Arc<dyn ProjectAnalyzer>],
     /// `--matchers`: run exactly these, gates notwithstanding.
     pub matcher_slugs: Option<&'a [String]>,
     /// Extra ignore globs; `None` reads `data/<id>/config.json`.
@@ -192,6 +139,8 @@ pub struct ScanOutcome {
     pub active_matchers: Vec<String>,
     pub skipped_matchers: Vec<String>,
     pub language_stats: Vec<LanguageStats>,
+    /// What the analyzers skipped and why.
+    pub analyzer_notes: Vec<String>,
 }
 
 fn gate_matchers(
@@ -214,13 +163,24 @@ fn gate_matchers(
 
 fn select(
     all: &[Arc<dyn Matcher>],
+    analyzers: &[Arc<dyn ProjectAnalyzer>],
     slugs: Option<&[String]>,
 ) -> Result<Vec<Arc<dyn Matcher>>, ScanError> {
     let selected = match slugs {
         Some(s) => by_slugs(all, s),
         None => all.to_vec(),
     };
-    if selected.is_empty() { Err(ScanError::NoMatchers) } else { Ok(selected) }
+    let named = slugs.is_some_and(|s| analyzers.iter().any(|a| s.iter().any(|x| x == a.id())));
+    if selected.is_empty() && !named { Err(ScanError::NoMatchers) } else { Ok(selected) }
+}
+
+/// The run's slugs: matchers, then analyzers by ID.
+fn run_slugs(matchers: &[Arc<dyn Matcher>], analyzers: &[Arc<dyn ProjectAnalyzer>]) -> Vec<String> {
+    matchers
+        .iter()
+        .map(|m| m.slug().to_owned())
+        .chain(analyzers.iter().map(|a| a.id().to_owned()))
+        .collect()
 }
 
 /// A full scan: detect tech, gate matchers, walk the tree, merge
@@ -230,13 +190,14 @@ pub fn scan(
     params: ScanParams<'_>,
     progress: &mut dyn FnMut(ScanProgress),
 ) -> Result<ScanOutcome, ScanError> {
-    let selected = select(params.matchers, params.matcher_slugs)?;
+    let selected = select(params.matchers, params.analyzers, params.matcher_slugs)?;
     store.ensure_project(params.project_id, params.root)?;
     let abs_root = std::path::absolute(params.root)?;
     let detected = detect_tech(&abs_root, &store.now_iso());
     write_tech_json(store.root(), params.project_id, &detected)?;
     let (matchers, skipped) =
         gate_matchers(selected, params.matcher_slugs.is_some(), &detected, &abs_root);
+    let analyzers = select_analyzers(params.analyzers, params.matcher_slugs, &detected, &abs_root);
 
     let meta = create_run_meta(
         store.clock(),
@@ -245,7 +206,7 @@ pub fn scan(
             root_path: params.root,
             kind: RunType::Scan,
             scanner_config: Some(ScannerConfig {
-                matcher_slugs: matchers.iter().map(|m| m.slug().to_owned()).collect(),
+                matcher_slugs: run_slugs(&matchers, &analyzers),
                 ..Default::default()
             }),
             processor_config: None,
@@ -269,10 +230,10 @@ pub fn scan(
         .chain(data_globs.iter().cloned())
         .chain(ignore_paths.iter().cloned())
         .collect();
-    let records = run_driver(
+    let (records, analyzer_notes) = run_driver(
         store,
         &abs_root,
-        &matchers,
+        (&matchers, &analyzers),
         params.project_id,
         &meta.run_id,
         &ignore,
@@ -291,22 +252,26 @@ pub fn scan(
         run_id: meta.run_id,
         candidate_count: records.len(),
         detected,
-        active_matchers: matchers.iter().map(|m| m.slug().to_owned()).collect(),
+        active_matchers: run_slugs(&matchers, &analyzers),
         skipped_matchers: skipped,
         language_stats,
+        analyzer_notes,
     })
 }
+
+/// The matchers and the analyzers of a run.
+type Passes<'a> = (&'a [Arc<dyn Matcher>], &'a [Arc<dyn ProjectAnalyzer>]);
 
 /// R1's `RegexScannerDriver.scan`.
 fn run_driver(
     store: &Store,
     root: &Path,
-    matchers: &[Arc<dyn Matcher>],
+    (matchers, analyzers): Passes<'_>,
     project_id: &str,
     run_id: &str,
     ignore: &[String],
     progress: &mut dyn FnMut(ScanProgress),
-) -> Result<Vec<FileRecord>, ScanError> {
+) -> Result<(Vec<FileRecord>, Vec<String>), ScanError> {
     let ignore = IgnoreSet::new(ignore)?;
     let universe = walk_files(root, &ignore);
     // One file list per distinct sorted pattern set, as R1 globs per group.
@@ -396,10 +361,35 @@ fn run_driver(
             total: Some(total),
         });
     }
+    // Isonomic addition (spec 5.10): the analyzers see the whole file list.
+    let Analysis { candidates, notes } = run_analyzers(analyzers, root, &universe, progress);
+    for (rel, found) in candidates {
+        let Some(content) = read_source(&root.join(&rel)).filter(|c| !c.is_empty()) else {
+            continue;
+        };
+        let n = found.len();
+        let record = match upserted.entry(rel.clone()) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                store
+                    .read_file_record(project_id, &rel)?
+                    .unwrap_or_else(|| FileRecord::new(project_id, &rel)),
+            ),
+        };
+        merge_candidates(record, found);
+        record.last_scanned_at = store.now_iso();
+        record.last_scanned_run_id = run_id.to_owned();
+        record.file_hash = sha256_hex(&content);
+        progress(ScanProgress::FileScanned {
+            file_path: rel.clone(),
+            matches: n,
+            message: format!("Found {n} match(es) in {rel}"),
+        });
+    }
     for record in upserted.values() {
         store.write_file_record(record)?;
     }
-    Ok(upserted.into_values().collect())
+    Ok((upserted.into_values().collect(), notes))
 }
 
 pub struct ScanFilesParams<'a> {
@@ -408,6 +398,7 @@ pub struct ScanFilesParams<'a> {
     pub matchers: &'a [Arc<dyn Matcher>],
     /// Root-relative POSIX paths; the caller filters ignores.
     pub file_paths: &'a [String],
+    pub analyzers: &'a [Arc<dyn ProjectAnalyzer>],
     pub matcher_slugs: Option<&'a [String]>,
     /// Origin label for the run (for example `git-diff:origin/main`).
     pub source: Option<String>,
@@ -421,6 +412,9 @@ pub struct ScanFilesOutcome {
     pub detected: DetectedTech,
     pub active_matchers: Vec<String>,
     pub skipped_matchers: Vec<String>,
+    pub analyzer_notes: Vec<String>,
+    /// What the analyzers found in this run, by path.
+    pub analyzer_hits: Vec<(String, CandidateMatch)>,
 }
 
 /// R1's `scanFiles`: scan a given list and write a record for every
@@ -430,7 +424,7 @@ pub fn scan_files(
     params: ScanFilesParams<'_>,
     progress: &mut dyn FnMut(ScanProgress),
 ) -> Result<ScanFilesOutcome, ScanError> {
-    let selected = select(params.matchers, params.matcher_slugs)?;
+    let selected = select(params.matchers, params.analyzers, params.matcher_slugs)?;
     store.ensure_project(params.project_id, params.root)?;
     let abs_root = std::path::absolute(params.root)?;
     let detected = match read_tech_json(store.root(), params.project_id) {
@@ -443,6 +437,7 @@ pub fn scan_files(
     };
     let (matchers, skipped) =
         gate_matchers(selected, params.matcher_slugs.is_some(), &detected, &abs_root);
+    let analyzers = select_analyzers(params.analyzers, params.matcher_slugs, &detected, &abs_root);
     let meta = create_run_meta(
         store.clock(),
         NewRun {
@@ -450,7 +445,7 @@ pub fn scan_files(
             root_path: &abs_root,
             kind: RunType::Scan,
             scanner_config: Some(ScannerConfig {
-                matcher_slugs: matchers.iter().map(|m| m.slug().to_owned()).collect(),
+                matcher_slugs: run_slugs(&matchers, &analyzers),
                 mode: Some(ScanMode::Files),
                 source: params.source.clone(),
                 file_count: Some(Num::from(params.file_paths.len())),
@@ -475,6 +470,19 @@ pub fn scan_files(
             (m.clone(), m.file_patterns().iter().filter_map(|p| Glob::new(p, true).ok()).collect())
         })
         .collect();
+
+    // Isonomic addition (spec 5.10): the analyzers see the listed files
+    // that exist inside the root.
+    let listed: Vec<String> = paths
+        .iter()
+        .filter(|rel| {
+            isonomic_audit_core::paths::jail(&abs_root, rel).is_ok_and(|abs| abs.is_file())
+        })
+        .cloned()
+        .collect();
+    let Analysis { candidates: mut analyzed, notes } =
+        run_analyzers(&analyzers, &abs_root, &listed, progress);
+    let mut analyzer_hits = Vec::new();
 
     let mut total = 0;
     for rel in &paths {
@@ -511,6 +519,11 @@ pub fn scan_files(
                 n += found.len();
                 merge_candidates(&mut record, found);
             }
+            if let Some(found) = analyzed.remove(rel) {
+                n += found.len();
+                analyzer_hits.extend(found.iter().map(|c| (rel.clone(), c.clone())));
+                merge_candidates(&mut record, found);
+            }
         }
         record.last_scanned_at = store.now_iso();
         record.last_scanned_run_id = meta.run_id.clone();
@@ -534,7 +547,9 @@ pub fn scan_files(
         files_scanned: paths.len(),
         candidate_count: total,
         detected,
-        active_matchers: matchers.iter().map(|m| m.slug().to_owned()).collect(),
+        active_matchers: run_slugs(&matchers, &analyzers),
         skipped_matchers: skipped,
+        analyzer_notes: notes,
+        analyzer_hits,
     })
 }

@@ -8,7 +8,7 @@
 //! ownership, people and executor are single slots where the last one set
 //! wins.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -67,6 +67,32 @@ pub trait Matcher: Send + Sync {
         &[]
     }
     fn matches(&self, content: &str, file_path: &str) -> Vec<CandidateMatch>;
+}
+
+/// A candidate finder that sees the whole project where a matcher sees one
+/// file (spec 5.10, Isonomic addition). Its results are ordinary candidates
+/// in the same file records.
+pub trait ProjectAnalyzer: Send + Sync {
+    /// Also the prefix of every slug it produces (`sol` gives `sol-...`).
+    fn id(&self) -> &'static str;
+    /// The tech gate, as for matchers.
+    fn requires(&self) -> &MatcherGate;
+    /// `files` are root-relative, and so are the paths returned.
+    fn analyze(&self, root: &Path, files: &[PathBuf]) -> Vec<(PathBuf, CandidateMatch)>;
+    /// The tier of a slug this analyzer produces; `None` for any other.
+    fn noise_tier(&self, _slug: &str) -> Option<NoiseTier> {
+        None
+    }
+    /// Whether a candidate with this slug on a changed file fails the
+    /// direct-mode scan (spec 8).
+    fn fails_scan(&self, _slug: &str) -> bool {
+        false
+    }
+    /// Lines for the scan summary about the last `analyze` call: what was
+    /// skipped and why.
+    fn notes(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 // --- Investigation ---

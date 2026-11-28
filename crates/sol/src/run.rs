@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use solar::interface::config::{CompileOpts, ErrorFormat, ImportRemapping};
-use solar::interface::diagnostics::JsonEmitter;
+use solar::interface::diagnostics::{JsonEmitter, SilentEmitter};
 use solar::interface::{ColorChoice, Session};
 
 use crate::host::compilers::ProjectPathsConfig;
@@ -18,6 +18,8 @@ use crate::host::config::lint::{LintSpecificConfig, Severity};
 use crate::host::{Capture, with_capture};
 use crate::linter::Linter;
 use crate::sol::{SolLint, SolidityLinter};
+use crate::syntax_lints::SYNTAX_LINTS;
+use solar_lint::{Lint as _, LintRunContext, run_lints};
 
 /// One lint run. Paths are absolute.
 #[derive(Clone, Debug)]
@@ -116,4 +118,73 @@ fn run(input: &[PathBuf], o: &Options, capture: Capture) -> Result<(), String> {
         loaded.map_err(|_| "a source file could not be loaded".to_owned())
     })?;
     linter.lint(input, DenyLevel::Never, &mut compiler).map_err(|e| e.to_string())
+}
+
+/// The syntax-level lints alone, for files whose imports cannot be resolved
+/// (spec 5.10): each file is parsed on its own, nothing is imported, and
+/// only the lints C2 runs on the syntax tree are created, so no lint reads
+/// the incomplete semantic model.
+pub fn lint_syntax(input: &[PathBuf], o: &Options) -> Output {
+    let capture = Capture { ui_testing: o.ui_testing, ..Capture::default() };
+    let buffer = capture.buffer.clone();
+    let error = with_capture(capture.clone(), || run_syntax(input, o, capture)).err();
+    let json = std::mem::take(&mut *buffer.lock().unwrap_or_else(|e| e.into_inner()));
+    Output { json, error }
+}
+
+/// The syntax-level lints the options select.
+fn syntax_selection(o: &Options) -> Result<Vec<SolLint>, String> {
+    let all = parse(&SYNTAX_LINTS.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())?;
+    let excluded = parse(&o.exclude)?;
+    Ok(all
+        .into_iter()
+        .filter(|lint| match &o.only {
+            Some(only) => only.iter().any(|id| id == lint.id()),
+            None => {
+                o.severity.as_ref().is_none_or(|s| s.is_empty() || s.contains(&lint.severity()))
+                    && !excluded.contains(lint)
+            }
+        })
+        .collect())
+}
+
+fn run_syntax(input: &[PathBuf], o: &Options, capture: Capture) -> Result<(), String> {
+    let selected = syntax_selection(o)?;
+    if selected.is_empty() {
+        return Ok(());
+    }
+    let linter = SolidityLinter::new(o.paths.clone())
+        .with_description(true)
+        .with_lints(Some(selected))
+        .with_lint_specific(&o.lint_specific);
+    let opts = CompileOpts { error_format: ErrorFormat::RustcJson, ..Default::default() };
+    let session = Session::builder().opts(opts).build();
+    // Errors from the missing imports are expected and not reported.
+    session.dcx.set_emitter(Box::new(SilentEmitter::new_boxed(None)));
+    let mut compiler = solar::sema::Compiler::new(session);
+    compiler.enter_mut(|compiler| {
+        let mut pcx = compiler.parse();
+        pcx.dcx().set_allowed_diagnostic_codes(["5333".into()]);
+        pcx.set_resolve_imports(false);
+        let _ = pcx.load_files(input);
+        pcx.parse();
+        let _ = compiler.lower_asts();
+    });
+    let emitter = JsonEmitter::new(
+        Box::new(std::io::BufWriter::new(capture)),
+        compiler.sess().clone_source_map(),
+        ColorChoice::Never,
+    )
+    .rustc_like(true)
+    .ui_testing(o.ui_testing);
+    compiler.dcx().set_emitter(Box::new(emitter));
+    compiler.enter(|compiler| {
+        let context = LintRunContext {
+            gcx: compiler.gcx(),
+            targets: input,
+            with_description: true,
+            with_ansi_help: false,
+        };
+        run_lints(&linter.to_suite(), context).map(|_| ()).map_err(|e| e.to_string())
+    })
 }
