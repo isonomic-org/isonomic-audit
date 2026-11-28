@@ -1,0 +1,21 @@
+[package]
+name = "isonomic-audit-sol"
+description = "Solidity static analysis: C2's linter on C1's front end, run as a project analyzer."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version = "1.100"
+
+[dependencies]
+solar.workspace = true
+solar-lint.workspace = true
+alloy-primitives.workspace = true
+heck.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

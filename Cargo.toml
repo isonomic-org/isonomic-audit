@@ -34,6 +34,10 @@ unicode-normalization = "0.1"
 proptest = "1"
 insta = "1"
 assert_cmd = "2"
+solar = { package = "solar-compiler", version = "=0.3.1", default-features = false }
+solar-lint = { version = "=0.3.1", default-features = false }
+alloy-primitives = { version = "1", default-features = false }
+heck = "0.5"
 isonomic-audit-core = { path = "crates/core" }
 isonomic-audit-scanner = { path = "crates/scanner" }
 isonomic-audit-model = { path = "crates/model" }
