@@ -80,25 +80,74 @@ impl Confined {
     }
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let canonical = self.inside(path)?;
-        let meta = std::fs::metadata(&canonical)?;
-        if !meta.is_file() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
-        }
-        if meta.len() > MAX_SOURCE_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "source file too large"));
-        }
-        let mut bytes = Vec::new();
-        // The length can change after the check; the cap holds regardless.
-        io::Read::read_to_end(
-            &mut io::Read::take(std::fs::File::open(&canonical)?, MAX_SOURCE_BYTES + 1),
-            &mut bytes,
-        )?;
-        if bytes.len() as u64 > MAX_SOURCE_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "source file too large"));
+        let bytes = read_capped(&self.inside(path)?, MAX_SOURCE_BYTES)?;
+        if too_deep(&bytes) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "nesting too deep"));
         }
         Ok(bytes)
     }
+}
+
+/// A regular file's bytes, if there are at most `cap` of them.
+pub(crate) fn read_capped(path: &Path, cap: u64) -> io::Result<Vec<u8>> {
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
+    }
+    let mut bytes = Vec::new();
+    // The length can change after a check of it; the cap holds regardless.
+    io::Read::read_to_end(&mut io::Read::take(std::fs::File::open(path)?, cap + 1), &mut bytes)?;
+    if bytes.len() as u64 > cap {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "file too large"));
+    }
+    Ok(bytes)
+}
+
+/// The deepest nesting of brackets, and the longest run of array suffixes,
+/// a source may have. No contract comes near either.
+const MAX_NESTING: usize = 256;
+
+/// Whether a source nests deeper than [`MAX_NESTING`]. C1 walks types by
+/// recursion, so a type nested tens of thousands deep would end the
+/// process, which nothing can catch. Comments and strings are skipped.
+fn too_deep(src: &[u8]) -> bool {
+    let (mut depth, mut suffixes, mut after_close) = (0usize, 0usize, false);
+    let mut i = 0;
+    while i < src.len() {
+        let c = src[i];
+        i += 1;
+        match c {
+            b'/' if src.get(i) == Some(&b'/') => {
+                i += src[i..].iter().position(|&b| b == b'\n').unwrap_or(src.len() - i);
+            }
+            b'/' if src.get(i) == Some(&b'*') => {
+                let rest = &src[i + 1..];
+                i += 1 + rest.windows(2).position(|w| w == b"*/").map_or(rest.len(), |p| p + 2);
+            }
+            b'"' | b'\'' => {
+                while i < src.len() && src[i] != c && src[i] != b'\n' {
+                    i += if src[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+                after_close = false;
+            }
+            b'(' | b'{' | b'[' => {
+                suffixes = if c == b'[' && after_close { suffixes + 1 } else { 0 };
+                depth += 1;
+                after_close = false;
+                if depth > MAX_NESTING || suffixes > MAX_NESTING {
+                    return true;
+                }
+            }
+            b')' | b'}' | b']' => {
+                depth = depth.saturating_sub(1);
+                after_close = c == b']';
+            }
+            c if c.is_ascii_whitespace() => {}
+            _ => after_close = false,
+        }
+    }
+    false
 }
 
 impl FileLoader for Confined {

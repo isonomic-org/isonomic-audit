@@ -29,8 +29,7 @@ impl Project {
     /// Reads the project at `root`. A missing or unreadable `foundry.toml`
     /// gives the toolchain's defaults.
     pub fn read(root: &Path) -> Project {
-        let table = fs::read_to_string(root.join("foundry.toml"))
-            .ok()
+        let table = read_config(root, &root.join("foundry.toml"))
             .and_then(|text| text.parse::<toml::Table>().ok());
         let profile = table
             .as_ref()
@@ -68,7 +67,7 @@ impl Project {
             detect(root, lib, 2, &mut remappings);
         }
         let mut written = list("remappings").unwrap_or_default();
-        written.extend(read_remappings(&root.join("remappings.txt")));
+        written.extend(read_remappings(root, &root.join("remappings.txt")));
         let written: Vec<String> = written.into_iter().filter(|r| safe_remapping(r)).collect();
         remappings.retain(|auto: &String| {
             let prefix = auto.split_once('=').map_or("", |(p, _)| p);
@@ -109,6 +108,19 @@ fn safe_relative(path: &str) -> bool {
         && p.components().all(|c| matches!(c, std::path::Component::Normal(_)))
 }
 
+/// The largest configuration file read.
+const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
+
+/// A configuration file's text: a regular file that, with its symbolic
+/// links followed, is under `root` and no larger than the limit.
+fn read_config(root: &Path, path: &Path) -> Option<String> {
+    let (root, path) = (root.canonicalize().ok()?, path.canonicalize().ok()?);
+    if !path.starts_with(root) {
+        return None;
+    }
+    String::from_utf8(crate::run::read_capped(&path, MAX_CONFIG_BYTES).ok()?).ok()
+}
+
 /// Whether `path`, with its symbolic links followed, is still under `root`.
 /// A path that does not exist is inside: nothing is read through it.
 fn inside(root: &Path, path: &Path) -> bool {
@@ -124,8 +136,8 @@ fn safe_remapping(entry: &str) -> bool {
 }
 
 /// The entries of a `remappings.txt`: one per line.
-fn read_remappings(path: &Path) -> Vec<String> {
-    fs::read_to_string(path)
+fn read_remappings(root: &Path, path: &Path) -> Vec<String> {
+    read_config(root, path)
         .map(|text| {
             text.lines()
                 .map(str::trim)
@@ -158,7 +170,7 @@ fn detect(root: &Path, libs: &str, depth: u8, out: &mut Vec<String>) {
         }
         let target = if root.join(&dir).join("src").is_dir() { "src/" } else { "" };
         push_new(out, format!("{name}/={dir}/{target}"));
-        for entry in read_remappings(&root.join(&dir).join("remappings.txt")) {
+        for entry in read_remappings(root, &root.join(&dir).join("remappings.txt")) {
             if let Some((prefix, path)) = entry.split_once('=')
                 && safe_relative(path.trim_end_matches('/'))
             {

@@ -84,6 +84,10 @@ The analyzer reads only regular files under the scanned directory, up to
 4 MiB each. An import, a remapping, a library directory or a source that
 leads outside it, by `..`, an absolute path or a symbolic link, is treated
 as missing. Nothing from the repository is built or run.
+`foundry.toml` and `remappings.txt` are read the same way, up to 1 MiB. A
+source nested more than 256 levels deep, or with more than 256 array
+suffixes in a row, is not parsed: C1 walks types by recursion, and a type
+nested deep enough would end the process.
 
 The repository's own files still decide what is linted: its library
 directories, its `[sol] severities`, its suppression comments. The gate is

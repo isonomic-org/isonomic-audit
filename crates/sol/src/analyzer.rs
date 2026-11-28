@@ -129,12 +129,45 @@ fn shown(files: &[&PathBuf]) -> String {
     format!("{}{more}", names.join(", "))
 }
 
-/// A lint run that cannot take the scan down with it.
-fn guarded(run: impl FnOnce() -> Output) -> Output {
-    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Output {
-        json: Vec::new(),
-        error: Some("the analysis stopped unexpectedly".to_owned()),
+/// A lint run that cannot take the scan down with it, on a thread with
+/// room for C1's recursion.
+fn guarded(run: impl FnOnce() -> Output + Send) -> Output {
+    let stopped =
+        || Output { json: Vec::new(), error: Some("the analysis stopped unexpectedly".to_owned()) };
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| stopped())
+            })
+            .ok()
+            .and_then(|thread| thread.join().ok())
+            .unwrap_or_else(stopped)
     })
+}
+
+/// Lints `files` together; when that fails, each half on its own, down to
+/// the single files that cannot be analysed in full. One file with a
+/// missing import stops a whole run, and running every file alone would
+/// read their common imports once per file.
+fn lint_groups<'a>(
+    root: &Path,
+    files: &[&'a PathBuf],
+    options: &Options,
+    full: &mut Vec<Output>,
+    partial: &mut Vec<&'a PathBuf>,
+) {
+    let paths: Vec<PathBuf> = files.iter().map(|rel| root.join(rel)).collect();
+    let output = guarded(|| lint(&paths, options));
+    if output.error.is_none() {
+        full.push(output);
+    } else if let [file] = files {
+        partial.push(file);
+    } else {
+        let (left, right) = files.split_at(files.len() / 2);
+        lint_groups(root, left, options, full, partial);
+        lint_groups(root, right, options, full, partial);
+    }
 }
 
 fn analyze_project(
@@ -181,20 +214,9 @@ fn analyze_project(
     options.boundary = Some(root.to_owned());
     let abs = |rel: &PathBuf| root.join(rel);
 
-    let all: Vec<PathBuf> = targets.iter().map(|r| abs(r)).collect();
     let mut full: Vec<Output> = Vec::new();
     let mut partial: Vec<&PathBuf> = Vec::new();
-    let together = guarded(|| lint(&all, &options));
-    if together.error.is_none() {
-        full.push(together);
-    } else {
-        // One file with a missing import stops a run, so each file gets
-        // its own; the ones that still fail fall back to syntax.
-        for rel in &targets {
-            let alone = guarded(|| lint(&[abs(rel)], &options));
-            if alone.error.is_none() { full.push(alone) } else { partial.push(rel) }
-        }
-    }
+    lint_groups(root, &targets, &options, &mut full, &mut partial);
     let mut parsed: BTreeSet<&PathBuf> = BTreeSet::new();
     // Each file on its own again: one that does not parse must not take
     // the others' results with it.
@@ -252,7 +274,9 @@ fn analyze_project(
 }
 
 fn read(path: &Path) -> Option<String> {
-    std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
+    crate::run::read_capped(path, crate::run::MAX_SOURCE_BYTES)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
 }
 
 fn lines_key(c: &CandidateMatch) -> String {

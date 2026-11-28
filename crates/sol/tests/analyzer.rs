@@ -217,3 +217,57 @@ fn a_config_cannot_call_the_sources_a_library() {
     assert!(notes[0].starts_with("1 Solidity file(s) are under a library directory"), "{notes:?}");
     assert!(notes[0].ends_with("lib/x/X.sol"));
 }
+
+#[test]
+fn a_type_nested_too_deep_is_not_parsed() {
+    let d = tempfile::tempdir().unwrap();
+    let deep = format!("contract R {{ uint{} x; }}\n", "[]".repeat(50_000));
+    write(d.path(), "src/Deep.sol", &deep);
+    write(
+        d.path(),
+        "src/Parens.sol",
+        &format!("contract P {{ uint x = {}1{}; }}\n", "(".repeat(50_000), ")".repeat(50_000)),
+    );
+    write(d.path(), "src/A.sol", SEND);
+    let (hits, notes) = run(d.path(), &["src/A.sol", "src/Deep.sol", "src/Parens.sol"]);
+    assert!(hits.contains(&"src/A.sol sol-arbitrary-send-eth".to_owned()), "{hits:?}");
+    assert!(
+        notes.iter().any(|n| n.starts_with("2 Solidity file(s) could not be read")),
+        "{notes:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_config_that_is_a_link_out_or_a_device_is_not_read() {
+    use std::os::unix::fs::symlink;
+    let (_d, repo, outside) = repo_with_outside();
+    write(&outside, "foundry.toml", "[profile.default]\nlibs = [\"src\"]\nsrc = \"x\"\n");
+    symlink(outside.join("foundry.toml"), repo.join("foundry.toml")).unwrap();
+    symlink("/dev/zero", repo.join("remappings.txt")).unwrap();
+    write(&repo, "src/A.sol", SEND);
+    let (hits, _) = run(&repo, &["src/A.sol"]);
+    assert!(hits.contains(&"src/A.sol sol-arbitrary-send-eth".to_owned()), "{hits:?}");
+}
+
+#[test]
+fn one_unresolved_import_leaves_the_other_files_their_full_run() {
+    let d = tempfile::tempdir().unwrap();
+    let mut files = Vec::new();
+    for i in 0..9 {
+        let name = format!("src/F{i}.sol");
+        let import = if i == 4 { "import \"nowhere/X.sol\";\n" } else { "" };
+        write(
+            d.path(),
+            &name,
+            &format!("{import}{}", SEND.replace("contract C", &format!("contract C{i}"))),
+        );
+        files.push(name);
+    }
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let (hits, notes) = run(d.path(), &files);
+    let full = hits.iter().filter(|h| h.ends_with("sol-arbitrary-send-eth")).count();
+    assert_eq!(full, 8, "{hits:?}");
+    assert!(hits.contains(&"src/F4.sol sol-unchecked-call".to_owned()));
+    assert!(notes[0].starts_with("1 Solidity file(s) could not be analysed in full"), "{notes:?}");
+}
