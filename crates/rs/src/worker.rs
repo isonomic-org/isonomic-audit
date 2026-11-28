@@ -5,10 +5,10 @@
 //! (`isonomic_audit_core::isolate`): the parser walks a syntax tree by
 //! recursion, so a file can be written to end the process that reads it.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use isonomic_audit_core::isolate::{call, read_inside};
+use isonomic_audit_core::isolate::{call, inside, read_inside};
 use serde::{Deserialize, Serialize};
 
 use crate::detectors::Hit;
@@ -40,6 +40,13 @@ pub struct Response {
     pub hits: Vec<(PathBuf, Hit)>,
     /// Source files that could not be read or parsed.
     pub unread: Vec<PathBuf>,
+    /// Source files with more hits than are reported
+    /// ([`source::MAX_HITS`] a detector).
+    pub capped: Vec<PathBuf>,
+    /// Modules a plain build leaves out, as the path of the module's file
+    /// without its extension: `src/tests` for `src/tests.rs` and
+    /// everything under `src/tests/`.
+    pub test_modules: Vec<PathBuf>,
 }
 
 /// Whether a file is one the analyzer reads.
@@ -48,13 +55,31 @@ pub fn wanted(rel: &Path) -> bool {
     name == "Cargo.toml" || name == "Cargo.lock" || is_source(rel)
 }
 
-/// A source file of a library or a binary. C8 sees what a plain build
-/// compiles, which leaves out the tests, benches and examples beside it.
 fn is_source(rel: &Path) -> bool {
     rel.extension().is_some_and(|e| e == "rs")
-        && !rel.components().any(|c| {
-            matches!(c, Component::Normal(n) if n == "tests" || n == "benches" || n == "examples")
-        })
+}
+
+/// Whether the file is a test, a bench or an example of a package: under
+/// a directory of that name beside a `Cargo.toml`. C8 sees what a plain
+/// build compiles, which leaves those out. `src/examples/` is not one.
+fn beside_package(root: &Path, rel: &Path) -> bool {
+    rel.ancestors().skip(1).any(|dir| {
+        dir.file_name().is_some_and(|n| n == "tests" || n == "benches" || n == "examples")
+            && dir.parent().is_some_and(|package| {
+                inside(root, &root.join(package).join("Cargo.toml")).is_ok_and(|p| p.is_file())
+            })
+    })
+}
+
+/// Where the modules a file declares live: beside `mod.rs`, `lib.rs` and
+/// `main.rs`, and under the file's own name otherwise.
+fn module_dir(rel: &Path) -> PathBuf {
+    let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    let parent = rel.parent().unwrap_or(Path::new(""));
+    match stem {
+        "mod" | "lib" | "main" => parent.to_owned(),
+        _ => parent.join(stem),
+    }
 }
 
 fn text(root: &Path, rel: &Path) -> Option<String> {
@@ -97,8 +122,18 @@ pub fn perform(request: &Request) -> Response {
                 None => Vec::new(),
             }
         } else if is_source(rel) {
+            if beside_package(root, rel) {
+                continue;
+            }
             match source::check(&text) {
-                Ok(hits) => hits,
+                Ok(checked) => {
+                    if checked.capped {
+                        response.capped.push(rel.clone());
+                    }
+                    let dir = module_dir(rel);
+                    response.test_modules.extend(checked.test_modules.iter().map(|m| dir.join(m)));
+                    checked.hits
+                }
                 Err(_) => {
                     response.unread.push(rel.clone());
                     continue;
@@ -123,11 +158,11 @@ pub fn serve() -> i32 {
     }
 }
 
-/// The batch, in a process of `executable`. `None` when that process did
-/// not end well.
-pub fn request(executable: &Path, request: &Request) -> Option<Response> {
+/// The batch, in a process of `executable` that may run for `time_limit`.
+/// `None` when that process did not end well.
+pub fn request(executable: &Path, request: &Request, time_limit: Duration) -> Option<Response> {
     let body = serde_json::to_vec(request).ok()?;
-    match call(executable, ARGUMENT, body, TIME_LIMIT, MAX_OUTPUT_BYTES)? {
+    match call(executable, ARGUMENT, body, time_limit, MAX_OUTPUT_BYTES)? {
         (0, output) => serde_json::from_slice(&output).ok(),
         _ => None,
     }

@@ -26,7 +26,11 @@ fn overflow_checks_must_be_on_in_the_release_profile() {
 #[test]
 fn a_locked_package_an_advisory_covers_is_reported() {
     let database = advisories(&case("db"));
-    assert_eq!(database.keys().collect::<Vec<_>>(), ["shaky"], "the withdrawn one is left out");
+    assert_eq!(
+        database.keys().collect::<Vec<_>>(),
+        ["shaky"],
+        "the withdrawn one and the notice are left out"
+    );
     let lock = std::fs::read_to_string(case("vulnerable-1.lock")).unwrap();
     let hits = known_vulnerabilities(&lock, &database);
     assert_eq!(hits.len(), 1);

@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use syn::visit::{self, Visit};
 
 use crate::detectors::{DIVIDE_BEFORE_MULTIPLY, Hit};
-use crate::source::hit;
+use crate::source::{closure_top, hit};
 
 pub fn check(block: &syn::Block) -> Vec<Hit> {
     let mut uses = Uses(false);
@@ -23,6 +23,22 @@ pub fn check(block: &syn::Block) -> Vec<Hit> {
     }
     let mut flow = Flow::default();
     flow.visit_block(block);
+    flow.hits
+}
+
+/// The same for a closure, whose body is an expression. C8 looks for the
+/// methods from that expression's children.
+pub fn check_expr(body: &syn::Expr) -> Vec<Hit> {
+    let mut uses = Uses(false);
+    match closure_top(body) {
+        Some(top) => visit::visit_expr(&mut uses, top),
+        None => uses.visit_expr(body),
+    }
+    if !uses.0 {
+        return Vec::new();
+    }
+    let mut flow = Flow::default();
+    flow.visit_expr(body);
     flow.hits
 }
 
@@ -37,30 +53,6 @@ impl<'ast> Visit<'ast> for Uses {
     }
 
     fn visit_item(&mut self, _: &'ast syn::Item) {}
-}
-
-/// Whether an expression holds the result of a division.
-struct Divided<'a> {
-    tainted: &'a HashSet<String>,
-    found: bool,
-}
-
-impl<'ast> Visit<'ast> for Divided<'_> {
-    fn visit_expr(&mut self, expr: &'ast syn::Expr) {
-        self.found |= match expr {
-            syn::Expr::Binary(b) => matches!(b.op, syn::BinOp::Div(_) | syn::BinOp::DivAssign(_)),
-            syn::Expr::MethodCall(c) => c.method == "checked_div" || c.method == "saturating_div",
-            syn::Expr::Path(p) => {
-                p.path.get_ident().is_some_and(|i| self.tainted.contains(&i.to_string()))
-            }
-            _ => false,
-        };
-        if !self.found {
-            visit::visit_expr(self, expr);
-        }
-    }
-
-    fn visit_item(&mut self, _: &'ast syn::Item) {}
     fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
 }
 
@@ -68,13 +60,24 @@ impl<'ast> Visit<'ast> for Divided<'_> {
 struct Flow {
     tainted: HashSet<String>,
     hits: Vec<Hit>,
+    /// Whether the expressions visited since this was last cleared hold
+    /// the result of a division. Each expression is read once: the answer
+    /// for a parent is built from its children's.
+    divided: bool,
 }
 
 impl Flow {
-    fn divided(&self, expr: &syn::Expr) -> bool {
-        let mut d = Divided { tainted: &self.tainted, found: false };
-        d.visit_expr(expr);
-        d.found
+    /// Visits `expr` and says whether it holds the result of a division.
+    fn holds(&mut self, expr: &syn::Expr) -> bool {
+        let outer = std::mem::replace(&mut self.divided, false);
+        self.visit_expr(expr);
+        let held = self.divided;
+        self.divided |= outer;
+        held
+    }
+
+    fn bind(&mut self, pat: &syn::Pat) {
+        Names(&mut self.tainted).visit_pat(pat);
     }
 }
 
@@ -88,40 +91,82 @@ impl<'ast> Visit<'ast> for Names<'_> {
     }
 }
 
+fn name(expr: &syn::Expr) -> Option<String> {
+    match expr {
+        syn::Expr::Path(p) => p.path.get_ident().map(ToString::to_string),
+        _ => None,
+    }
+}
+
 impl<'ast> Visit<'ast> for Flow {
     fn visit_item(&mut self, _: &'ast syn::Item) {}
     fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
 
     fn visit_local(&mut self, l: &'ast syn::Local) {
-        visit::visit_local(self, l);
-        if l.init.as_ref().is_some_and(|init| self.divided(&init.expr)) {
-            Names(&mut self.tainted).visit_pat(&l.pat);
+        let Some(init) = &l.init else { return };
+        if self.holds(&init.expr) {
+            self.bind(&l.pat);
+        }
+        if let Some((_, diverge)) = &init.diverge {
+            self.visit_expr(diverge);
         }
     }
 
     fn visit_expr(&mut self, expr: &'ast syn::Expr) {
-        visit::visit_expr(self, expr);
+        use syn::BinOp::{Div, DivAssign, Mul, MulAssign};
+        let outer = std::mem::replace(&mut self.divided, false);
         match expr {
-            syn::Expr::Assign(a) if self.divided(&a.right) => {
-                if let syn::Expr::Path(p) = &*a.left
-                    && let Some(name) = p.path.get_ident()
+            syn::Expr::Assign(a) => {
+                self.visit_expr(&a.left);
+                if self.holds(&a.right)
+                    && let Some(name) = name(&a.left)
                 {
-                    self.tainted.insert(name.to_string());
+                    self.tainted.insert(name);
                 }
             }
-            syn::Expr::Binary(b)
-                if matches!(b.op, syn::BinOp::Mul(_) | syn::BinOp::MulAssign(_))
-                    && (self.divided(&b.left) || self.divided(&b.right)) =>
-            {
-                self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+            // What a pattern takes out of a divided value is divided.
+            syn::Expr::Let(l) => {
+                if self.holds(&l.expr) {
+                    self.bind(&l.pat);
+                }
             }
-            syn::Expr::MethodCall(c)
-                if (c.method == "checked_mul" || c.method == "saturating_mul")
-                    && (self.divided(&c.receiver) || c.args.iter().any(|a| self.divided(a))) =>
-            {
-                self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+            syn::Expr::Match(m) => {
+                let held = self.holds(&m.expr);
+                for arm in &m.arms {
+                    if held {
+                        self.bind(&arm.pat);
+                    }
+                    self.visit_arm(arm);
+                }
             }
-            _ => {}
+            syn::Expr::Binary(b) => {
+                visit::visit_expr_binary(self, b);
+                match b.op {
+                    Mul(_) | MulAssign(_) if self.divided => {
+                        self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+                    }
+                    Div(_) => self.divided = true,
+                    DivAssign(_) => {
+                        self.divided = true;
+                        if let Some(name) = name(&b.left) {
+                            self.tainted.insert(name);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            syn::Expr::MethodCall(c) => {
+                visit::visit_expr_method_call(self, c);
+                if (c.method == "checked_mul" || c.method == "saturating_mul") && self.divided {
+                    self.hits.push(hit(DIVIDE_BEFORE_MULTIPLY, expr));
+                }
+                self.divided |= c.method == "checked_div" || c.method == "saturating_div";
+            }
+            syn::Expr::Path(_) => {
+                self.divided = name(expr).is_some_and(|n| self.tainted.contains(&n));
+            }
+            _ => visit::visit_expr(self, expr),
         }
+        self.divided |= outer;
     }
 }

@@ -16,7 +16,7 @@ fn hits(detector: &str, case: &Path) -> Vec<u32> {
     let text = std::fs::read_to_string(case).unwrap();
     let all = match case.extension().and_then(|e| e.to_str()) {
         Some("toml") => manifest::overflow_check(&text).into_iter().collect(),
-        _ => source::check(&text).unwrap_or_else(|e| panic!("{}: {e}", case.display())),
+        _ => source::check(&text).unwrap_or_else(|e| panic!("{}: {e}", case.display())).hits,
     };
     all.into_iter().filter(|h| h.detector == detector).map(|h| h.line).collect()
 }

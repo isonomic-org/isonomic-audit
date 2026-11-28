@@ -11,8 +11,14 @@ tree gives. This file says where the two can differ.
   (`vec![x.unwrap()]`, `format!("{}", a / b * c)`) is not seen. C8 sees
   the expansion, and skips code that procedural macros generate.
 - **Conditional compilation is read, not evaluated.** An item behind
-  `#[cfg(test)]` or `#[test]` is treated as not compiled. Any other `cfg`
-  is treated as compiled.
+  `#[cfg(test)]`, or a test function (`#[test]`, `#[tokio::test]`), is
+  treated as not compiled; so is a file that opens with `#![cfg(test)]`
+  and the file of a module declared `#[cfg(test)] mod name;`. Any other
+  `cfg`, `cfg(not(test))` and `cfg_attr(test, ..)` included, is treated
+  as compiled. A module placed with `#[path]` is not followed.
+- **Tests, benches and examples of a package are not read**: files under
+  a directory of that name beside a `Cargo.toml`, which a plain build
+  does not compile.
 - **Names stand in for resolution.** A local variable is known by its
   name, so a shadowed name is taken for the same variable. A path written
   in capitals (`MAX_SUPPLY`) is taken for a constant.
@@ -47,9 +53,11 @@ the compiled body of a function that uses `checked_div`, `checked_mul` or
 `saturating_mul`. The port follows it through the statements in the order
 they are written: a `let` or an assignment whose right side holds a
 division, a `checked_div`, a `saturating_div` or an already divided local
-marks the local, and a `*`, `checked_mul` or `saturating_mul` of a marked
-value is reported. It does not follow values through loops backwards,
-struct fields or function calls into other functions. C8's second rule
+marks the local, as does `x /= ..` and a pattern that takes a value out
+of one (`if let Some(q) = a.checked_div(b)`, a `match` arm), and a `*`,
+`checked_mul` or `saturating_mul` of a marked value is reported. A
+closure is a body of its own, as in C8. It does not follow values through
+loops backwards, struct fields or function calls into other functions. C8's second rule
 also reports every plain multiplication in such a function when overflow
 checks are off, which reads as an operator-precedence slip; the port
 reports a multiplication only when one side was divided.
@@ -72,7 +80,8 @@ C8 fetches the advisory database when it runs. The port reads a checkout
 the operator provides and fetches nothing (`docs/rs.md`). It matches
 packages from the public registry by name and version against each
 advisory's patched and unaffected ranges; it does not apply the
-database's per-function or per-target filters.
+database's per-function or per-target filters. Withdrawn advisories and
+informational ones (unmaintained, unsound, notice) are not reported.
 
 ## incorrect-exponentiation, empty-expect, avoid-unsafe-block, assert-violation
 

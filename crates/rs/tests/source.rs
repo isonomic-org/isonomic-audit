@@ -8,7 +8,7 @@ use isonomic_audit_rs::source::check;
 /// `detector:line` for each hit in a file made of `body`.
 fn found(body: &str) -> Vec<String> {
     let mut all: Vec<String> =
-        check(body).unwrap().iter().map(|h| format!("{}:{}", h.detector, h.line)).collect();
+        check(body).unwrap().hits.iter().map(|h| format!("{}:{}", h.detector, h.line)).collect();
     all.sort();
     all
 }
@@ -34,6 +34,12 @@ fn unwrap_is_reported_unless_the_receiver_is_known_to_hold_a_value() {
             false,
         ),
         ("fn f(x: Option<u8>) -> u8 { if x.is_none() { log(); } x.unwrap() }", true),
+        ("fn f(x: Option<u8>) -> u8 { if !(x.is_none()) { return x.unwrap(); } 0 }", false),
+        // `?` in the branch returns.
+        (
+            "fn f(x: Option<u8>) -> Result<u8, ()> { if x.is_none() { Err(())?; } Ok(x.unwrap()) }",
+            false,
+        ),
         // `?` earlier.
         ("fn f(x: Option<u8>) -> Option<u8> { x?; Some(x.unwrap()) }", false),
         // A local set from a constant.
@@ -75,12 +81,28 @@ fn expect_is_reported_where_the_function_can_return_an_error() {
 fn a_closure_is_a_body_of_its_own() {
     // What the function knows about `x` does not reach the closure.
     let source =
-        "fn f(x: Option<u8>) -> u8 { if x.is_some() { let g = || x.unwrap(); return g(); } 0 }";
+        "fn f(x: Option<u8>) -> u8 { if x.is_some() { let g = || { x.unwrap() }; return g(); } 0 }";
     assert_eq!(found(source), ["unsafe-unwrap:1"]);
     // Reported once, not once per body around it.
     assert_eq!(
-        found("fn f() { let g = || { let h = || a().unwrap(); h() }; g(); }"),
+        found("fn f() { let g = || { let h = || { a().unwrap() }; h() }; g(); }"),
         ["unsafe-unwrap:1"]
+    );
+    // C8 walks a body from its expression's children: when the closure is
+    // the expression itself, that expression is not looked at.
+    for skipped in [
+        "fn f(v: Vec<Option<u8>>) { v.into_iter().map(|x| x.unwrap()); }",
+        "fn f(a: u8, b: u8) { let g = || a ^ b; }",
+        "fn f(x: Option<u8>) { let g = || (x.expect(\"\")); }",
+        "fn f(q: u8, c: u8) { let g = |q: u8| q.checked_mul(c); }",
+    ] {
+        assert!(found(skipped).is_empty(), "{skipped}");
+    }
+    // What is inside it is.
+    assert_eq!(found("fn f() { let g = || a().unwrap().b(); }"), ["unsafe-unwrap:1"]);
+    assert_eq!(
+        found("fn f(a: u8, b: u8, c: u8) { let g = || { let q = a / b; q.checked_mul(c) }; }"),
+        ["divide-before-multiply:1"]
     );
 }
 
@@ -189,4 +211,58 @@ fn f(a: u64, b: u64, c: u64) -> Option<u64> {
 #[test]
 fn a_file_that_does_not_parse_is_an_error() {
     assert!(check("fn f( {").is_err());
+}
+
+#[test]
+fn a_divided_value_is_followed_through_patterns_and_compound_assignment() {
+    for source in [
+        "fn f(a: u8, b: u8, c: u8) -> Option<u8> { if let Some(q) = a.checked_div(b) { return q.checked_mul(c); } None }",
+        "fn f(a: u8, b: u8, c: u8) -> Option<u8> { match a.checked_div(b) { Some(q) => q.checked_mul(c), None => None } }",
+        "fn f(mut x: u8, b: u8, c: u8) -> Option<u8> { x /= b; x.checked_mul(c) }",
+    ] {
+        assert_eq!(found(source), ["divide-before-multiply:1"], "{source}");
+    }
+    // A long chain is read once, not once per operator.
+    let chain = format!("fn f(a: u8) -> Option<u8> {{ a.checked_mul(1{}) }}", "*1".repeat(1_000));
+    assert!(found(&chain).is_empty());
+}
+
+#[test]
+fn only_what_a_plain_build_leaves_out_is_skipped() {
+    // An attribute that merely mentions `test` does not remove the item
+    // from the build; `cfg(not(test))` keeps it.
+    let source = "\
+#[cfg_attr(test, automock)]
+impl S { fn a(x: Option<u8>) -> u8 { x.unwrap() } }
+#[cfg(not(test))]
+fn b(x: Option<u8>) -> u8 { x.unwrap() }
+#[tokio::test]
+async fn c() { a().unwrap(); }
+impl S { #[cfg(test)] fn d(x: Option<u8>) -> u8 { x.unwrap() } }
+";
+    assert_eq!(found(source), ["unsafe-unwrap:2", "unsafe-unwrap:4"]);
+    // A file that is a test module as a whole.
+    assert!(found("#![cfg(test)]\nfn f(x: Option<u8>) -> u8 { x.unwrap() }").is_empty());
+    // An item nested in a body is not part of that body.
+    assert!(found("fn f() { const M: u8 = 1 ^ 2; }").is_empty());
+    assert_eq!(found("fn f(a: u8, b: u8, c: u8) { g(|| a / b) * c; }"), [] as [&str; 0]);
+}
+
+#[test]
+fn test_modules_in_other_files_are_named() {
+    let checked =
+        check("#[cfg(test)]\nmod tests;\nmod real;\n#[cfg(test)]\nmod inline { mod deeper; }")
+            .unwrap();
+    assert_eq!(checked.test_modules, ["tests", "deeper"]);
+}
+
+#[test]
+fn hits_of_one_detector_in_one_file_are_capped() {
+    use isonomic_audit_rs::source::MAX_HITS;
+    let source =
+        format!("fn f() {{\n{}}}\nfn g() {{ unsafe {{}} }}", "    1 ^ 1;\n".repeat(MAX_HITS + 50));
+    let checked = check(&source).unwrap();
+    assert!(checked.capped);
+    assert_eq!(checked.hits.len(), MAX_HITS + 1);
+    assert!(!check("fn f() { 1 ^ 1; }").unwrap().capped);
 }

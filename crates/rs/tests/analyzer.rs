@@ -124,3 +124,66 @@ fn nothing_outside_the_scanned_directory_is_read() {
     );
     assert!(analyzer.notes()[0].starts_with("2 Rust file(s) could not be read"));
 }
+
+#[test]
+fn what_a_plain_build_leaves_out_is_decided_across_files() {
+    let d = tempfile::tempdir().unwrap();
+    write(
+        d.path(),
+        "Cargo.toml",
+        "[package]\nname = \"a\"\n[profile.release]\noverflow-checks = true\n",
+    );
+    write(d.path(), "src/lib.rs", "#[cfg(test)]\nmod tests;\nmod examples;\nmod real;\n");
+    for file in [
+        "src/tests.rs",
+        "src/tests/deep.rs",
+        "src/real.rs",
+        // A module that happens to be called `examples`.
+        "src/examples/prod.rs",
+        // The package's own examples and benches.
+        "examples/demo.rs",
+        "benches/b.rs",
+    ] {
+        write(d.path(), file, SIGNER);
+    }
+    let files = [
+        "Cargo.toml",
+        "src/lib.rs",
+        "src/tests.rs",
+        "src/tests/deep.rs",
+        "src/real.rs",
+        "src/examples/prod.rs",
+        "examples/demo.rs",
+        "benches/b.rs",
+    ];
+    assert_eq!(
+        run(&RsAnalyzer::default(), d.path(), &files),
+        ["src/examples/prod.rs:2 rs-unsafe-unwrap", "src/real.rs:2 rs-unsafe-unwrap"]
+    );
+}
+
+#[test]
+fn a_file_of_nothing_but_hits_is_cut_short_and_named() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "src/lib.rs", &format!("fn f() {{\n{}}}\n", "    1 ^ 1;\n".repeat(1000)));
+    let analyzer = RsAnalyzer::default();
+    assert_eq!(run(&analyzer, d.path(), &["src/lib.rs"]).len(), 200);
+    assert_eq!(
+        analyzer.notes(),
+        ["1 Rust file(s) had more than 200 hits of one detector; the rest were left out: \
+          src/lib.rs"]
+    );
+}
+
+#[test]
+fn nothing_starts_after_the_time_budget() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "src/lib.rs", SIGNER);
+    let analyzer = RsAnalyzer::default().with_time_budget(std::time::Duration::ZERO);
+    assert!(run(&analyzer, d.path(), &["src/lib.rs"]).is_empty());
+    assert_eq!(
+        analyzer.notes(),
+        ["1 Rust file(s) could not be read or parsed, or took too long, and were not analysed: \
+          src/lib.rs"]
+    );
+}

@@ -49,8 +49,9 @@ pub struct Advisory {
 }
 
 /// The advisories under a checkout of the advisory database the org's
-/// dependency job uses, by crate name. Withdrawn ones are left out. The
-/// database is the operator's, not the scanned repository's.
+/// dependency job uses, by crate name. Withdrawn and informational ones
+/// are left out. The database is the operator's, not the scanned
+/// repository's.
 pub fn advisories(database: &Path) -> BTreeMap<String, Vec<Advisory>> {
     let mut out: BTreeMap<String, Vec<Advisory>> = BTreeMap::new();
     let Ok(crates) = std::fs::read_dir(database.join("crates")) else { return out };
@@ -69,7 +70,9 @@ pub fn advisories(database: &Path) -> BTreeMap<String, Vec<Advisory>> {
             let Some(advisory) = table.get("advisory") else { continue };
             let text_of = |key: &str| advisory.get(key).and_then(toml::Value::as_str);
             let (Some(id), Some(package)) = (text_of("id"), text_of("package")) else { continue };
-            if advisory.get("withdrawn").is_some() {
+            // C8 reports vulnerabilities; a notice that a crate is
+            // unmaintained or unsound is not one.
+            if advisory.get("withdrawn").is_some() || advisory.get("informational").is_some() {
                 continue;
             }
             let reqs = |key: &str| -> Vec<semver::VersionReq> {

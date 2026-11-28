@@ -4,9 +4,10 @@
 //! What the analyzers need to read a repository they do not trust
 //! (Isonomic addition, spec 5.10): reads that stay inside the scanned
 //! directory and within a size, and a way to run one piece of analysis in
-//! a process of its own, so that a file written to exhaust the stack, the
-//! memory or the clock of whatever parses it costs that run and not the
-//! scan.
+//! a process of its own, so that a file written to exhaust the stack or
+//! the clock of whatever parses it costs that run and not the scan. The
+//! run's memory is not limited here: what bounds it is the size of the
+//! files the caller lets it read.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};

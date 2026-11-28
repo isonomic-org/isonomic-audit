@@ -31,12 +31,14 @@ expression's (the first 20 for a block), and its snippet is the usual five
 lines. No Rust candidate fails a direct scan on its own; they go to the
 model like any other candidate.
 
-Source files under a `tests`, `benches` or `examples` directory are left
-out: C8 sees what a plain build compiles. Inside a file, items behind
-`#[cfg(test)]` or `#[test]` are left out by the detectors C8 runs on the
-compiled program, and read by the ones it runs before that
-(`avoid-unsafe-block`; `assert-violation` and `avoid-panic-error` skip
-tests themselves).
+Source files under a `tests`, `benches` or `examples` directory beside a
+`Cargo.toml` are left out: C8 sees what a plain build compiles. Elsewhere,
+items behind `#[cfg(test)]` and test functions, whole files of them
+included, are left out by the detectors C8 runs on the compiled program,
+and read by `avoid-unsafe-block`, which C8 runs before that.
+
+At most 200 hits of one detector are reported for one file; the notes name
+a file that had more.
 
 ## Known vulnerabilities
 
@@ -56,7 +58,10 @@ by a symbolic link included, is not read. Each batch of files is analysed
 in a process of its own, a copy of the scan's executable, with a limit of
 120 seconds; the parser walks a syntax tree by recursion, so a file can be
 written to end the process that reads it. Such a file costs itself only
-and is named in the notes with the files that do not parse.
+and is named in the notes with the files that do not parse. The analyzer
+as a whole stops after 10 minutes on one project, and the notes name the
+files it did not reach. The process's memory is not limited beyond what
+the size of a file allows.
 
 ## Tests
 

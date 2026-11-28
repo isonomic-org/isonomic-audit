@@ -29,12 +29,17 @@ pub fn check(block: &syn::Block, fallible: bool) -> Vec<Hit> {
     checks.hits
 }
 
-/// The same for a closure, whose body is an expression.
+/// The same for a closure, whose body is an expression. C8 starts from
+/// that expression's children, so `|x| x.unwrap()` is not reported and
+/// `|x| { x.unwrap() }` is.
 pub fn check_expr(body: &syn::Expr, fallible: bool) -> Vec<Hit> {
     let mut constants = Constants::default();
     constants.visit_expr(body);
     let mut checks = Checks::new(constants.found, fallible);
-    checks.visit_expr(body);
+    match crate::source::closure_top(body) {
+        Some(top) => visit::visit_expr(&mut checks, top),
+        None => checks.visit_expr(body),
+    }
     checks.hits
 }
 
@@ -202,7 +207,10 @@ impl Test {
 /// The tests an `if` condition makes: `x.is_some()`, `!x.is_none()`, and
 /// any of them joined by `||`.
 fn tests(condition: &syn::Expr) -> HashSet<(Test, String)> {
-    let one = |e: &syn::Expr, invert: bool| -> HashSet<(Test, String)> {
+    let one = |mut e: &syn::Expr, invert: bool| -> HashSet<(Test, String)> {
+        while let syn::Expr::Paren(p) = e {
+            e = &p.expr;
+        }
         let syn::Expr::MethodCall(call) = e else { return HashSet::new() };
         match (Test::named(&call.method), local(&call.receiver)) {
             (Some(test), Some(name)) if !matches!(&*call.receiver, syn::Expr::Reference(_)) => {
@@ -419,7 +427,8 @@ impl<'ast> Visit<'ast> for Checks {
         }
         if !self.tests.is_empty() {
             let leaves = match expr {
-                syn::Expr::Return(_) => true,
+                // `?` returns when there is no value.
+                syn::Expr::Return(_) | syn::Expr::Try(_) => true,
                 syn::Expr::Macro(m) => panics(&m.mac),
                 syn::Expr::Call(c) => {
                     matches!(&*c.func, syn::Expr::Path(p) if p.path.segments.iter().any(|s| {
