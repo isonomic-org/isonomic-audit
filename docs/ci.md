@@ -38,7 +38,7 @@ jobs:
 | Job | Runs | What it does |
 |---|---|---|
 | `scan` | every pull request, no secrets | `scan --diff origin/<base> --summary-out`: matcher slugs and candidate counts in the job summary. Informational |
-| `analyze` | when the repository variable `ISONOMIC_AUDIT_AI` is `true`, same-repo pull requests only | `process --diff` with `--max-tokens`, then, when it produced a finding at any severity, `revalidate --fail-on` under the same token cap, SARIF to code scanning and the PR comment; the data directory is deleted. The check fails when a finding at or above `fail-on` is still standing after revalidation, or when the run itself failed or hit a budget before every file was investigated |
+| `analyze` | when the repository variable `ISONOMIC_AUDIT_AI` is `true`, same-repo pull requests only | `process --diff` with `--max-tokens`, then, when it produced a finding at any severity, `revalidate --fail-on` under the same token cap, SARIF to code scanning and the PR comment; the data directory is deleted. The check fails when a finding at or above `fail-on` is still standing after revalidation, or when the run itself failed, hit the token cap, or hit another budget before every file was investigated |
 
 Neither job builds or runs anything from the checkout. On a public
 repository both commands get `--public`: the comment and the log carry
