@@ -163,11 +163,6 @@ impl Shared<'_> {
     ) -> Result<(usize, usize), BatchError> {
         let p = self.p;
         let sink = |ap: AgentProgress| {
-            // Checked on every agent event, so the token limit stops a
-            // batch between model calls, not only between batches.
-            if p.budgets.max_tokens.is_some() {
-                self.check_limits();
-            }
             emit(
                 &p.on_progress,
                 ProcessProgress {
@@ -422,7 +417,7 @@ pub(super) async fn run_batches(
         config,
         total,
         cancel: CancelToken::new(),
-        tokens: TokenMeter::new(),
+        tokens: TokenMeter::with_limit(p.budgets.max_tokens),
         claims: claims.clone(),
         queue: Mutex::new(batches.into_iter().map(Some).collect()),
         next: AtomicUsize::new(0),
