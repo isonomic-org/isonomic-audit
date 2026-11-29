@@ -87,7 +87,8 @@ impl Prompts {
             Err(e) => {
                 self.threat_profiles = vec![];
                 Some(format!(
-                    "[isonomic-audit] process: threat-profile detection failed ({e}); no                      profiles were added; `[sol] profiles` names them instead"
+                    "[isonomic-audit] process: threat-profile detection failed ({e}); no \
+                     profiles were added; `[sol] profiles` names them instead"
                 ))
             }
         }

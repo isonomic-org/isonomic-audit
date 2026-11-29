@@ -120,7 +120,10 @@ async fn a_custom_template_carries_none() {
     let stub = Arc::new(StubInvestigator::new());
     let mut p = params(&fx, &stub, None);
     p.prompt_template = Some("custom".into());
-    process(p).await.unwrap();
+    // A worker that cannot start is never asked: no detection, no warning.
+    p.sol_worker = Some(fx.root().join("no-such-executable"));
+    let out = process(p).await.unwrap();
+    assert!(out.warnings.iter().all(|w| !w.contains("threat-profile")), "{:?}", out.warnings);
     for (_, prompt, recorded) in calls(&stub) {
         assert_eq!(prompt, "custom");
         assert!(recorded.is_none());
@@ -152,11 +155,9 @@ async fn a_failed_detection_is_a_run_warning() {
     let mut p = params(&fx, &stub, None);
     p.sol_worker = Some(fx.root().join("no-such-executable"));
     let out = process(p).await.unwrap();
-    assert!(
-        out.warnings.iter().any(|w| w.contains("threat-profile detection failed")),
-        "{:?}",
-        out.warnings
-    );
+    let want = "[isonomic-audit] process: threat-profile detection failed (the parser could \
+                not be started); no profiles were added; `[sol] profiles` names them instead";
+    assert!(out.warnings.iter().any(|w| w == want), "{:?}", out.warnings);
     for (file, prompt, recorded) in calls(&stub) {
         assert!(!prompt.contains(HEADING) && recorded.is_none(), "{file}");
     }

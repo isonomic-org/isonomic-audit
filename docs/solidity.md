@@ -214,9 +214,10 @@ profiles = ["lending", "dex"]   # names from crates/core/data/threat-profiles.js
   fee-on-transfer token that swaps and adds liquidity gets `dex`, a
   contract inheriting the tokenised-vault standard (ERC-4626) and
   declaring one more vault name (`deposit`, `totalAssets`) gets `vault`,
-  and a multisig with `propose` and `execute` gets `governance`. Where that is wrong,
-  `[sol] profiles` names the right types (`profiles = ["lending"]`), or
-  `profiles = []` turns them off; either replaces detection.
+  and a multisig with `propose` and `execute` gets `governance`. Where
+  that is wrong, `[sol] profiles` names the right types
+  (`profiles = ["lending"]`), or `profiles = []` turns them off; either
+  replaces detection.
 - Placement: after the Solidity highlight and the L2 highlight, only
   with the Solidity one. The first block opens with C5's classification
   line ("Protocol classified as: **A** with **B** characteristics").
