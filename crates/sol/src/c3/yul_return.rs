@@ -54,7 +54,7 @@ impl<'ast> Visit<'ast> for Returns {
 /// allows at or above 0.6.0, if any, is 0.6.0 itself or sits at one of the
 /// group's bounds: the bound, or the next patch, minor or major release
 /// after it. So trying those versions decides it.
-fn allows_yul_ast(req: &SemverReq<'_>) -> bool {
+pub(crate) fn allows_yul_ast(req: &SemverReq<'_>) -> bool {
     let at_least = |v: (u32, u32, u32)| v >= (0, 6, 0);
     let mut tries = vec![(0, 6, 0)];
     for con in req.dis.iter() {

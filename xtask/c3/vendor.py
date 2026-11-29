@@ -109,7 +109,12 @@ CASES = {
         (["ZeroAddressCheck.sol"], 3),
         (["TestERC20.sol"], 0),
     ],
-    "uninitialized-local-variable": [(["UninitializedLocalVariables.sol"], 12)],
+    "uninitialized-local-variable": [
+        (["UninitializedLocalVariables.sol"], 12),
+        # No unit test reads this one; the count is the report's. Its
+        # pre-0.6 pragma means C3 sees no Yul assignment in it.
+        (["ConstantFuncsAssembly.sol"], 2),
+    ],
     "unused-public-function": [
         (["Counter.sol"], 1),
         (["AbstractContract.sol"], 0),

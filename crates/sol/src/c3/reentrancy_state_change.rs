@@ -8,8 +8,10 @@
 //! flow graph (`cfg`) that makes an external call and from which another
 //! node that writes state can be reached. A write in the calling node
 //! itself does not count; one before the call in a loop does, since the
-//! loop leads back to it. Calls into the function's own code are not
-//! followed, nor are its modifiers.
+//! loop leads back to it. Only a node the start of the body reaches is a
+//! call site, so a call after a `return`, `break` or `continue` is none.
+//! Calls into the function's own code are not followed, nor are its
+//! modifiers.
 //!
 //! A node makes an external call when a call in it holds a member access
 //! named `call`, one named `transfer`, `send` or `sendValue` on an
@@ -122,8 +124,12 @@ impl<'gcx> LateLintPass<'gcx> for ReentrancyStateChange {
         }
         let cfg = Cfg::of_body(body.stmts);
         let facts: Vec<(bool, bool)> = cfg.nodes.iter().map(|&n| facts(gcx, n)).collect();
-        for (site, &(calls, _)) in facts.iter().enumerate() {
-            if !calls {
+        // C3 looks for call sites only among the nodes the body's start
+        // reaches, so a call after a `return`, `break` or `continue` is none.
+        let mut sites = cfg.reachable(cfg.entry);
+        sites.sort_unstable();
+        for site in sites {
+            if !facts[site].0 {
                 continue;
             }
             let changes = cfg.reachable(site).into_iter().any(|n| n != site && facts[n].1);

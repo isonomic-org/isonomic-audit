@@ -11,7 +11,10 @@
 //!   and `i`); `x++`, `delete x` and passing `x` to a call do not count;
 //! - each variable whose name, in full, is assigned in inline assembly
 //!   anywhere in the project (`x := 1` drops every local named `x`;
-//!   `x.slot := s` drops none, since the name is `x.slot`);
+//!   `x.slot := s` drops none, since the name is `x.slot`), in a file
+//!   whose first `pragma solidity` allows a 0.6 or later release, or that
+//!   has none: older compilers export an assembly block as a string, so C3
+//!   sees no Yul assignment in a file only they can build;
 //! - each variable whose type string holds `struct `: a struct, or a type
 //!   that names one.
 //!
@@ -24,7 +27,7 @@
 
 use super::{
     Severity, SolLint, UninitializedLocalVariable, outside_assembly::walk_source,
-    state_no_address_check::names_type,
+    solidity_pragma, state_no_address_check::names_type, yul_return::allows_yul_ast,
 };
 use crate::linter::{Lint, ProjectLintEmitter, ProjectLintPass, ProjectSource};
 use solar::{
@@ -107,7 +110,11 @@ impl<'ast> ProjectLintPass<'ast> for UninitializedLocalVariable {
             );
             declared.extend(decls);
             let file = &gcx.hir.source(id).file;
-            if let Some(unit) = gcx.sources.get_file(file).and_then(|s| s.1.ast.as_ref()) {
+            // Compilers before 0.6 export an assembly block as a string, so
+            // C3 sees no Yul assignment in a file only they can build.
+            if let Some(unit) = gcx.sources.get_file(file).and_then(|s| s.1.ast.as_ref())
+                && solidity_pragma(unit).is_none_or(allows_yul_ast)
+            {
                 let _ = yul.visit_source_unit(unit);
             }
         }

@@ -47,6 +47,9 @@ impl Node<'_> {
 
 pub(crate) struct Cfg<'hir> {
     pub nodes: Vec<Node<'hir>>,
+    /// The node the body starts at. A node after a `return`, `break` or
+    /// `continue` is built but not reachable from it.
+    pub entry: usize,
     succ: Vec<Vec<usize>>,
 }
 
@@ -71,9 +74,9 @@ pub(crate) fn is_loop_condition(stmt: &hir::Stmt<'_>) -> bool {
 impl<'hir> Cfg<'hir> {
     /// The graph of a function body.
     pub(crate) fn of_body(body: &'hir [hir::Stmt<'hir>]) -> Self {
-        let mut cfg = Cfg { nodes: vec![Node::Join], succ: vec![Vec::new()] };
+        let mut cfg = Cfg { nodes: vec![Node::Join], entry: END, succ: vec![Vec::new()] };
         let jumps = Jumps { brk: END, cont: END };
-        cfg.seq(body, END, jumps);
+        cfg.entry = cfg.seq(body, END, jumps);
         cfg
     }
 

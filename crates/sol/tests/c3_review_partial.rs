@@ -105,6 +105,27 @@ fn review_cases() {
             "yul-return",
             &[4],
         ),
+        // A call the start of the body does not reach is no call site: after an `if` whose branches both return, or after a `break` or `continue` in a loop, even with a write after it.
+        (
+            "ReentrancyUnreached.sol",
+            "pragma solidity 0.8.19;\ninterface I { function hello() external; }\ncontract R {\n    uint s;\n    I i;\n    function f(bool c) external { if (c) { return; } else { return; } i.hello(); s = 1; }\n    function g() external { for (uint k; k < 2; k++) { break; i.hello(); } s = 1; }\n    function h() external { for (uint k; k < 2; k++) { continue; i.hello(); } s = 1; }\n    function live() external { i.hello(); s = 1; }\n}\n",
+            "reentrancy-state-change",
+            &[9],
+        ),
+        // In a file only compilers before 0.6 build, which export assembly as a string, C3 sees no Yul assignment, so a local assigned only in assembly is reported.
+        (
+            "UninitializedOld.sol",
+            "pragma solidity ^0.5.0;\ncontract U {\n    function f() external pure returns (uint) {\n        uint r;\n        assembly { r := 1 }\n        return r;\n    }\n}\n",
+            "uninitialized-local-variable",
+            &[4],
+        ),
+        // A pragma that also allows 0.6 or later keeps the Yul assignment, as yul-return reads it.
+        (
+            "UninitializedMixed.sol",
+            "pragma solidity >=0.5.0 <0.7.0;\ncontract U {\n    function f() external pure returns (uint) {\n        uint r;\n        assembly { r := 1 }\n        return r;\n    }\n}\n",
+            "uninitialized-local-variable",
+            &[],
+        ),
     ];
     check(&dir, cases);
 }

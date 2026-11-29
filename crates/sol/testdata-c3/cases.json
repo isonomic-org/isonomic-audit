@@ -46,6 +46,7 @@
 {"detector": "unchecked-return", "contracts": ["UncheckedReturn.sol"], "expect": [["UncheckedReturn.sol", 14], ["UncheckedReturn.sol", 27]]},
 {"detector": "unchecked-send", "contracts": ["UncheckedSend.sol"], "expect": [["UncheckedSend.sol", 24]]},
 {"detector": "uninitialized-local-variable", "contracts": ["UninitializedLocalVariables.sol"], "expect": [["UninitializedLocalVariables.sol", 9], ["UninitializedLocalVariables.sol", 10], ["UninitializedLocalVariables.sol", 11], ["UninitializedLocalVariables.sol", 12], ["UninitializedLocalVariables.sol", 13], ["UninitializedLocalVariables.sol", 14], ["UninitializedLocalVariables.sol", 15], ["UninitializedLocalVariables.sol", 16], ["UninitializedLocalVariables.sol", 17], ["UninitializedLocalVariables.sol", 18], ["UninitializedLocalVariables.sol", 19], ["UninitializedLocalVariables.sol", 20]]},
+{"detector": "uninitialized-local-variable", "contracts": ["ConstantFuncsAssembly.sol"], "expect": [["ConstantFuncsAssembly.sol", 18], ["ConstantFuncsAssembly.sol", 27]]},
 {"detector": "unsafe-erc20-operation", "contracts": ["DeprecatedOZFunctions.sol"], "expect": [["DeprecatedOZFunctions.sol", 32], ["DeprecatedOZFunctions.sol", 37], ["DeprecatedOZFunctions.sol", 38], ["DeprecatedOZFunctions.sol", 42], ["DeprecatedOZFunctions.sol", 47]]},
 {"detector": "unspecific-solidity-pragma", "contracts": ["inheritance/IContractInheritance.sol"], "expect": [["inheritance/IContractInheritance.sol", 2]]},
 {"detector": "unspecific-solidity-pragma", "contracts": ["OnlyLibrary.sol"], "expect": []},

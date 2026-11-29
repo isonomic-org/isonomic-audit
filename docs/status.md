@@ -24,6 +24,11 @@ Newest first.
   takes one statement or expression.
 - The graph-build guard counts the graphs built (`GRAPH_BUILDS`) instead of
   timing the run, in a test file of its own (`tests/c3_graph_builds.rs`).
+- From review: reentrancy-state-change takes call sites only among the
+  nodes the start of the body reaches (`Cfg::entry`), as C3 does, and
+  uninitialized-local-variable reads Yul assignments only in files whose
+  pragma allows a 0.6 or later compiler, with yul-return's test. C3's
+  report on `ConstantFuncsAssembly.sol` is a parity case for it.
 - yul-return's version test has no upper limit: a pragma that allows only
   releases after 0.20, or 1.x ones, is checked too.
 - C2's expected-output test leaves out misused-boolean,
