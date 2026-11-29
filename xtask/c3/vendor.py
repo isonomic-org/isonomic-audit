@@ -17,9 +17,8 @@ copy. The contracts are copied byte for byte into crates/sol/testdata-c3/,
 those of a project other than the main one under the project's name.
 """
 
-import re
-
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path

@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! C3 `push-zero-opcode` (low/push_0_opcode.rs): a `pragma solidity` that
-//! allows 0.8.20 or later, whose default target emits `PUSH0`, which some
-//! chains do not support. C3's own test of the requirement is kept: with
-//! one comparator, `^` or `~` on 0.8 or later, any `>` or `>=`, or exactly
-//! 0.8.20; with two, a `<` or `<=` second bound above 0.8.19. Every
-//! `pragma solidity` of the file is checked and reported.
+//! C3 takes to allow 0.8.20 or later, whose default target emits `PUSH0`,
+//! which some chains do not support. C3's own test of the requirement is
+//! kept as written, though it misses some such pragmas (`0.8.24`) and
+//! takes some others (`>=0.8.0 <0.8.20`): with one comparator, `^` or `~`
+//! on 0.8 or later, any `>` or `>=`, or exactly 0.8.20; with two, a `<` or
+//! `<=` second bound above 0.8.19. Every `pragma solidity` of the file is
+//! checked and reported.
 
 use super::{PushZeroOpcode, Severity, SolLint};
 use crate::linter::{EarlyLintPass, LintContext};

@@ -4,15 +4,15 @@
 //! C3 `constant-function-contains-assembly`
 //! (low/constant_function_contains_assembly.rs): an implemented public or
 //! external `view` or `pure` function that holds inline assembly, itself
-//! or in a function or modifier it calls at any depth, in a file whose
-//! first pragma allows a 0.4 compiler. Before 0.5 such a function was not
-//! checked, and a caller built with 0.5 or later reaches it with
-//! `STATICCALL`. As in C3, a function whose name starts with `_` is walked
-//! through but its own assembly does not count.
+//! or in a function or modifier C3's call graph reaches from it
+//! (`reachable`), in a file whose first pragma allows a 0.4 compiler.
+//! Before 0.5 such a function was not checked, and a caller built with 0.5
+//! or later reaches it with `STATICCALL`. As in C3, a function whose name
+//! starts with `_` is walked through but its own assembly does not count.
 
 use super::{
     ALL_0_4, ConstantFunctionContainsAssembly, Severity, SolLint, ast_unit, pragma_allows,
-    reachable,
+    entry_and_reachable,
 };
 use crate::linter::{LateLintPass, LintContext};
 use solar::{
@@ -42,7 +42,7 @@ impl<'gcx> LateLintPass<'gcx> for ConstantFunctionContainsAssembly {
         {
             return;
         }
-        let has_assembly = reachable(gcx, fid).into_iter().any(|f| {
+        let has_assembly = entry_and_reachable(gcx, fid).into_iter().any(|f| {
             let callee = gcx.hir.function(f);
             let skipped = callee.kind != FunctionKind::Modifier
                 && callee.name.is_some_and(|n| n.as_str().starts_with('_'));

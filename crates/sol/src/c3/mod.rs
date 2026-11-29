@@ -154,31 +154,42 @@ pub(crate) fn ast_unit<'gcx>(gcx: Gcx<'gcx>, span: Span) -> Option<&'gcx SourceU
     gcx.sources.get_file(&file)?.1.ast.as_ref()
 }
 
-/// An expression the compiler C3 reads types as `storage ref`: one of a
-/// storage type that is not the bare name of a local or parameter (that is
-/// a `storage pointer`), so a state variable or a part of storage reached
-/// by index or member.
+/// An expression the compiler C3 reads types as `storage ref`: a bare
+/// name of a state variable, or an index or member access that yields a
+/// storage type (the compiler types those `storage ref` whatever they are
+/// reached from), looking through parentheses. A bare name of a local or
+/// parameter, a call and a conditional are `storage pointer`, and are not.
 pub(crate) fn is_storage_ref(gcx: Gcx<'_>, expr: &hir::Expr<'_>) -> bool {
+    let expr = expr.peel_parens();
     let Some(ty) = gcx.type_of_expr(expr.id) else { return false };
     if !matches!(ty.kind, TyKind::Ref(_, DataLocation::Storage)) {
         return false;
     }
-    let expr = expr.peel_parens();
-    !matches!(expr.kind, ExprKind::Ident(_))
-        || gcx.resolved_variable(expr).is_some_and(|v| gcx.hir.variable(v).kind.is_state())
+    match expr.kind {
+        ExprKind::Ident(_) => {
+            gcx.resolved_variable(expr).is_some_and(|v| gcx.hir.variable(v).kind.is_state())
+        }
+        ExprKind::Index(..) | ExprKind::Member(..) => true,
+        _ => false,
+    }
 }
 
-/// C3's inward call graph from `entry`: the function itself and every
-/// implemented function or modifier it names, at any depth. C3 builds the
-/// graph from the declarations each body names, so this follows the
-/// declaration a name resolves to, not a virtual override.
-pub(crate) fn reachable(gcx: Gcx<'_>, entry: FunctionId) -> Vec<FunctionId> {
-    let mut seen = HashSet::from([entry]);
-    let mut order = vec![entry];
+/// What C3's legacy call graph visits past an entry point. Its surface
+/// points are every implemented function or modifier the entry names (in
+/// any expression, called or not, through a member access too:
+/// `surface`); from each it follows the graph, whose edges are only calls
+/// by a bare name (`f()`, not `this.f()`, `L.f()` or `super.f()`) and
+/// modifier invocations. Each edge leads to the declaration the name
+/// resolves to, not a virtual override. The surface points come first.
+pub(crate) fn reachable(gcx: Gcx<'_>, surface: Vec<FunctionId>) -> Vec<FunctionId> {
+    let mut seen: HashSet<FunctionId> = surface.iter().copied().collect();
+    let mut order = surface;
     let mut i = 0;
     while let Some(&fid) = order.get(i) {
         i += 1;
-        for callee in named_functions(gcx, |v| v.visit_nested_function(fid)) {
+        let mut callees = Callees { gcx, found: Vec::new() };
+        let _ = callees.visit_nested_function(fid);
+        for callee in callees.found {
             if seen.insert(callee) {
                 order.push(callee);
             }
@@ -187,18 +198,58 @@ pub(crate) fn reachable(gcx: Gcx<'_>, entry: FunctionId) -> Vec<FunctionId> {
     order
 }
 
-/// The implemented functions and modifiers that the HIR walked by `walk`
-/// names, in expressions or as modifiers.
-pub(crate) fn named_functions<'gcx>(
-    gcx: Gcx<'gcx>,
-    walk: impl FnOnce(&mut Names<'gcx>) -> ControlFlow<()>,
-) -> Vec<FunctionId> {
+/// C3's checks from a function entry point: the function itself, then what
+/// `reachable` visits from the functions and modifiers it names.
+pub(crate) fn entry_and_reachable(gcx: Gcx<'_>, entry: FunctionId) -> Vec<FunctionId> {
     let mut names = Names::new(gcx);
-    let _ = walk(&mut names);
-    names.functions
+    let _ = names.visit_nested_function(entry);
+    let mut out = vec![entry];
+    out.extend(reachable(gcx, names.functions).into_iter().filter(|&f| f != entry));
+    out
 }
 
-/// Collects the functions and variables an HIR walk names.
+/// An implemented Solidity function or modifier (not a Yul function).
+fn implemented(gcx: Gcx<'_>, fid: FunctionId) -> bool {
+    let func = gcx.hir.function(fid);
+    func.body.is_some() && !func.is_yul
+}
+
+/// The edges of C3's legacy call graph out of one function or modifier.
+struct Callees<'gcx> {
+    gcx: Gcx<'gcx>,
+    found: Vec<FunctionId>,
+}
+
+impl<'gcx> Visit<'gcx> for Callees<'gcx> {
+    type BreakValue = ();
+
+    fn hir(&self) -> &'gcx hir::Hir<'gcx> {
+        &self.gcx.hir
+    }
+
+    fn visit_modifier(&mut self, modifier: &'gcx hir::Modifier<'gcx>) -> ControlFlow<()> {
+        if let ItemId::Function(fid) = modifier.id
+            && implemented(self.gcx, fid)
+        {
+            self.found.push(fid);
+        }
+        self.visit_call_args(&modifier.args)
+    }
+
+    fn visit_expr(&mut self, expr: &'gcx hir::Expr<'gcx>) -> ControlFlow<()> {
+        if let ExprKind::Call(callee, ..) = &expr.kind
+            && matches!(callee.kind, ExprKind::Ident(_))
+            && let Some(fid) = self.gcx.resolved_function(callee)
+            && implemented(self.gcx, fid)
+        {
+            self.found.push(fid);
+        }
+        self.walk_expr(expr)
+    }
+}
+
+/// Collects the implemented functions and modifiers and the variables an
+/// HIR walk names: C3's `ExtractReferencedDeclarations`.
 pub(crate) struct Names<'gcx> {
     gcx: Gcx<'gcx>,
     pub functions: Vec<FunctionId>,
@@ -211,8 +262,7 @@ impl<'gcx> Names<'gcx> {
     }
 
     fn function(&mut self, fid: FunctionId) {
-        let func = self.gcx.hir.function(fid);
-        if func.body.is_some() && !func.is_yul && !self.functions.contains(&fid) {
+        if implemented(self.gcx, fid) && !self.functions.contains(&fid) {
             self.functions.push(fid);
         }
     }
@@ -319,6 +369,10 @@ impl WriteFinder<'_> {
         for (var, bare) in bases {
             let Some(vid) = var else { continue };
             let v = self.gcx.hir.variable(vid);
+            // C3 leaves transient variables out.
+            if v.data_location == Some(DataLocation::Transient) {
+                continue;
+            }
             if v.kind.is_state() {
                 self.out.state.insert(vid);
             } else if v.data_location == Some(DataLocation::Storage)
@@ -342,6 +396,7 @@ impl WriteFinder<'_> {
             if !lv.kind.is_state()
                 && lv.data_location == Some(DataLocation::Storage)
                 && rv.kind.is_state()
+                && rv.data_location != Some(DataLocation::Transient)
             {
                 self.links.push((l, r));
             }

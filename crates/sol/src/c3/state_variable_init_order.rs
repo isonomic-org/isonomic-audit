@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! C3 `state-variable-init-order` (low/state_variable_init_order.rs): a
-//! state variable whose initializer makes a call that reads (in the call
-//! or in any function or modifier it reaches) a state variable written by
-//! the constructor of another contract in the inheritance of a deployable
-//! contract. Built through the IR pipeline, all initializers run before
-//! any constructor, so the value read differs from the legacy pipeline,
-//! which runs each contract's initializers just before its constructor.
-//! Constructor writes are found as C3 finds them (`StorageWrites`). C3
-//! reports the variable.
+//! state variable whose initializer makes a call that names (in the call
+//! or in a function or modifier C3's call graph reaches from it) a state
+//! variable written by the constructor of another contract in the
+//! inheritance of a deployable contract. Built through the IR pipeline,
+//! all initializers run before any constructor, so the value read differs
+//! from the legacy pipeline, which runs each contract's initializers just
+//! before its constructor. Constructor writes are found as C3 finds them
+//! (`StorageWrites`). C3 reports the variable.
 
 use super::{Names, Severity, SolLint, StateVariableInitOrder, StorageWrites, reachable};
 use crate::linter::{LateLintPass, LintContext};
@@ -56,7 +56,7 @@ impl<'gcx> LateLintPass<'gcx> for StateVariableInitOrder {
 }
 
 /// The variables named by each call in `init` and by every function and
-/// modifier such a call reaches.
+/// modifier C3's call graph visits from that call (`reachable`).
 fn read_by_calls<'gcx>(gcx: Gcx<'gcx>, init: &'gcx hir::Expr<'gcx>) -> HashSet<hir::VariableId> {
     let mut calls = Calls { hir: &gcx.hir, found: Vec::new() };
     let _ = calls.visit_expr(init);
@@ -65,12 +65,10 @@ fn read_by_calls<'gcx>(gcx: Gcx<'gcx>, init: &'gcx hir::Expr<'gcx>) -> HashSet<h
         let mut names = Names::new(gcx);
         let _ = names.visit_expr(call);
         read.extend(names.variables);
-        for entry in names.functions {
-            for f in reachable(gcx, entry) {
-                let mut inner = Names::new(gcx);
-                let _ = inner.visit_nested_function(f);
-                read.extend(inner.variables);
-            }
+        for f in reachable(gcx, names.functions) {
+            let mut inner = Names::new(gcx);
+            let _ = inner.visit_nested_function(f);
+            read.extend(inner.variables);
         }
     }
     read

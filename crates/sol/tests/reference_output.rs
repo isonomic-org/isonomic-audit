@@ -5,13 +5,13 @@
 //! `testdata/` is linted with the flags its first line names, and the
 //! rendered diagnostics are compared with the `.stderr` file beside it (no
 //! file means no output), after the same normalisation C2's runner applies.
-//! The C3 ports are not C2's and are left out.
+//! The two C3 ports that fire on C2's test contracts, both on the
+//! pragma, are left out.
 
 use std::path::{Path, PathBuf};
 
 use isonomic_audit_sol::host::config::lint::Severity;
 use isonomic_audit_sol::run::{Options, lint};
-use solar_lint::Lint as _;
 
 struct Flags {
     severity: Option<Vec<Severity>>,
@@ -83,10 +83,8 @@ fn test_contracts_reproduce_the_expected_output() {
         let mut options = Options::new(testdata.clone());
         options.ui_testing = true;
         options.only = flags.only;
-        options.exclude = isonomic_audit_sol::sol::c3::REGISTERED_LINTS
-            .iter()
-            .map(|l| l.id().to_owned())
-            .collect();
+        options.exclude =
+            vec!["push-zero-opcode".to_owned(), "unspecific-solidity-pragma".to_owned()];
         if flags.severity.is_some() {
             options.severity = flags.severity;
         }

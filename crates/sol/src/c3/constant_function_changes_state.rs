@@ -3,15 +3,15 @@
 
 //! C3 `constant-function-changes-state` (high/const_func_changes_state.rs):
 //! an implemented public or external `view` function that writes state,
-//! itself or through a function or modifier it calls at any depth, in a
-//! file whose first pragma allows a 0.4 compiler. Before 0.5 `view` was not
-//! enforced, and a caller built with 0.5 or later reaches it with
-//! `STATICCALL`, which reverts on the write. Writes are found as C3 finds
-//! them (`StorageWrites`). C3 reports the function.
+//! itself or in a function or modifier C3's call graph reaches from it
+//! (`reachable`), in a file whose first pragma allows a 0.4 compiler.
+//! Before 0.5 `view` was not enforced, and a caller built with 0.5 or
+//! later reaches it with `STATICCALL`, which reverts on the write. Writes
+//! are found as C3 finds them (`StorageWrites`). C3 reports the function.
 
 use super::{
     ALL_0_4, ConstantFunctionChangesState, Severity, SolLint, StorageWrites, ast_unit,
-    pragma_allows, reachable,
+    pragma_allows, entry_and_reachable,
 };
 use crate::linter::{LateLintPass, LintContext};
 use solar::{
@@ -37,7 +37,7 @@ impl<'gcx> LateLintPass<'gcx> for ConstantFunctionChangesState {
         {
             return;
         }
-        if reachable(gcx, fid).into_iter().any(|f| StorageWrites::of(gcx, f).any()) {
+        if entry_and_reachable(gcx, fid).into_iter().any(|f| StorageWrites::of(gcx, f).any()) {
             ctx.emit(&CONSTANT_FUNCTION_CHANGES_STATE, func.span);
         }
     }
