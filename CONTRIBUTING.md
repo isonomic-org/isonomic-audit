@@ -35,3 +35,24 @@ before changing behaviour, and `docs/status.md` for where things stand.
   `cargo test`, `cargo xtask deps`, `cargo xtask sizes`.
 - Update `docs/status.md` (newest first) and `docs/PROGRESS.md` in the same
   pull request.
+- Commits are authored as `Omar Qadmiri <omar@isonomic.com>`. Commit
+  messages, pull requests, issues and comments carry no tool attribution
+  and no trailers naming who or what wrote them.
+- Every pull request gets an independent review by someone other than its
+  author, and the author never merges it. Required checks are green before
+  any merge.
+- `needs-master` marks a change that reaches outside this repository (the
+  audit workflow in a consumer repo) or moves a reference pin. It gets the
+  same review and is merged by the organization's CI owners, not here.
+- CI runs on Linux runners only. Never add a macOS job; the organization's
+  Actions budget is shared.
+- No emojis in code, docs, commits or GitHub text.
+
+## Scanning other repositories
+
+Other Isonomic repositories are scanned read-only: no branches, fixes or
+config changes there, except the `needs-master` rollout pull requests. A
+finding in a private repository is filed there as an issue with file,
+line, slug, severity and why it matters. In a public repository, finding
+details go to code scanning or a private security advisory draft only;
+anything public carries counts.
