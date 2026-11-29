@@ -69,9 +69,14 @@ reach: enough slow files can keep later ones from being read, never
 silently. The process's memory is not limited beyond what the size of a
 file allows. On Unix each run has a process group of its own, and a
 process it started that still holds its output when it ends is stopped
-with the group; neither worker starts one. A run in its own group does
-not see an interrupt from the terminal: it ends at its next answer, when
-it finds the scan gone.
+with the group; neither worker starts one. A process that left the group
+and still holds the output is given up on, and the run counts as one that
+did not end well. A run in its own group does not see an interrupt from
+the terminal, so it ends itself: it exits when the process that started
+it is gone, and when its 60 seconds have passed, whatever it is reading
+(`isolate::exit_when_orphaned`). A change still in review gives the
+Solidity worker a watch of the same kind; once both are in, it can move
+to this one in `crates/core`.
 
 ## Tests
 
@@ -79,5 +84,5 @@ it finds the scan gone.
 by `xtask/c8/vendor.py` (`--check` compares them with a checkout at the
 pin); `testdata/ours/` holds cases in the same form for the two C8 has
 none for here. `tests/cases.rs` requires every vulnerable case to trip its
-detector on the lines it lists and every remediated one not to. `tests/source.rs` pins each rule
-on a function of its own.
+detector on the lines it lists and every remediated one not to.
+`tests/source.rs` pins each rule on a function of its own.

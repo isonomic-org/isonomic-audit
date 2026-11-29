@@ -49,8 +49,8 @@ pub fn read_inside(root: &Path, path: &Path, cap: u64) -> io::Result<Vec<u8>> {
 /// How a run ended, and what it wrote before it did.
 #[derive(Debug, PartialEq)]
 pub struct Outcome {
-    /// The exit status; `None` when the run died or was stopped at its
-    /// time limit or for writing too much.
+    /// The exit status; `None` when the run died, was stopped at its
+    /// time limit or for writing too much, or left its output held open.
     pub status: Option<i32>,
     /// Its standard output, up to the most allowed.
     pub output: Vec<u8>,
@@ -69,7 +69,8 @@ const GRACE: Duration = Duration::from_millis(200);
 /// On Unix the run has a process group of its own, and a process it
 /// started that still holds the output when it ends is stopped with that
 /// group. One that left the group and holds the output past [`GRACE`] is
-/// left to itself, and the run returns what was written by then.
+/// left to itself, and the run returns what was written by then, with no
+/// status. A process the run starts calls [`exit_when_orphaned`].
 pub fn run(
     executable: &Path,
     argument: &str,
@@ -139,10 +140,13 @@ pub fn run(
             }
         }
     };
-    // The output ends when the last process holding it does.
+    // The output ends when the last process holding it does. Output
+    // given up on may stop part way through, so the run did not end well.
     if finished.recv_timeout(GRACE).is_err() {
         stop_group(group);
-        let _ = finished.recv_timeout(GRACE);
+        if finished.recv_timeout(GRACE).is_err() {
+            status = None;
+        }
     }
     let mut output = std::mem::take(&mut *output.lock().unwrap_or_else(|e| e.into_inner()));
     if output.len() as u64 > max_output {
@@ -154,11 +158,12 @@ pub fn run(
 
 /// Stops every process left in the run's group, which is named by the
 /// run's own process id. The workspace makes no system call of its own,
-/// so this asks the system's `kill`.
+/// so this asks the shell's `kill`, by the shell's absolute path, so that
+/// no `kill` found on the search path runs in its place.
 #[cfg(unix)]
 fn stop_group(group: u32) {
-    let _ = Command::new("kill")
-        .args(["-s", "KILL", "--", &format!("-{group}")])
+    let _ = Command::new("/bin/sh")
+        .args(["-c", "kill -s KILL -- \"-$1\"", "sh", &group.to_string()])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -168,6 +173,29 @@ fn stop_group(group: u32) {
 /// Elsewhere a run is one process, stopped as one.
 #[cfg(not(unix))]
 fn stop_group(_: u32) {}
+
+/// Ends this process, with `status`, when the process that started it
+/// ends (on Unix, where that is seen as a change of parent) or when
+/// `time_limit` has passed. For a process [`run`] starts: in a group of
+/// its own it does not see an interrupt meant for the scan, and nothing
+/// else would stop it once the scan is gone.
+pub fn exit_when_orphaned(time_limit: Duration, status: i32) {
+    let deadline = Instant::now() + time_limit;
+    #[cfg(unix)]
+    let parent = std::os::unix::process::parent_id();
+    std::thread::spawn(move || {
+        loop {
+            #[cfg(unix)]
+            if std::os::unix::process::parent_id() != parent {
+                std::process::exit(status);
+            }
+            if Instant::now() >= deadline {
+                std::process::exit(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+}
 
 /// [`run`], for a caller that wants the output of a run that ended well
 /// and nothing otherwise: its exit status and standard output. `None` when
@@ -260,5 +288,15 @@ mod tests {
             partial("printf one; sleep 30 & wait", 300),
             Outcome { status: None, output: b"one".to_vec() }
         );
+        // One that left the group is given up on, and the run did not end
+        // well, so a caller does not take what it wrote for all of it.
+        if Path::new("/usr/bin/setsid").exists() || Path::new("/bin/setsid").exists() {
+            assert_eq!(
+                partial("printf one; setsid sleep 3 & exit 0", 20_000),
+                Outcome { status: None, output: b"one".to_vec() }
+            );
+            let script = b"printf one; setsid sleep 3 & exit 0".to_vec();
+            assert_eq!(call(sh, "-s", script, Duration::from_secs(20), 10), None);
+        }
     }
 }

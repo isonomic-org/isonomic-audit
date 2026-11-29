@@ -155,6 +155,8 @@ pub fn answer(request: &Request, rel: &Path, memo: &mut Memo) -> Answer {
 /// Serves the request on standard input: an [`Answer`] for each file, in
 /// order, one to a line on standard output.
 pub fn serve() -> i32 {
+    // Before anything is read: the scan may already be gone.
+    isonomic_audit_core::isolate::exit_when_orphaned(TIME_LIMIT, 2);
     let request: Option<Request> = serde_json::from_reader(std::io::stdin().lock()).ok();
     let Some(request) = request else { return 2 };
     let mut out = std::io::stdout().lock();
