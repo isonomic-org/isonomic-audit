@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use isonomic_audit_core::CandidateMatch;
+use isonomic_audit_core::Store;
 use isonomic_audit_core::registry::ProjectAnalyzer;
-use isonomic_audit_core::types::RunStats;
+use isonomic_audit_core::types::{RunPhase, RunStats};
 
-use super::ScanProgress;
+use super::{ScanError, ScanProgress};
 use crate::gate::evaluate_gate;
 use crate::tech::DetectedTech;
 
@@ -39,6 +40,8 @@ pub(super) fn select_analyzers(
 pub(super) struct Analysis {
     pub candidates: BTreeMap<String, Vec<CandidateMatch>>,
     pub notes: Vec<String>,
+    /// Why an analyzer could not do its work: these fail the scan.
+    pub errors: Vec<String>,
 }
 
 /// Runs each analyzer over `files` (root-relative). A path an analyzer
@@ -70,6 +73,7 @@ pub(super) fn run_analyzers(
             }
         }
         out.notes.extend(a.notes());
+        out.errors.extend(a.error().map(|e| format!("analyzer {}: {e}", a.id())));
         progress(ScanProgress::MatcherDone {
             slug: a.id().to_owned(),
             matches: count,
@@ -88,4 +92,23 @@ pub(super) fn record_notes(stats: &mut RunStats, notes: &[String]) {
         let notes = notes.iter().cloned().map(serde_json::Value::String).collect();
         stats.extra.insert("analyzerNotes".to_owned(), serde_json::Value::Array(notes));
     }
+}
+
+/// Fails the run when an analyzer could not do its work: the run is
+/// recorded as an error, with the notes and the reasons.
+pub(super) fn check(
+    store: &Store,
+    project_id: &str,
+    run_id: &str,
+    analysis: &Analysis,
+) -> Result<(), ScanError> {
+    if analysis.errors.is_empty() {
+        return Ok(());
+    }
+    let mut stats = RunStats::default();
+    record_notes(&mut stats, &analysis.notes);
+    let errors = analysis.errors.iter().cloned().map(serde_json::Value::String).collect();
+    stats.extra.insert("analyzerErrors".to_owned(), serde_json::Value::Array(errors));
+    store.complete_run(project_id, run_id, RunPhase::Error, Some(&stats))?;
+    Err(ScanError::Analyzer(analysis.errors.join("; ")))
 }

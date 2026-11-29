@@ -127,6 +127,14 @@ pub struct SolConfig {
     /// `code-size`. Defaults to the first three.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub severities: Option<Vec<String>>,
+    /// The longest the analyzer works on one scan, in seconds. Defaults
+    /// to 600.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_budget_seconds: Option<u64>,
+    /// The most memory one lint run may hold, in MiB, on Linux; 0 is no
+    /// limit. Defaults to 4096.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_limit_mib: Option<u64>,
 }
 
 /// The whole config file.

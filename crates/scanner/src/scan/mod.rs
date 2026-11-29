@@ -26,7 +26,7 @@ mod analyze;
 mod data_globs;
 mod lang;
 
-use analyze::{Analysis, record_notes, run_analyzers, select_analyzers};
+use analyze::{Analysis, check, record_notes, run_analyzers, select_analyzers};
 pub use data_globs::data_ignore_globs;
 pub use lang::LanguageStats;
 use lang::language_stats;
@@ -43,6 +43,8 @@ pub enum ScanError {
     Glob(#[from] GlobError),
     #[error(transparent)]
     RunId(#[from] isonomic_audit_core::run::InvalidRunId),
+    #[error("{0}")]
+    Analyzer(String),
 }
 
 /// Progress events, as R1's `ScanProgress`.
@@ -363,7 +365,9 @@ fn run_driver(
         });
     }
     // Isonomic addition (spec 5.10): the analyzers see the whole file list.
-    let Analysis { candidates, notes } = run_analyzers(analyzers, root, &universe, progress);
+    let analysis = run_analyzers(analyzers, root, &universe, progress);
+    check(store, project_id, run_id, &analysis)?;
+    let Analysis { candidates, notes, .. } = analysis;
     for (rel, found) in candidates {
         let Some(content) = read_source(&root.join(&rel)).filter(|c| !c.is_empty()) else {
             continue;
@@ -481,8 +485,9 @@ pub fn scan_files(
         })
         .cloned()
         .collect();
-    let Analysis { candidates: mut analyzed, notes } =
-        run_analyzers(&analyzers, &abs_root, &listed, progress);
+    let analysis = run_analyzers(&analyzers, &abs_root, &listed, progress);
+    check(store, params.project_id, &meta.run_id, &analysis)?;
+    let Analysis { candidates: mut analyzed, notes, .. } = analysis;
     let mut analyzer_hits = Vec::new();
 
     let mut total = 0;

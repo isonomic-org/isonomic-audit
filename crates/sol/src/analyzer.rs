@@ -5,13 +5,16 @@
 //! project's contracts and hands each diagnostic to the scanner as a
 //! candidate. Never fails a scan: a file whose imports cannot be resolved
 //! gets the syntax-level lints, a file that cannot be parsed gets none, and
-//! both are reported in the notes. Reads nothing outside the scanned
+//! both are reported in the notes, as are files that take too long and
+//! files not reached in the time allowed. What does fail a scan is a lint
+//! run that cannot be started at all. Reads nothing outside the scanned
 //! directory, whatever the files in it say.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use isonomic_audit_core::CandidateMatch;
 use isonomic_audit_core::registry::{MatcherGate, NoiseTier, ProjectAnalyzer};
@@ -20,7 +23,7 @@ use crate::host::config::lint::Severity;
 use crate::project::project_root;
 use crate::run::Output;
 use crate::sol::SolLint;
-use crate::worker::{Request, perform};
+use crate::worker::{Ended, Limits, Request, perform};
 
 /// The prefix of every slug the analyzer produces.
 pub const PREFIX: &str = "sol-";
@@ -29,6 +32,11 @@ pub const PREFIX: &str = "sol-";
 /// default (`[sol] severities` in `audit.toml`).
 pub const DEFAULT_SEVERITIES: &[&str] = &["high", "med", "low"];
 
+/// The longest the analyzer works on one scan, over all its projects
+/// (`[sol] timeBudgetSeconds`): five runs at their time limit. Files not
+/// reached by then are not linted and are named in the notes.
+pub const TIME_BUDGET: Duration = Duration::from_secs(600);
+
 static GATE: MatcherGate =
     MatcherGate { tech: &["solidity"], sentinel_files: &[], sentinel_contains: None };
 
@@ -36,7 +44,10 @@ pub struct SolAnalyzer {
     severities: Vec<String>,
     /// The executable that serves a run in a process of its own.
     worker: Option<PathBuf>,
+    limits: Limits,
+    budget: Duration,
     notes: Mutex<Vec<String>>,
+    error: Mutex<Option<String>>,
 }
 
 impl SolAnalyzer {
@@ -49,7 +60,10 @@ impl SolAnalyzer {
         Ok(SolAnalyzer {
             severities: severities.to_vec(),
             worker: None,
+            limits: Limits::default(),
+            budget: TIME_BUDGET,
             notes: Mutex::new(Vec::new()),
+            error: Mutex::new(None),
         })
     }
 
@@ -58,6 +72,18 @@ impl SolAnalyzer {
     /// costs its own files and not the scan. Without it runs are in-process.
     pub fn with_worker(mut self, executable: Option<PathBuf>) -> SolAnalyzer {
         self.worker = executable;
+        self
+    }
+
+    /// What each run in a process of its own may take.
+    pub fn with_limits(mut self, limits: Limits) -> SolAnalyzer {
+        self.limits = limits;
+        self
+    }
+
+    /// Replaces [`TIME_BUDGET`].
+    pub fn with_time_budget(mut self, budget: Duration) -> SolAnalyzer {
+        self.budget = budget;
         self
     }
 }
@@ -89,6 +115,14 @@ impl ProjectAnalyzer for SolAnalyzer {
         // Every path below is under the canonical root, so a file reached
         // through a symbolic link is recognised for what it is.
         let root = &root.canonicalize().unwrap_or_else(|_| root.to_owned());
+        let mut runs = Runs {
+            worker: self.worker.as_deref(),
+            limits: self.limits,
+            deadline: Instant::now() + self.budget,
+            error: None,
+            timed_out: Vec::new(),
+            unreached: Vec::new(),
+        };
         if !self.severities.is_empty() {
             // One run per project: a directory with its own `foundry.toml`.
             let mut projects: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
@@ -110,10 +144,29 @@ impl ProjectAnalyzer for SolAnalyzer {
                 ));
             }
             for (project, rels) in projects {
-                analyze_project(self, root, &project, &rels, &mut out, &mut notes);
+                analyze_project(self, &mut runs, root, &project, &rels, &mut out, &mut notes);
             }
         }
+        if !runs.timed_out.is_empty() {
+            notes.push(format!(
+                "{} Solidity file(s) took longer than the time limit of one lint run ({} s) \
+                 and were not linted: {}",
+                runs.timed_out.len(),
+                self.limits.time.as_secs(),
+                shown(&runs.timed_out.iter().collect::<Vec<_>>())
+            ));
+        }
+        if !runs.unreached.is_empty() && runs.error.is_none() {
+            notes.push(format!(
+                "{} Solidity file(s) were not reached in the time allowed for the Solidity \
+                 analysis ({} s) and were not linted: {}",
+                runs.unreached.len(),
+                self.budget.as_secs(),
+                shown(&runs.unreached.iter().collect::<Vec<_>>())
+            ));
+        }
         *self.notes.lock().unwrap_or_else(|e| e.into_inner()) = notes;
+        *self.error.lock().unwrap_or_else(|e| e.into_inner()) = runs.error;
         out
     }
 
@@ -132,6 +185,10 @@ impl ProjectAnalyzer for SolAnalyzer {
     fn notes(&self) -> Vec<String> {
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+
+    fn error(&self) -> Option<String> {
+        self.error.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 /// The first few of a list of files, for a note.
@@ -142,44 +199,97 @@ fn shown(files: &[&PathBuf]) -> String {
     format!("{}{more}", names.join(", "))
 }
 
-/// A lint run that cannot take the scan down with it: in a process of
-/// its own when there is a worker, else behind a panic guard.
-fn guarded(worker: Option<&Path>, request: &Request) -> Output {
-    match worker {
-        Some(executable) => crate::worker::request(executable, request),
-        None => catch_unwind(AssertUnwindSafe(|| perform(request))).unwrap_or_else(|_| Output {
-            json: Vec::new(),
-            error: Some("the analysis stopped unexpectedly".to_owned()),
-        }),
+/// The lint runs of one `analyze` call, against its time budget.
+struct Runs<'a> {
+    worker: Option<&'a Path>,
+    limits: Limits,
+    deadline: Instant,
+    /// Why a run could not be started, once one could not: no run is
+    /// tried after it, and the scan fails.
+    error: Option<String>,
+    /// Files, by their listed names, that took a run's whole time limit
+    /// on their own, and files never run, over all projects.
+    timed_out: Vec<PathBuf>,
+    unreached: Vec<PathBuf>,
+}
+
+impl Runs<'_> {
+    /// A lint run that cannot take the scan down with it: in a process of
+    /// its own when there is a worker, else behind a panic guard; not run
+    /// once the budget is spent or a run could not be started.
+    fn run(&mut self, request: &Request) -> Ended {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if self.error.is_some() || left.is_zero() {
+            return Ended::NotReached;
+        }
+        let Some(executable) = self.worker else {
+            return match catch_unwind(AssertUnwindSafe(|| perform(request))) {
+                Ok(output) if output.error.is_none() => Ended::Done(output),
+                Ok(_) => Ended::Failed,
+                Err(_) => Ended::Stopped,
+            };
+        };
+        let limits = Limits { time: self.limits.time.min(left), ..self.limits };
+        match crate::worker::request(executable, request, &limits) {
+            // Stopped by the budget, not by its own limit.
+            Ended::TimedOut if limits.time < self.limits.time => Ended::NotReached,
+            Ended::NotStarted => {
+                self.error = Some(format!(
+                    "the Solidity analysis could not be started: no lint run could be started \
+                     from {}",
+                    executable.display()
+                ));
+                Ended::NotStarted
+            }
+            ended => ended,
+        }
     }
+}
+
+/// What the runs of one project came to.
+#[derive(Default)]
+struct Results<'a> {
+    full: Vec<Output>,
+    /// Files that cannot be analysed in full on their own.
+    partial: Vec<&'a PathBuf>,
+    timed_out: Vec<&'a PathBuf>,
+    unreached: Vec<&'a PathBuf>,
 }
 
 /// Lints the request's files together; when that fails, each half on its
 /// own, down to the single files that cannot be analysed in full. One file
 /// with a missing import stops a whole run, and running every file alone
-/// would read their common imports once per file.
+/// would read their common imports once per file. A run that times out is
+/// taken up file by file instead, so the file that takes the time is timed
+/// out on its own once, and not once at each halving.
 fn lint_groups<'a>(
-    worker: Option<&Path>,
+    runs: &mut Runs,
     base: &Request,
     files: &[&'a PathBuf],
-    full: &mut Vec<Output>,
-    partial: &mut Vec<&'a PathBuf>,
+    results: &mut Results<'a>,
 ) {
     let files_abs = files.iter().map(|rel| base.root.join(rel)).collect();
-    let output = guarded(worker, &Request { files: files_abs, ..base.clone() });
-    if output.error.is_none() {
-        full.push(output);
-    } else if let [file] = files {
-        partial.push(file);
-    } else {
-        let (left, right) = files.split_at(files.len() / 2);
-        lint_groups(worker, base, left, full, partial);
-        lint_groups(worker, base, right, full, partial);
+    match runs.run(&Request { files: files_abs, ..base.clone() }) {
+        Ended::Done(output) => results.full.push(output),
+        Ended::NotReached | Ended::NotStarted => results.unreached.extend(files),
+        Ended::TimedOut => match files {
+            [file] => results.timed_out.push(file),
+            _ => files.iter().for_each(|file| lint_groups(runs, base, &[*file], results)),
+        },
+        Ended::Failed | Ended::Stopped => match files {
+            [file] => results.partial.push(file),
+            _ => {
+                let (left, right) = files.split_at(files.len() / 2);
+                lint_groups(runs, base, left, results);
+                lint_groups(runs, base, right, results);
+            }
+        },
     }
 }
 
 fn analyze_project(
     analyzer: &SolAnalyzer,
+    runs: &mut Runs,
     root: &Path,
     project_root: &Path,
     rels: &[PathBuf],
@@ -212,28 +322,31 @@ fn analyze_project(
     if targets.is_empty() {
         return;
     }
-    let worker = analyzer.worker.as_deref();
     let base = Request {
         root: root.to_owned(),
         project: project_root.to_owned(),
         files: Vec::new(),
         severities: analyzer.severities.clone(),
         syntax: false,
+        memory_limit: None,
     };
     let abs = |rel: &PathBuf| root.join(rel);
 
-    let mut full: Vec<Output> = Vec::new();
-    let mut partial: Vec<&PathBuf> = Vec::new();
-    lint_groups(worker, &base, &targets, &mut full, &mut partial);
-    let mut parsed: BTreeSet<&PathBuf> = BTreeSet::new();
+    let mut results = Results::default();
+    lint_groups(runs, &base, &targets, &mut results);
+    let Results { mut full, partial, mut timed_out, mut unreached } = results;
+    let (mut syntax_only, mut skipped) = (Vec::new(), Vec::new());
     // Each file on its own again: one that does not parse must not take
     // the others' results with it.
-    for rel in &partial {
-        let syntax =
-            guarded(worker, &Request { files: vec![abs(rel)], syntax: true, ..base.clone() });
-        if syntax.error.is_none() {
-            parsed.insert(rel);
-            full.push(syntax);
+    for rel in partial {
+        match runs.run(&Request { files: vec![abs(rel)], syntax: true, ..base.clone() }) {
+            Ended::Done(syntax) => {
+                syntax_only.push(rel);
+                full.push(syntax);
+            }
+            Ended::NotReached | Ended::NotStarted => unreached.push(rel),
+            Ended::TimedOut => timed_out.push(rel),
+            Ended::Failed | Ended::Stopped => skipped.push(rel),
         }
     }
 
@@ -254,7 +367,9 @@ fn analyze_project(
     let names = |files: Vec<&PathBuf>| -> Vec<&PathBuf> {
         files.into_iter().flat_map(|real| listed[real].iter().copied()).collect()
     };
-    let syntax_only = names(partial.iter().copied().filter(|r| parsed.contains(r)).collect());
+    runs.timed_out.extend(names(timed_out).into_iter().cloned());
+    runs.unreached.extend(names(unreached).into_iter().cloned());
+    let syntax_only = names(syntax_only);
     if !syntax_only.is_empty() {
         notes.push(format!(
             "{} Solidity file(s) could not be analysed in full (an import that does not \
@@ -264,7 +379,7 @@ fn analyze_project(
             shown(&syntax_only)
         ));
     }
-    let skipped = names(partial.iter().copied().filter(|r| !parsed.contains(r)).collect());
+    let skipped = names(skipped);
     if !skipped.is_empty() {
         notes.push(format!(
             "{} Solidity file(s) could not be read or parsed and were not linted: {}",

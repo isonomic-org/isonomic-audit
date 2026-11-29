@@ -164,3 +164,65 @@ fn a_file_list_scan_runs_analyzers_on_the_listed_files() {
     assert!(p.store.read_file_record("p", "src/B.sol").unwrap().is_none());
     assert!(p.store.read_file_record("p", "src/gone.sol").unwrap().is_none());
 }
+
+/// An analyzer whose work could not be started.
+struct Broken;
+
+impl ProjectAnalyzer for Broken {
+    fn id(&self) -> &'static str {
+        "broken"
+    }
+    fn requires(&self) -> &MatcherGate {
+        &GATE
+    }
+    fn analyze(&self, _root: &Path, _files: &[PathBuf]) -> Vec<(PathBuf, CandidateMatch)> {
+        Vec::new()
+    }
+    fn notes(&self) -> Vec<String> {
+        vec!["a note".to_owned()]
+    }
+    fn error(&self) -> Option<String> {
+        Some("no worker".to_owned())
+    }
+}
+
+#[test]
+fn an_analyzer_that_cannot_work_fails_the_scan() {
+    let p = project(&[("src/A.sol", "contract A {}\n")]);
+    let analyzers: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(Broken)];
+    let listed = vec!["src/A.sol".to_owned()];
+    let error = scan_files(
+        &p.store,
+        ScanFilesParams {
+            project_id: "p",
+            root: p.root.path(),
+            matchers: &matchers::r1::all(),
+            file_paths: &listed,
+            analyzers: &analyzers,
+            matcher_slugs: None,
+            source: None,
+        },
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert_eq!(error.to_string(), "analyzer broken: no worker");
+    let params = ScanParams {
+        project_id: "p",
+        root: p.root.path(),
+        matchers: &matchers::r1::all(),
+        analyzers: &analyzers,
+        matcher_slugs: None,
+        ignore_paths: None,
+    };
+    assert_eq!(scan(&p.store, params, &mut |_| {}).unwrap_err().to_string(), error.to_string());
+    let runs = p.store.list_runs("p").unwrap();
+    assert_eq!(runs.len(), 2);
+    for run in runs {
+        assert_eq!(run.phase, isonomic_audit_core::types::RunPhase::Error);
+        assert_eq!(
+            run.stats.extra["analyzerErrors"],
+            serde_json::json!(["analyzer broken: no worker"])
+        );
+        assert_eq!(run.stats.extra["analyzerNotes"], serde_json::json!(["a note"]));
+    }
+}
