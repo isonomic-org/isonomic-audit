@@ -6,7 +6,7 @@
     python3 xtask/c5/lenses.py <C5 checkout>            rewrite the lenses
     python3 xtask/c5/lenses.py <C5 checkout> --check    compare with the tree
 
-Each lens is one of C5's attack-lens files (`SRC` below) with only these
+Each lens is one of C5's attack-lens files with only these
 changes, the first three where the text assumes C5's own orchestrator
 (spec 5.10):
 
@@ -14,14 +14,17 @@ changes, the first three where the text assumes C5's own orchestrator
 - headings move down two levels, under the prompt's `## Lens:` heading;
 - "Add to FINDINGs:" reads "In each finding's `description`, also give:",
   since findings are reported in the JSON output, not as C5's blocks;
-- the names of outside products and projects are replaced with neutral
-  descriptions (`NAMES`), since this repository names none outside its
-  notices. Each replacement must apply exactly once.
+- lines naming outside products and projects are replaced with lines that
+  describe them instead (`NAMES`), since this repository names none outside
+  its notices. Each line is found by the SHA-256 of C5's text, so this file
+  holds only the new wording; each must match exactly one line.
 
 The shared rules (`sol-shared-rules.md`) are adapted by hand and are not
 written here; `docs/reference.md` lists what differs from C5's. The
 catalog lists the lenses in the spec's order with the shared rules after
-each. The pin is checked by the SHA-256 of every file read.
+each. The pin is checked by the SHA-256 of every file read, and C5's lens
+directory is found in the checkout as the one directory that holds all
+twelve files at those hashes.
 """
 import hashlib
 import json
@@ -31,7 +34,6 @@ from pathlib import Path
 PIN = "eacfc09b365d"
 REPO = Path(__file__).resolve().parents[2]
 DEST = REPO / "crates" / "agent" / "prompts" / "lenses"
-SRC = "solidity-auditor/references/hacking-agents"
 SHARED = "sol-shared-rules.md"
 
 # (C5 file stem, lens name, title, SHA-256 at the pin), in the spec's order.
@@ -62,37 +64,75 @@ LENSES = [
      "c224fd26b179ccd00525ee72376a270290c3121be4bc02960733b8c9bc329e0f"),
 ]
 
-# Per file: (C5's words, ours).
+# Per file: (SHA-256 of C5's line after `adapt`, the line that replaces it).
 NAMES = {
     "asymmetry": [
-        ("The Beefy pattern:", "A vault exploit pattern:"),
+        ("d639019e4328f5a19c1fd06dee68eeea5a4eb71a69314fd296985fadeba6dc64",
+         "2. A vault exploit pattern: `deposit` had `onlyCompPeriods`, but "
+         "`setPositionWidth` and `unpause` mirrored the same liquidity-rebalancing "
+         "flow without that guard → sandwich drains TVL on admin parameter change."),
     ],
     "boundary": [
-        ("Void return (USDT-style)", "Void return (as some major stablecoins do)"),
-        ("(Tether Gold class)", "(as some asset-backed tokens do)"),
-        ("Distinct from USDT-style void return", "Distinct from the void return above"),
-        ("(BTC bech32, Solana 32-byte, attacker-chosen length)",
-         "(a bech32 address, a 32-byte non-EVM address, attacker-chosen length)"),
+        ("0152c5605bced59b186ac8b894b69c581d34ccbad6bb8da6d04190742280b946",
+         "2. **Non-standard token.** Void return (as some major stablecoins do) breaks "
+         "`require(token.transferFrom())`. Fee-on-transfer makes received amount ≠ "
+         "requested amount. Rebasing makes cached balance stale. Blacklist/pausable "
+         "makes standard transfers revert unexpectedly. Some tokens revert on "
+         "zero-value approval."),
+        ("d16b7fc717ebeb69b9686cbcd03101fe3751507ebed90427b22914b1fd0f1b3e",
+         "6. **False-returning ERC20.** Tokens that return `false` instead of reverting "
+         "(as some asset-backed tokens do) silently corrupt state when "
+         "`require(token.transfer(...))` is omitted. Distinct from the void return "
+         "above — both must be checked."),
+        ("1b1def165f0ce4b4f3de1387021fd7f6e9d349d4b857f95cf5c960d6449d4f91",
+         "3. `bytes20(longerBytes)` cast — silent truncation. Source can be longer "
+         "than 20 (a bech32 address, a 32-byte non-EVM address, attacker-chosen "
+         "length)."),
     ],
     "economic-security": [
-        ("non-standard tokens like DAI.",
-         "non-standard tokens whose permit predates ERC-2612."),
+        ("ef8ffc77dcc6707ade4466b1330a7f97142723fcc83a3c4b9a603686908a92d7",
+         "- Exploit hardcoded ERC-2612 permit against non-standard tokens whose "
+         "permit predates ERC-2612."),
     ],
     "flow-gap": [
-        ("(V3 mint callback,", "(a concentrated-liquidity pool's mint callback,"),
+        ("5a8e105de4ba5a3fbde5c90528747ba4f8135e737eaee96d2abf61ca43f8020f",
+         "- A peripheral call mid-flow (a concentrated-liquidity pool's mint callback, "
+         "RFT settle, hook delegation) that invokes the user before the originating "
+         "function finalizes — re-entry observes inconsistent mid-flow state."),
     ],
     "periphery": [
-        ("(NFTManager, Facet, wrapper)", "(a position manager, a facet, a wrapper)"),
+        ("1010e38f86efdc8ad3ce70517878cbdbd4f83b0030ff0adc92e3a6efd9f86e7d",
+         "- **Read library under wrong storage context.** A library or helper calling "
+         "a getter assumes it reads the caller's storage; when called from a contract "
+         "using its own slot 0 (a position manager, a facet, a wrapper), it reads the "
+         "helper's storage instead — getter returns zero-init values."),
     ],
 }
 
 
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def rename(stem, text):
-    for old, new in NAMES.get(stem, []):
-        if text.count(old) != 1:
-            raise SystemExit(f"{stem}: {old!r} is not in the text exactly once")
-        text = text.replace(old, new)
-    return text
+    lines = text.split("\n")
+    for digest, new in NAMES.get(stem, []):
+        hits = [i for i, line in enumerate(lines) if sha(line) == digest]
+        if len(hits) != 1:
+            raise SystemExit(f"{stem}: line {digest[:12]} matches {len(hits)} lines, not one")
+        lines[hits[0]] = new
+    return "\n".join(lines)
+
+
+def lens_dir(checkout):
+    """The directory holding all twelve lens files at their pinned hashes."""
+    for first in sorted(checkout.rglob(f"{LENSES[0][0]}-agent.md")):
+        d = first.parent
+        if all((d / f"{stem}-agent.md").is_file()
+               and hashlib.sha256((d / f"{stem}-agent.md").read_bytes()).hexdigest() == h
+               for stem, _, h in LENSES):
+            return d
+    raise SystemExit(f"no directory in {checkout} holds C5's lens files at the pin {PIN}")
 
 
 def adapt(text):
@@ -116,10 +156,9 @@ def adapt(text):
 
 def build(checkout):
     out, catalog = {}, []
-    for stem, title, sha in LENSES:
-        raw = (checkout / SRC / f"{stem}-agent.md").read_bytes()
-        if hashlib.sha256(raw).hexdigest() != sha:
-            raise SystemExit(f"{stem}-agent.md differs from the pin {PIN}")
+    src = lens_dir(checkout)
+    for stem, title, _ in LENSES:
+        raw = (src / f"{stem}-agent.md").read_bytes()
         name = f"sol-{stem}"
         out[f"{name}.md"] = rename(stem, adapt(raw.decode())).encode()
         catalog.append({
