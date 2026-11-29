@@ -1,0 +1,23 @@
+[package]
+name = "isonomic-audit-sol-extra"
+description = "Further Solidity detectors: C4's, ported onto C2's lint framework."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+# A port of C4, which is under the GNU Affero General Public License,
+# version 3 (THIRD_PARTY_NOTICES.md); the rest of the workspace is
+# GPL-3.0-or-later. Nothing else in the workspace depends on this crate
+# but the binary, which installs it.
+license = "AGPL-3.0-only"
+rust-version.workspace = true
+
+[dependencies]
+isonomic-audit-sol.workspace = true
+solar.workspace = true
+solar-lint.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

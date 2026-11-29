@@ -48,6 +48,7 @@ isonomic-audit-agent = { path = "crates/agent" }
 isonomic-audit-pipeline = { path = "crates/pipeline" }
 isonomic-audit-report = { path = "crates/report" }
 isonomic-audit-sol = { path = "crates/sol" }
+isonomic-audit-sol-extra = { path = "crates/sol-extra" }
 isonomic-audit-supply = { path = "crates/supply" }
 # Pinned to a commit of isonomic-inference (docs/dependencies.md).
 isonomic-model-protocol = { git = "https://github.com/isonomic-org/isonomic-inference", rev = "354809646d26189764f0dac7ef877bcc76969b06" }

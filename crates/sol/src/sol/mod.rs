@@ -49,6 +49,10 @@ pub mod naming;
 #[path = "../c3/mod.rs"]
 pub mod c3;
 
+// The hook through which another crate adds lints (Isonomic addition).
+#[path = "../extension.rs"]
+pub mod extension;
+
 /// Every registered lint, in severity-group order.
 fn c2_lints() -> impl Iterator<Item = &'static SolLint> {
     [
@@ -65,7 +69,7 @@ fn c2_lints() -> impl Iterator<Item = &'static SolLint> {
 
 /// C2's lints and the C3 ports.
 fn all_lints() -> impl Iterator<Item = &'static SolLint> {
-    c2_lints().chain(c3::REGISTERED_LINTS)
+    c2_lints().chain(c3::REGISTERED_LINTS).chain(extension::lints())
 }
 
 static ALL_REGISTERED_LINTS: LazyLock<Vec<&'static str>> =
@@ -278,6 +282,7 @@ impl<'a> SolidityLinter<'a> {
         gas::register_lints(&mut registry, &lint_specific);
         codesize::register_lints(&mut registry, &lint_specific);
         c3::register_lints(&mut registry, &lint_specific);
+        extension::register(&mut registry, &lint_specific);
 
         ForgeLintSuite {
             path_config: self.path_config.clone(),

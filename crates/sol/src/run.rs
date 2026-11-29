@@ -244,7 +244,10 @@ pub fn lint_syntax(input: &[PathBuf], o: &Options) -> Output {
 
 /// The syntax-level lints the options select.
 fn syntax_selection(o: &Options) -> Result<Vec<SolLint>, String> {
-    let ids = SYNTAX_LINTS.iter().chain(crate::sol::c3::SYNTAX_LINTS);
+    let ids = SYNTAX_LINTS
+        .iter()
+        .chain(crate::sol::c3::SYNTAX_LINTS)
+        .chain(crate::sol::extension::syntax_lints());
     let all = parse(&ids.map(|s| (*s).to_owned()).collect::<Vec<_>>())?;
     let excluded = parse(&o.exclude)?;
     Ok(all

@@ -87,12 +87,36 @@ C3_REGISTRY = (
     "        c3::register_lints(&mut registry, &lint_specific);\n",
 )
 
+# Lints from another crate (crates/sol-extra, under its own licence) join
+# the run through `crates/sol/src/extension.rs`, also a child of `sol`:
+# what the extension installs is added to the lint list and the registry.
+EXTENSION_MODULE = (
+    "pub mod c3;\n",
+    "pub mod c3;\n"
+    "\n"
+    "// The hook through which another crate adds lints (Isonomic addition).\n"
+    '#[path = "../extension.rs"]\n'
+    "pub mod extension;\n",
+)
+EXTENSION_LIST = (
+    "    c2_lints().chain(c3::REGISTERED_LINTS)\n",
+    "    c2_lints().chain(c3::REGISTERED_LINTS).chain(extension::lints())\n",
+)
+EXTENSION_REGISTRY = (
+    "        c3::register_lints(&mut registry, &lint_specific);\n",
+    "        c3::register_lints(&mut registry, &lint_specific);\n"
+    "        extension::register(&mut registry, &lint_specific);\n",
+)
+
 PATCHES = {
     "crates/lint/src/sol/mod.rs": [
         C3_MODULE,
+        EXTENSION_MODULE,
         ("fn all_lints() -> impl Iterator", "fn c2_lints() -> impl Iterator"),
         C3_LIST,
+        EXTENSION_LIST,
         C3_REGISTRY,
+        EXTENSION_REGISTRY,
         ("use super::{Severity, all_lints};", "use super::{Severity, c2_lints as all_lints};"),
         (
             'std::env::var_os("FOUNDRY_LINT_UI_TESTING").is_some()',

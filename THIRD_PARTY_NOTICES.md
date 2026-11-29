@@ -3,8 +3,10 @@
 This file is the only place in this repository that names an outside
 project. Everywhere else each project below is called by its ID. The one
 exceptions are source copied unchanged from C2 (`crates/sol`, listed under
-C2 below) and test cases copied unchanged from C8 (`crates/rs/testdata`,
-listed under C8 below), which keep the names their own text uses.
+C2 below), test cases copied unchanged from C8 (`crates/rs/testdata`,
+listed under C8 below) and test contracts copied unchanged from C4
+(`crates/sol-extra/testdata-c4`, listed under C4 below), which keep the
+names their own text uses.
 
 ## R1
 
@@ -127,6 +129,27 @@ unchanged from its test projects into `crates/sol/testdata-c3/` by
 `xtask/c3/vendor.py`, with the instances C3's committed reports give for
 them. They stay under the GNU General Public License v3.0, which this
 work's licence (`LICENSE`) is compatible with.
+
+## C4
+
+- Project: Slither, https://github.com/crytic/slither, by Trail of Bits
+- Commit ported from: `97c1d10d8107e76a9426dd484c03c1afd846c186`
+  (29 Oct 2026)
+- Licence: GNU Affero General Public License v3.0; the full text is in
+  [`licenses/C4-AGPL-3.0.txt`](licenses/C4-AGPL-3.0.txt).
+
+`crates/sol-extra` is a port: detectors C2 and the C3 ports lack are
+rewritten in Rust on C1's semantic model, keeping C4's detector IDs and
+impacts (`docs/sol-c4-gap.md` lists which, and how each differs). Since it
+derives from C4, the crate is under the GNU Affero General Public License
+v3.0 only, unlike the rest of this repository; version 3 of that licence
+and of the GNU General Public License (`LICENSE`) allow the two to be
+combined. The crate can be left out of the build (`docs/sol-c4-gap.md`).
+
+`crates/sol-extra/testdata-c4/` is C4's detector test contracts for those
+detectors, with the files they import, copied byte for byte by
+`xtask/c4/vendor.py`, which also writes the instances C4's committed test
+snapshots give for them. They stay under C4's licence.
 
 ## C8
 

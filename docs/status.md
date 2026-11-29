@@ -2,6 +2,24 @@
 
 Newest first.
 
+## 2026-11-29: Track B3, first ports (issue #34)
+
+- `docs/sol-c4-gap.md`: C4's 104 detectors against C2's lints and the C3
+  ports; 77 covered, 22 to port in four PRs, five informational ones not
+  ported.
+- `crates/sol-extra`: a crate under AGPL-3.0-only, as C4 is, with the
+  first six ports: unprotected-upgrade, backdoor,
+  domain-separator-collision, msg-value-in-nonpayable, incorrect-return
+  and shadowing-abstract. The binary installs it through
+  `crates/sol/src/extension.rs` (a patch in `xtask/c2/vendor.py`); without
+  it the run is unchanged.
+- `xtask/c4/vendor.py` copies C4's test contracts for the ports and the
+  instances its committed snapshots give; `tests/c4_parity.rs` matches all
+  50 of them. `tests/c4_cases.rs` adds a vulnerable and a remediated case
+  per port. C4 itself was not run.
+- Not yet: the other 16 ports, `docs/sol-not-ported.md`, and the attorney
+  review of the AGPL crate.
+
 ## 2026-11-29: Solidity parity run (issue #35)
 
 - `fixtures/sol/`: the Solidity fixture corpus, a project with a library
