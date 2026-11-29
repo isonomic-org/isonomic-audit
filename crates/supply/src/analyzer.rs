@@ -11,13 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use isonomic_audit_core::CandidateMatch;
-use isonomic_audit_core::isolate::read_inside;
 use isonomic_audit_core::registry::{MatcherGate, NoiseTier, ProjectAnalyzer};
 
-use crate::advisory::{Database, Ecosystem, Kind};
+use crate::advisory::Database;
+use crate::collect::{Run, candidates};
 use crate::database::{crate_db, open_db, shipped};
-use crate::libraries::{Pin, foundry_lock, gitmodules, join, package_json};
-use crate::lockfile::{Locked, cargo_lock, package_lock};
 
 /// The prefix of every slug the analyzer produces.
 pub const PREFIX: &str = "supply-";
@@ -38,8 +36,8 @@ pub const MAX_LOCK_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_HITS: usize = 200;
 /// The most candidates handed to the scan for one project.
 pub const MAX_CANDIDATES: usize = 20_000;
-/// The most of one line a snippet shows.
-const MAX_LINE_BYTES: usize = 400;
+/// The most submodules read from one `.gitmodules` file.
+pub const MAX_SUBMODULES: usize = 1_000;
 
 static GATE: MatcherGate = MatcherGate {
     tech: &[],
@@ -48,20 +46,65 @@ static GATE: MatcherGate = MatcherGate {
         "package-lock.json",
         "npm-shrinkwrap.json",
         ".gitmodules",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
         "**/Cargo.lock",
         "**/package-lock.json",
         "**/npm-shrinkwrap.json",
         "**/.gitmodules",
+        "**/yarn.lock",
+        "**/pnpm-lock.yaml",
+        "**/bun.lock",
+        "**/bun.lockb",
     ],
     sentinel_contains: None,
 };
 
 /// Lockfiles of forms this analyzer does not read yet.
-const UNREAD_LOCKS: &[&str] = &["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"];
+pub(crate) const UNREAD_LOCKS: &[&str] = &["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"];
+
+/// Where an advisory database is to come from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Source {
+    #[default]
+    Unset,
+    /// The variable names something that is not a directory.
+    Missing,
+    Dir(PathBuf),
+}
+
+impl Source {
+    fn from_env(var: &str) -> Source {
+        match std::env::var_os(var).map(PathBuf::from) {
+            None => Source::Unset,
+            Some(p) if p.is_dir() => Source::Dir(p),
+            Some(_) => Source::Missing,
+        }
+    }
+
+    fn dir(&self) -> Option<&Path> {
+        match self {
+            Source::Dir(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Why only the shipped data was used, for the notes; `None` when the
+    /// database was read.
+    fn why_not(&self, var: &str) -> Option<String> {
+        match self {
+            Source::Unset => Some(format!("{var} is not set")),
+            Source::Missing => Some(format!("{var} is set, but not to a directory")),
+            Source::Dir(_) => None,
+        }
+    }
+}
 
 pub struct SupplyAnalyzer {
-    crate_db: Option<PathBuf>,
-    open_db: Option<PathBuf>,
+    crate_db: Source,
+    open_db: Source,
     shipped: Database,
     notes: Mutex<Vec<String>>,
 }
@@ -70,8 +113,8 @@ impl Default for SupplyAnalyzer {
     /// The shipped advisories only.
     fn default() -> SupplyAnalyzer {
         SupplyAnalyzer {
-            crate_db: None,
-            open_db: None,
+            crate_db: Source::Unset,
+            open_db: Source::Unset,
             shipped: shipped(),
             notes: Mutex::new(Vec::new()),
         }
@@ -81,17 +124,20 @@ impl Default for SupplyAnalyzer {
 impl SupplyAnalyzer {
     /// The databases come from [`CRATE_DB_ENV`] and [`OPEN_DB_ENV`].
     pub fn new() -> SupplyAnalyzer {
-        let dir = |var: &str| std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_dir());
-        SupplyAnalyzer { crate_db: dir(CRATE_DB_ENV), open_db: dir(OPEN_DB_ENV), ..Self::default() }
+        SupplyAnalyzer {
+            crate_db: Source::from_env(CRATE_DB_ENV),
+            open_db: Source::from_env(OPEN_DB_ENV),
+            ..Self::default()
+        }
     }
 
     pub fn with_crate_db(mut self, database: Option<PathBuf>) -> SupplyAnalyzer {
-        self.crate_db = database;
+        self.crate_db = database.map_or(Source::Unset, Source::Dir);
         self
     }
 
     pub fn with_open_db(mut self, database: Option<PathBuf>) -> SupplyAnalyzer {
-        self.open_db = database;
+        self.open_db = database.map_or(Source::Unset, Source::Dir);
         self
     }
 
@@ -101,33 +147,16 @@ impl SupplyAnalyzer {
         self
     }
 
-    fn database(&self) -> Database {
+    pub(crate) fn database(&self) -> Database {
         let mut db = self.shipped.clone();
-        if let Some(dir) = &self.open_db {
+        if let Some(dir) = self.open_db.dir() {
             db.extend(open_db(dir));
         }
-        if let Some(dir) = &self.crate_db {
+        if let Some(dir) = self.crate_db.dir() {
             db.extend(crate_db(dir));
         }
         db
     }
-}
-
-/// One hit in one file.
-struct Hit {
-    line: u32,
-    slug: &'static str,
-    message: String,
-}
-
-fn name_of(path: &Path) -> &str {
-    path.file_name().and_then(|n| n.to_str()).unwrap_or_default()
-}
-
-/// The directory of a root-relative path, as text with `/`.
-fn dir_of(path: &Path) -> String {
-    let parent = path.parent().map(|p| p.to_string_lossy().replace('\\', "/"));
-    parent.unwrap_or_default()
 }
 
 /// `"3 <what>: a, b, c"`, with at most five names.
@@ -138,41 +167,6 @@ fn listed(files: &[String], what: &str) -> String {
         _ => String::new(),
     };
     format!("{} {what}: {names}{more}", files.len())
-}
-
-fn advisory_hits(db: &Database, locked: &Locked, prefix: &str, out: &mut Vec<Hit>) {
-    for advisory in db.matching(locked.ecosystem, &locked.name, &locked.version) {
-        let what = match advisory.kind {
-            Kind::Vulnerability => "Known vulnerability in",
-            Kind::Unmaintained => "Unmaintained upstream:",
-        };
-        let message = format!(
-            "{prefix}{what} {} {} ({}). Advisory: {}. {}. {}",
-            locked.name,
-            locked.version,
-            locked.ecosystem.as_str(),
-            advisory.id,
-            advisory.title,
-            advisory.url.as_deref().unwrap_or("N/A")
-        );
-        let slug = match advisory.kind {
-            Kind::Vulnerability => KNOWN_VULNERABILITY,
-            Kind::Unmaintained => UNMAINTAINED,
-        };
-        out.push(Hit { line: locked.line, slug, message });
-    }
-}
-
-/// What one analyze call gathers before it becomes candidates and notes.
-#[derive(Default)]
-struct Run {
-    hits: Vec<(PathBuf, String, Vec<Hit>)>,
-    unread: Vec<String>,
-    other_forms: Vec<String>,
-    v1: Vec<String>,
-    unversioned: Vec<String>,
-    crates_locked: bool,
-    npm_locked: bool,
 }
 
 impl ProjectAnalyzer for SupplyAnalyzer {
@@ -201,38 +195,48 @@ impl ProjectAnalyzer for SupplyAnalyzer {
             let room = MAX_CANDIDATES.saturating_sub(out.len()).min(MAX_HITS);
             candidates(&rel, &text, hits.into_iter().take(room), &mut out);
         }
-        if !run.unread.is_empty() {
-            notes.push(listed(&run.unread, "lockfile(s) could not be read or parsed"));
-        }
-        if !run.other_forms.is_empty() {
-            notes.push(listed(
-                &run.other_forms,
-                "lockfile(s) of a form this analyzer does not read",
-            ));
-        }
-        if !run.v1.is_empty() {
-            notes.push(listed(
+        let lists: [(&[String], &str); 6] = [
+            (&run.unread, "lockfile(s) could not be read or parsed"),
+            (&run.unread_other, "submodule or library file(s) could not be read or parsed"),
+            (&run.other_forms, "lockfile(s) of a form this analyzer does not read"),
+            (
                 &run.v1,
                 "package-lock file(s) of lockfile version 1, which records no install scripts",
-            ));
-        }
-        if !run.unversioned.is_empty() {
-            notes.push(listed(
+            ),
+            (
+                &run.many_modules,
+                "submodule file(s) list more submodules than are checked; the first 1000 were",
+            ),
+            (
                 &run.unversioned,
                 "contract librar(ies) with no package name and version in their checkout, not \
                  checked against advisories",
-            ));
+            ),
+        ];
+        for (list, what) in lists {
+            if !list.is_empty() {
+                notes.push(listed(list, what));
+            }
         }
-        if run.crates_locked && self.crate_db.is_none() {
+        if run.unread_ranges > 0 {
             notes.push(format!(
-                "Cargo.lock packages were checked against the shipped advisory data only \
-                 ({CRATE_DB_ENV} is not set)"
+                "{} advisory range(s) had a version that could not be read and were left out",
+                run.unread_ranges
             ));
         }
-        if run.npm_locked && self.open_db.is_none() {
+        if run.crates_locked
+            && let Some(why) = self.crate_db.why_not(CRATE_DB_ENV)
+        {
+            notes.push(format!(
+                "Cargo.lock packages were checked against the shipped advisory data only ({why})"
+            ));
+        }
+        if run.npm_locked
+            && let Some(why) = self.open_db.why_not(OPEN_DB_ENV)
+        {
             notes.push(format!(
                 "npm packages and contract libraries were checked against the shipped advisory \
-                 data only ({OPEN_DB_ENV} is not set)"
+                 data only ({why})"
             ));
         }
         if !capped.is_empty() {
@@ -253,164 +257,5 @@ impl ProjectAnalyzer for SupplyAnalyzer {
 
     fn notes(&self) -> Vec<String> {
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-}
-
-impl SupplyAnalyzer {
-    fn gather(&self, root: &Path, files: &[PathBuf], run: &mut Run) {
-        let read = |rel: &Path| {
-            read_inside(root, &root.join(rel), MAX_LOCK_BYTES)
-                .ok()
-                .map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
-        };
-        let shown = |rel: &Path| rel.display().to_string();
-        // Libraries first: a lockfile inside one is the library's own.
-        let mut libraries = Vec::new();
-        for rel in files.iter().filter(|f| name_of(f) == ".gitmodules") {
-            let Some(text) = read(rel) else { continue };
-            let base = dir_of(rel);
-            let pins = files
-                .iter()
-                .find(|f| name_of(f) == "foundry.lock" && dir_of(f) == base)
-                .and_then(|f| read(f))
-                .map(|t| foundry_lock(&t))
-                .unwrap_or_default();
-            for module in gitmodules(&text) {
-                let Some(dir) = join(&base, &module.path) else { continue };
-                let pin = join("", &module.path).and_then(|p| pins.get(&p)).cloned();
-                libraries.push((rel.clone(), text.clone(), dir, module, pin));
-            }
-        }
-        let inside_library = |rel: &Path| {
-            let rel = rel.to_string_lossy().replace('\\', "/");
-            libraries.iter().any(|(_, _, dir, _, _)| rel.starts_with(&format!("{dir}/")))
-        };
-        let wanted = |name: &str| {
-            matches!(name, "Cargo.lock" | "package-lock.json" | "npm-shrinkwrap.json")
-                || UNREAD_LOCKS.contains(&name)
-        };
-        let locks: Vec<&PathBuf> =
-            files.iter().filter(|f| wanted(name_of(f)) && !inside_library(f)).collect();
-        if locks.is_empty() && libraries.is_empty() {
-            return;
-        }
-        let db = self.database();
-        for rel in locks {
-            let name = name_of(rel);
-            if UNREAD_LOCKS.contains(&name) {
-                run.other_forms.push(shown(rel));
-                continue;
-            }
-            let Some(text) = read(rel) else {
-                run.unread.push(shown(rel));
-                continue;
-            };
-            let mut hits = Vec::new();
-            if name == "Cargo.lock" {
-                let Ok(locked) = cargo_lock(&text) else {
-                    run.unread.push(shown(rel));
-                    continue;
-                };
-                run.crates_locked = true;
-                for package in &locked {
-                    advisory_hits(&db, package, "", &mut hits);
-                }
-            } else {
-                let Ok(lock) = package_lock(&text) else {
-                    run.unread.push(shown(rel));
-                    continue;
-                };
-                run.npm_locked = true;
-                if lock.version < 2 {
-                    run.v1.push(shown(rel));
-                }
-                for package in &lock.packages {
-                    advisory_hits(&db, package, "", &mut hits);
-                    if package.install_script {
-                        let dev = if package.dev { " (development dependency)" } else { "" };
-                        let message = format!(
-                            "{} {} runs a script when it is installed{dev}",
-                            package.name, package.version
-                        );
-                        hits.push(Hit { line: package.line, slug: INSTALL_SCRIPT, message });
-                    }
-                }
-            }
-            hits.sort_by_key(|h| h.line);
-            run.hits.push((rel.clone(), text, hits));
-        }
-        let mut by_file: Vec<(PathBuf, String, Vec<Hit>)> = Vec::new();
-        for (rel, text, dir, module, pin) in libraries {
-            run.npm_locked = true;
-            let packages: Vec<(String, String)> = files
-                .iter()
-                .filter(|f| name_of(f) == "package.json")
-                .filter(|f| {
-                    let parent = dir_of(f);
-                    parent == dir
-                        || Path::new(&parent).parent().is_some_and(|p| p == Path::new(&dir))
-                })
-                .filter_map(|f| read(f).and_then(|t| package_json(&t)))
-                .collect();
-            if packages.is_empty() {
-                run.unversioned.push(dir);
-                continue;
-            }
-            let pinned = match pin {
-                Some(Pin { tag: Some(tag), .. }) => Some(format!("tag {tag}")),
-                Some(Pin { rev: Some(rev), .. }) => Some(format!("commit {rev}")),
-                _ => None,
-            };
-            let about: Vec<String> = module.url.clone().into_iter().chain(pinned).collect();
-            let about =
-                if about.is_empty() { String::new() } else { format!(" ({})", about.join(", ")) };
-            let prefix = format!("Contract library {dir}{about}: ");
-            let mut hits = Vec::new();
-            for (name, version) in packages {
-                let locked = Locked {
-                    ecosystem: Ecosystem::Npm,
-                    name,
-                    version,
-                    line: module.line,
-                    install_script: false,
-                    dev: false,
-                };
-                advisory_hits(&db, &locked, &prefix, &mut hits);
-            }
-            match by_file.iter_mut().find(|(r, _, _)| *r == rel) {
-                Some((_, _, list)) => list.extend(hits),
-                None => by_file.push((rel, text, hits)),
-            }
-        }
-        for (rel, text, mut hits) in by_file {
-            hits.sort_by_key(|h| h.line);
-            run.hits.push((rel, text, hits));
-        }
-    }
-}
-
-/// One file's hits as candidates: the line with two either side, each
-/// line no longer than a reader would follow.
-fn candidates(
-    rel: &Path,
-    text: &str,
-    hits: impl Iterator<Item = Hit>,
-    out: &mut Vec<(PathBuf, CandidateMatch)>,
-) {
-    let lines: Vec<&str> = text.split('\n').collect();
-    for hit in hits {
-        let at = (hit.line as usize).saturating_sub(1).min(lines.len().saturating_sub(1));
-        let shown: Vec<&str> = lines[at.saturating_sub(2)..lines.len().min(at + 3)]
-            .iter()
-            .map(|line| {
-                let mut end = line.len().min(MAX_LINE_BYTES);
-                while !line.is_char_boundary(end) {
-                    end -= 1;
-                }
-                &line[..end]
-            })
-            .collect();
-        let candidate = CandidateMatch::new(hit.slug, &[hit.line], shown.join("\n"), &hit.message);
-        out.push((rel.to_owned(), candidate));
     }
 }

@@ -9,6 +9,7 @@
 
 pub mod advisory;
 pub mod analyzer;
+mod collect;
 pub mod database;
 pub mod libraries;
 pub mod lockfile;

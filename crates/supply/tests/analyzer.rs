@@ -255,3 +255,72 @@ fn tiers() {
     assert_eq!(a.noise_tier("rs-unsafe-unwrap"), None);
     assert!(!a.fails_scan("supply-known-vulnerability"));
 }
+
+#[test]
+fn unreadable_submodule_and_library_files_are_named() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), ".gitmodules", GITMODULES);
+    write(d.path(), "foundry.lock", "{ not json");
+    write(d.path(), "lib/sig/package.json", "{ not json");
+    write(d.path(), "lib/plain/package.json", r#"{"private": true}"#);
+    write(d.path(), "sub/.gitmodules", "x");
+    let a = SupplyAnalyzer::default();
+    let mut listed = files(d.path());
+    // Listed, but gone by the time it is read.
+    listed.push(PathBuf::from("gone/.gitmodules"));
+    assert!(a.analyze(d.path(), &listed).is_empty());
+    assert_eq!(
+        a.notes(),
+        [
+            "3 submodule or library file(s) could not be read or parsed: foundry.lock, \
+             gone/.gitmodules, lib/sig/package.json",
+            "2 contract librar(ies) with no package name and version in their checkout, not \
+             checked against advisories: lib/sig, lib/plain",
+        ],
+        "no library was checked, so nothing is said about the advisory data"
+    );
+}
+
+#[test]
+fn a_gitmodules_file_with_very_many_submodules_is_read_in_part() {
+    let d = tempfile::tempdir().unwrap();
+    let modules: String = (0..1_500)
+        .map(|i| {
+            format!("[submodule \"m{i}\"]\n\tpath = lib/m{i}\n\turl = https://example.org/m{i}\n")
+        })
+        .collect();
+    write(d.path(), ".gitmodules", &modules);
+    write(d.path(), "lib/m999/package.json", r#"{"name": "padder", "version": "1.0.0"}"#);
+    write(d.path(), "lib/m1200/package.json", r#"{"name": "padder", "version": "1.0.0"}"#);
+    let a = analyzer();
+    let found: Vec<String> = a
+        .analyze(d.path(), &files(d.path()))
+        .into_iter()
+        .map(|(p, c)| format!("{}:{}", p.display(), c.line_numbers[0]))
+        .collect();
+    assert_eq!(found, [".gitmodules:2999"]);
+    assert_eq!(
+        a.notes()[0],
+        "1 submodule file(s) list more submodules than are checked; the first 1000 were: \
+         .gitmodules"
+    );
+}
+
+#[test]
+fn an_unreadable_advisory_range_is_counted_in_the_notes() {
+    let d = tempfile::tempdir().unwrap();
+    let db = tempfile::tempdir().unwrap();
+    write(
+        db.path(),
+        "a.json",
+        r#"{"id": "TEST-0300", "affected": [{"package": {"ecosystem": "npm", "name": "p"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "x"}]}]}]}"#,
+    );
+    write(d.path(), "package-lock.json", &npm("p", "1.0.0", false));
+    let a = analyzer().with_open_db(Some(db.path().to_owned()));
+    assert!(a.analyze(d.path(), &files(d.path())).is_empty());
+    assert_eq!(
+        a.notes(),
+        ["1 advisory range(s) had a version that could not be read and were left out"]
+    );
+}

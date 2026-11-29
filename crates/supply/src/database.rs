@@ -132,32 +132,53 @@ pub fn add_open(db: &mut Database, value: &Value) {
     }
 }
 
-/// A version as advisory data writes it; `0` stands for the first.
-fn version(text: &str) -> Option<Version> {
-    if text == "0" {
-        return Some(Version::new(0, 0, 0));
+/// A version as advisory data writes it; `0` stands for the first, and a
+/// version of one or two parts (`1`, `1.2`) is read with the rest zero.
+pub fn version(text: &str) -> Option<Version> {
+    let text = text.strip_prefix('v').unwrap_or(text);
+    if let Ok(v) = Version::parse(text) {
+        return Some(v);
     }
-    Version::parse(text.strip_prefix('v').unwrap_or(text)).ok()
+    let core_end = text.find(['-', '+']).unwrap_or(text.len());
+    let (core, rest) = text.split_at(core_end);
+    let parts = core.split('.').count();
+    let all_digits =
+        core.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    if !all_digits || parts > 2 {
+        return None;
+    }
+    let padded = format!("{core}{}{rest}", ".0".repeat(3 - parts));
+    Version::parse(&padded).ok()
 }
 
-fn events(range: &Value) -> Option<Vec<Event>> {
+/// A range's events. `None` for a range of another kind; `Err` for one
+/// with an event whose version cannot be read, which is left out whole:
+/// a range whose fix is lost would stay open.
+fn events(range: &Value) -> Option<Result<Vec<Event>, ()>> {
     let kind = range.get("type").and_then(Value::as_str)?;
     // Commit ranges need the upstream's history, which is not here.
     if kind != "SEMVER" && kind != "ECOSYSTEM" {
         return None;
     }
+    let Some(list) = range.get("events").and_then(Value::as_array) else { return Some(Err(())) };
     let mut out = Vec::new();
-    for event in range.get("events")?.as_array()? {
-        let at = |key: &str| event.get(key).and_then(Value::as_str).and_then(version);
-        if let Some(v) = at("introduced") {
-            out.push(Event::Introduced(v));
+    for event in list {
+        let at = |key: &str| event.get(key).map(|v| v.as_str().and_then(version).ok_or(()));
+        let parsed = if let Some(v) = at("introduced") {
+            v.map(Event::Introduced)
         } else if let Some(v) = at("fixed") {
-            out.push(Event::Fixed(v));
+            v.map(Event::Fixed)
         } else if let Some(v) = at("last_affected") {
-            out.push(Event::LastAffected(v));
+            v.map(Event::LastAffected)
+        } else {
+            continue;
+        };
+        match parsed {
+            Ok(event) => out.push(event),
+            Err(()) => return Some(Err(())),
         }
     }
-    Some(out)
+    Some(Ok(out))
 }
 
 fn informational(value: &Value) -> Option<&str> {
@@ -189,13 +210,14 @@ fn add_one_open(db: &mut Database, doc: &Value) {
             Some("unmaintained") => Kind::Unmaintained,
             Some(_) => continue,
         };
-        let ranges: Vec<Vec<Event>> = affected
-            .get("ranges")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(events)
-            .collect();
+        let mut ranges: Vec<Vec<Event>> = Vec::new();
+        for range in affected.get("ranges").and_then(Value::as_array).into_iter().flatten() {
+            match events(range) {
+                Some(Ok(events)) => ranges.push(events),
+                Some(Err(())) => db.unread_ranges += 1,
+                None => {}
+            }
+        }
         let versions: Vec<String> = affected
             .get("versions")
             .and_then(Value::as_array)

@@ -177,13 +177,14 @@ fn a_foundry_lock_gives_each_library_its_commit_and_tag() {
       "lib/c": { "branch": { "name": "main", "rev": "cccc" } },
       "lib/d": 7
     }"#;
-    let pins = foundry_lock(text);
+    let pins = foundry_lock(text).unwrap();
     assert_eq!(pins["lib/a"].rev.as_deref(), Some("aaaa"));
     assert_eq!(pins["lib/b"].rev.as_deref(), Some("bbbb"));
     assert_eq!(pins["lib/b"].tag.as_deref(), Some("v4.9.0"));
     assert_eq!((pins["lib/c"].rev.as_deref(), pins["lib/c"].tag.as_deref()), (Some("cccc"), None));
     assert_eq!(pins["lib/d"].rev, None);
-    assert!(foundry_lock("[]").is_empty());
+    assert_eq!(foundry_lock("[]"), Err(LockError::Parse));
+    assert_eq!(foundry_lock("{"), Err(LockError::Parse));
 }
 
 #[test]
@@ -195,7 +196,75 @@ fn library_paths_stay_inside_the_project() {
     assert_eq!(join("", "."), None);
     assert_eq!(
         package_json(r#"{"name": "@lib/contracts", "version": "4.8.0"}"#),
-        Some(("@lib/contracts".to_owned(), "4.8.0".to_owned()))
+        Ok(Some(("@lib/contracts".to_owned(), "4.8.0".to_owned())))
     );
-    assert_eq!(package_json(r#"{"name": "x"}"#), None);
+    assert_eq!(package_json(r#"{"name": "x"}"#), Ok(None));
+    assert_eq!(package_json("{"), Err(LockError::Parse));
+}
+
+#[test]
+fn a_compact_package_lock_gets_the_right_lines() {
+    // No space after the colons; one entry per line, then all on one.
+    let entries: Vec<String> =
+        (0..20_000).map(|i| format!("\"node_modules/p{i}\":{{\"version\":\"1.0.0\"}}")).collect();
+    let text = format!("{{\"lockfileVersion\":3,\"packages\":{{\n{}\n}}}}\n", entries.join(",\n"));
+    let lock = package_lock(&text).unwrap();
+    assert_eq!(lock.packages.len(), 20_000);
+    for (i, p) in lock.packages.iter().enumerate() {
+        assert_eq!((p.name.as_str(), p.line), (format!("p{i}").as_str(), i as u32 + 2));
+    }
+    let one_line = text.replace('\n', "");
+    let lock = package_lock(&one_line).unwrap();
+    assert!(lock.packages.iter().all(|p| p.line == 1));
+    // A key inside a string is not one, and a key split over lines from
+    // its colon and brace is.
+    let text = "{\"packages\": {\"x\": {\"note\": \"\\\"node_modules/a\\\": {\"},\n\"node_modules/a\"\n :\n {\"version\": \"1.0.0\"}}}";
+    let lock = package_lock(text).unwrap();
+    assert_eq!(lock.packages.iter().map(|p| p.line).collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn a_large_cargo_lock_gets_the_right_lines() {
+    let entry = |i: usize, source: &str| {
+        format!("[[package]]\nname = \"p{i}\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n\n")
+    };
+    let registry = "registry+https://github.com/rust-lang/crates.io-index";
+    let text: String = (0..20_000).map(|i| entry(i, registry)).collect();
+    let locked = cargo_lock(&text).unwrap();
+    assert_eq!(locked.len(), 20_000);
+    for (i, p) in locked.iter().enumerate() {
+        assert_eq!(p.line, 5 * i as u32 + 2, "{}", p.name);
+    }
+    // The same name and version from git first: the registry's line.
+    let text = format!("{}{}", entry(0, "git+https://example.org/p0#abc"), entry(0, registry));
+    assert_eq!(cargo_lock(&text).unwrap()[0].line, 7);
+}
+
+#[test]
+fn registry_entries_only_and_aliases_by_their_real_name() {
+    let v3 = r#"{"lockfileVersion": 3, "packages": {
+      "node_modules/a": {"version": "1.0.0", "resolved": "https://registry.example.org/a.tgz"},
+      "node_modules/b": {"version": "1.0.0", "resolved": "git+ssh://git@example.org/b.git#abc"},
+      "node_modules/c": {"version": "1.0.0", "resolved": "file:../c"},
+      "node_modules/d": {"version": "1.0.0", "resolved": "http://example.org/d.tgz"}
+    }}"#;
+    let names: Vec<String> =
+        package_lock(v3).unwrap().packages.into_iter().map(|p| p.name).collect();
+    assert_eq!(names, ["a"]);
+    let v1 = r#"{"lockfileVersion": 1, "dependencies": {
+      "alias": {"version": "npm:padder@1.0.0"},
+      "scoped": {"version": "npm:@s/p@2.0.0"},
+      "gitdep": {"version": "git+https://example.org/g.git#abc"},
+      "fromgit": {"version": "1.0.0", "resolved": "git+https://example.org/f.git#abc"}
+    }}"#;
+    let got: Vec<(String, String, u32)> = package_lock(v1)
+        .unwrap()
+        .packages
+        .into_iter()
+        .map(|p| (p.name, p.version, p.line))
+        .collect();
+    assert_eq!(
+        got,
+        [("padder".to_owned(), "1.0.0".to_owned(), 2), ("@s/p".to_owned(), "2.0.0".to_owned(), 3)]
+    );
 }

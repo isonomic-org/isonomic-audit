@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::lockfile::LockError;
+
 /// One submodule of a `.gitmodules` file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Submodule {
@@ -67,11 +69,13 @@ pub struct Pin {
     pub tag: Option<String>,
 }
 
-/// The pins of a `foundry.lock`, by library path. A file that does not
-/// parse gives none.
-pub fn foundry_lock(text: &str) -> BTreeMap<String, Pin> {
+/// The pins of a `foundry.lock`, by library path; `Err` for a file that
+/// is not a JSON object.
+pub fn foundry_lock(text: &str) -> Result<BTreeMap<String, Pin>, LockError> {
     let mut out = BTreeMap::new();
-    let Ok(Value::Object(doc)) = serde_json::from_str::<Value>(text) else { return out };
+    let Ok(Value::Object(doc)) = serde_json::from_str::<Value>(text) else {
+        return Err(LockError::Parse);
+    };
     for (path, entry) in doc {
         let text_at = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
         let tag = entry.get("tag");
@@ -80,15 +84,15 @@ pub fn foundry_lock(text: &str) -> BTreeMap<String, Pin> {
             .or_else(|| entry.get("branch").and_then(|b| text_at(b, "rev")));
         out.insert(path, Pin { rev, tag: tag.and_then(|t| text_at(t, "name")) });
     }
-    out
+    Ok(out)
 }
 
-/// The name and version a `package.json` gives, when it gives both.
-pub fn package_json(text: &str) -> Option<(String, String)> {
-    let doc: Value = serde_json::from_str(text).ok()?;
-    let name = doc.get("name")?.as_str()?;
-    let version = doc.get("version")?.as_str()?;
-    Some((name.to_owned(), version.to_owned()))
+/// The name and version a `package.json` gives, when it gives both;
+/// `Err` for a file that is not JSON.
+pub fn package_json(text: &str) -> Result<Option<(String, String)>, LockError> {
+    let doc: Value = serde_json::from_str(text).map_err(|_| LockError::Parse)?;
+    let text_of = |key: &str| doc.get(key).and_then(Value::as_str).map(str::to_owned);
+    Ok(text_of("name").zip(text_of("version")))
 }
 
 /// `base` joined with a path as `.gitmodules` writes it, with `.` parts

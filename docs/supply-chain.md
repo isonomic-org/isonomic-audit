@@ -3,7 +3,8 @@
 Track B4 (spec 5.10, "Supply chain: C6"). `crates/supply` checks what a
 project installs against advisory data on disk, and runs as a project
 analyzer, `supply`, in any project with a `Cargo.lock`, a
-`package-lock.json`, an `npm-shrinkwrap.json` or a `.gitmodules`, at the
+`package-lock.json`, an `npm-shrinkwrap.json`, a `.gitmodules`, or one of
+the lockfiles it does not read yet (so that the notes can say so), at the
 top or below it. It fetches nothing: it reads the project's files and the
 advisory data the release ships and the operator provides.
 
@@ -30,24 +31,34 @@ any other candidate.
   names them.
 - `package-lock.json` and `npm-shrinkwrap.json`, lockfile versions 1 to 3:
   every package under `node_modules`, by its real name when it is
-  installed under an alias. Links and the project's own workspace
-  packages are left out. Version 1 records no install scripts; the notes
+  installed under an alias (in version 1, a `version` of the form
+  `npm:real-name@1.0.0`). Links, the project's own workspace packages,
+  and packages resolved from git, a path or any address other than an
+  https one are left out: they are not the registry's package of that
+  name. Version 1 records no install scripts; the notes
   name such files.
 - `yarn.lock`, `pnpm-lock.yaml` and `bun.lock` are not read yet; the notes
   name them.
 
-A candidate is on the line that names the package.
+A candidate is on the line that names the package. Lines come from one
+index per file built in a single pass: for npm, every key that opens an
+object, with or without spaces around the colon; for Cargo, each
+package's name, version and source.
 
 ### Contract libraries
 
 Each submodule in a `.gitmodules` file is a library; its path is relative
-to the directory of that file, and one that leaves it is skipped. The
+to the directory of that file, and one that leaves it is skipped. At most
+1,000 submodules are read from one file; the notes name a file that has
+more. The
 library's version is what its checkout says: the name and version of a
 `package.json` at its top or one directory below (a library repository
 often keeps its published package in a subdirectory). A `foundry.lock`
 beside the `.gitmodules` gives the pinned commit and tag, which the
 message names. A library with no `package.json` in reach (not checked
-out, or not a package) is named in the notes as not checked. The
+out, or not a package) is named in the notes as not checked. A
+`.gitmodules`, `foundry.lock` or library `package.json` that cannot be
+read or parsed is named in the notes. The
 candidate is on the submodule's `path = ` line.
 
 A lockfile inside a library's directory is the library's own, not what
@@ -76,10 +87,18 @@ Three sources, read once per scan when there is something to check:
   `SEMVER` or `ECOSYSTEM` with `introduced`, `fixed` and `last_affected`
   events. `database_specific.informational = "unmaintained"`, on the
   advisory or on one affected entry, marks a notice that the package is
-  abandoned. Other ecosystems and commit ranges are ignored.
+  abandoned. Other ecosystems and commit ranges are ignored. A version
+  of one or two parts (`1`, `1.2`) is read with the rest zero; a range
+  with a version that still cannot be read is left out whole, so a lost
+  fix never leaves it open, and the notes count such ranges.
 
 Both variables are the operator's; the scanned repository cannot set
-them. Without them the notes say the check used the shipped data only.
+them. Without them, or when one names something that is not a
+directory, the notes say the check used the shipped data only, and why.
+
+Versions in the crate database are compared under Cargo's requirement
+rules, where `>= 1.2.0` does not take a prerelease: `1.3.0-alpha.1` of a
+crate patched in 1.2.0 is reported as affected.
 An advisory ID is reported once for a package, whichever sources hold it.
 
 In a project with the `rust-chain` tag, the Rust analyzer's

@@ -126,6 +126,8 @@ pub struct Advisory {
 /// Advisories by registry and package name.
 #[derive(Clone, Debug, Default)]
 pub struct Database {
+    /// Ranges left out because a version in them could not be read.
+    pub unread_ranges: usize,
     by_package: BTreeMap<(Ecosystem, String), Vec<Advisory>>,
 }
 
@@ -140,6 +142,7 @@ impl Database {
     }
 
     pub fn extend(&mut self, other: Database) {
+        self.unread_ranges += other.unread_ranges;
         for ((ecosystem, package), list) in other.by_package {
             for advisory in list {
                 self.add(ecosystem, &package, advisory);

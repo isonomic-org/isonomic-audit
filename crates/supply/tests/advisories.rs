@@ -113,3 +113,40 @@ fn the_shipped_data_is_a_valid_document() {
     let all = value.as_array().unwrap();
     assert!(db.count(Ecosystem::Npm) + db.count(Ecosystem::Crates) >= all.len());
 }
+
+#[test]
+fn short_versions_are_padded_and_unreadable_ranges_left_out_whole() {
+    let mut db = Database::default();
+    let doc = serde_json::json!([{
+        "id": "TEST-0200",
+        "affected": [{
+            "package": { "ecosystem": "npm", "name": "p" },
+            "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "1.0" }, { "fixed": "2" }] }]
+        }]
+    }, {
+        "id": "TEST-0201",
+        "affected": [{
+            "package": { "ecosystem": "npm", "name": "q" },
+            "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "0" }, { "fixed": "2.x" }] }]
+        }]
+    }]);
+    add_open(&mut db, &doc);
+    let hit = |name: &str, v: &str| !ids(&db, Ecosystem::Npm, name, v).is_empty();
+    assert!(!hit("p", "0.9.0"));
+    assert!(hit("p", "1.0.0"));
+    assert!(hit("p", "1.9.9"));
+    assert!(!hit("p", "2.0.0"));
+    // A fix that cannot be read must not leave the range open.
+    assert!(!hit("q", "3.0.0"));
+    assert!(!hit("q", "1.0.0"));
+    assert_eq!(db.unread_ranges, 1);
+}
+
+#[test]
+fn a_prerelease_after_the_patched_version_is_reported_by_the_crate_database() {
+    // Cargo's requirement rules: `>= 1.2.0` does not take a prerelease,
+    // so 1.3.0-alpha.1 counts as unpatched (docs/supply-chain.md).
+    let db = crate_db(&data("crate-db"));
+    assert_eq!(ids(&db, Ecosystem::Crates, "shaky", "1.3.0-alpha.1"), ["RUSTSEC-0000-0001"]);
+    assert!(ids(&db, Ecosystem::Crates, "shaky", "1.3.0").is_empty());
+}

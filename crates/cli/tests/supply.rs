@@ -99,3 +99,31 @@ fn the_gate_runs_it_wherever_there_is_a_lockfile() {
     assert_eq!(slugs(&repo, "nested/package-lock.json"), ["supply-install-script"], "{s}");
     assert!(s.contains("checked against the shipped advisory data only"), "{s}");
 }
+
+#[test]
+fn a_project_with_only_unread_lockfiles_is_told_so() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("app");
+    write(&repo, "web/yarn.lock", "# yarn lockfile v1\n");
+    write(&repo, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+    let (code, s) = run(bin(&repo).args(["scan", "--project-id", "app", "--root", "."]));
+    assert_eq!(code, 0, "{s}");
+    assert!(
+        s.contains(
+            "2 lockfile(s) of a form this analyzer does not read: pnpm-lock.yaml, web/yarn.lock"
+        ),
+        "{s}"
+    );
+}
+
+#[test]
+fn a_database_variable_that_names_no_directory_is_reported_as_set() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("app");
+    write(&repo, "package-lock.json", LOCK);
+    let (code, s) = run(bin(&repo)
+        .env("ISONOMIC_AUDIT_SUPPLY_DB", d.path().join("missing"))
+        .args(["scan", "--project-id", "app", "--root", "."]));
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("(ISONOMIC_AUDIT_SUPPLY_DB is set, but not to a directory)"), "{s}");
+}
