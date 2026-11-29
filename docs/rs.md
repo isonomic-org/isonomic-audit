@@ -73,10 +73,9 @@ with the group; neither worker starts one. A process that left the group
 and still holds the output is given up on, and the run counts as one that
 did not end well. A run in its own group does not see an interrupt from
 the terminal, so it ends itself: it exits when the process that started
-it is gone, and when its 60 seconds have passed, whatever it is reading
-(`isolate::exit_when_orphaned`). A change still in review gives the
-Solidity worker a watch of the same kind; once both are in, it can move
-to this one in `crates/core`.
+it is gone, and when its 60 seconds have passed, whatever it is reading.
+The Solidity worker uses the same watch (`isolate::watch`), with its
+memory limit and without a time limit of its own (`docs/solidity.md`).
 
 ## Tests
 

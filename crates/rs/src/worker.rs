@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use isonomic_audit_core::isolate::{read_inside, run};
+use isonomic_audit_core::isolate::{Watch, read_inside, run};
 use serde::{Deserialize, Serialize};
 
 use crate::detectors::Hit;
@@ -156,7 +156,11 @@ pub fn answer(request: &Request, rel: &Path, memo: &mut Memo) -> Answer {
 /// order, one to a line on standard output.
 pub fn serve() -> i32 {
     // Before anything is read: the scan may already be gone.
-    isonomic_audit_core::isolate::exit_when_orphaned(TIME_LIMIT, 2);
+    isonomic_audit_core::isolate::watch(Watch {
+        orphaned: 2,
+        time_limit: Some((TIME_LIMIT, 2)),
+        over_memory: 2,
+    });
     let request: Option<Request> = serde_json::from_reader(std::io::stdin().lock()).ok();
     let Some(request) = request else { return 2 };
     let mut out = std::io::stdout().lock();

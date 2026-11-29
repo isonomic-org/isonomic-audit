@@ -12,7 +12,7 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -70,7 +70,7 @@ const GRACE: Duration = Duration::from_millis(200);
 /// started that still holds the output when it ends is stopped with that
 /// group. One that left the group and holds the output past [`GRACE`] is
 /// left to itself, and the run returns what was written by then, with no
-/// status. A process the run starts calls [`exit_when_orphaned`].
+/// status. A process the run starts calls [`watch`].
 pub fn run(
     executable: &Path,
     argument: &str,
@@ -174,27 +174,63 @@ fn stop_group(group: u32) {
 #[cfg(not(unix))]
 fn stop_group(_: u32) {}
 
-/// Ends this process, with `status`, when the process that started it
-/// ends (on Unix, where that is seen as a change of parent) or when
-/// `time_limit` has passed. For a process [`run`] starts: in a group of
-/// its own it does not see an interrupt meant for the scan, and nothing
-/// else would stop it once the scan is gone.
-pub fn exit_when_orphaned(time_limit: Duration, status: i32) {
-    let deadline = Instant::now() + time_limit;
+/// What a process [`run`] starts ends itself for, and the exit status it
+/// ends with for each. In a group of its own it does not see an
+/// interrupt meant for the scan, and nothing else would stop it once the
+/// scan is gone.
+#[derive(Clone, Copy, Debug)]
+pub struct Watch {
+    /// The process that started it is gone: on Unix, its parent changed.
+    pub orphaned: i32,
+    /// It has run this long.
+    pub time_limit: Option<(Duration, i32)>,
+    /// It holds more than the limit [`watch`] returns, on Linux.
+    pub over_memory: i32,
+}
+
+/// Starts a thread that checks every 10 ms and ends this process as
+/// `what` says. The memory limit is in resident bytes, 0 (where it
+/// starts) for none; a process can pass it by what it allocates between
+/// two checks. The parent is the one this process has when it calls
+/// this, so it is called first thing.
+pub fn watch(what: Watch) -> Arc<AtomicU64> {
+    let limit = Arc::new(AtomicU64::new(0));
+    let deadline = what.time_limit.map(|(time, status)| (Instant::now() + time, status));
     #[cfg(unix)]
     let parent = std::os::unix::process::parent_id();
+    let watched = limit.clone();
     std::thread::spawn(move || {
         loop {
             #[cfg(unix)]
             if std::os::unix::process::parent_id() != parent {
+                std::process::exit(what.orphaned);
+            }
+            if let Some((deadline, status)) = deadline
+                && Instant::now() >= deadline
+            {
                 std::process::exit(status);
             }
-            if Instant::now() >= deadline {
-                std::process::exit(status);
+            if over_memory(watched.load(Ordering::Relaxed)) {
+                std::process::exit(what.over_memory);
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(10));
         }
     });
+    limit
+}
+
+/// Whether this process holds more than `limit` bytes resident; never
+/// for 0, nor where that cannot be read.
+pub fn over_memory(limit: u64) -> bool {
+    limit > 0 && resident().is_some_and(|bytes| bytes > limit)
+}
+
+/// The bytes this process holds resident, on Linux.
+pub fn resident() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kib = status.lines().find_map(|line| line.strip_prefix("VmRSS:"))?;
+    let kib: u64 = kib.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kib * 1024)
 }
 
 /// [`run`], for a caller that wants the output of a run that ended well
