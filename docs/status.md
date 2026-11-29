@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-11-29: Track B2, first ports
+
+- `crates/sol/src/c3/`: eight of C3's detectors on C2's framework
+  (shadowing, declarations and constructors), wired in by patches in
+  `xtask/c2/vendor.py`, so the copy of C2 is unchanged apart from them.
+- `xtask/c3/vendor.py` copies C3's test contracts and the instances C3
+  reports in them; `tests/c3_parity.rs` checks every port against them.
+  All eight match.
+- `state-variable-init-order` moves to the next port PR.
+
 ## 2026-11-29: Track B2 started (C3 gap list)
 
 - `docs/sol-c3-gap.md`: C3's 88 detectors at its pin against C2's 94

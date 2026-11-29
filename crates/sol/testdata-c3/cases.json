@@ -1,0 +1,11 @@
+[
+{"detector": "builtin-symbol-shadowing", "contracts": ["BuiltinSymbolShadow.sol"], "expect": [["BuiltinSymbolShadow.sol", 5], ["BuiltinSymbolShadow.sol", 8], ["BuiltinSymbolShadow.sol", 17], ["BuiltinSymbolShadow.sol", 22]]},
+{"detector": "function-pointer-in-constructor", "contracts": ["FunctionPointers.sol"], "expect": [["FunctionPointers.sol", 13]]},
+{"detector": "local-variable-shadowing", "contracts": ["LocalVariableShadow.sol"], "expect": [["LocalVariableShadow.sol", 10], ["LocalVariableShadow.sol", 17], ["LocalVariableShadow.sol", 31]]},
+{"detector": "multiple-constructors", "contracts": ["MultipleConstructorSchemes.sol"], "expect": [["MultipleConstructorSchemes.sol", 3]]},
+{"detector": "multiple-constructors", "contracts": ["ArbitraryTransferFrom.sol"], "expect": []},
+{"detector": "pre-declared-local-variable-usage", "contracts": ["PreDeclaredVarUsage.sol"], "expect": [["PreDeclaredVarUsage.sol", 8]]},
+{"detector": "reused-contract-name", "contracts": ["reused_contract_name/ContractA.sol", "reused_contract_name/ContractB.sol"], "expect": [["reused_contract_name/ContractA.sol", 4], ["reused_contract_name/ContractB.sol", 4]]},
+{"detector": "state-variable-shadowing", "contracts": ["StateShadowing.sol"], "expect": [["StateShadowing.sol", 15]]},
+{"detector": "void-constructor", "contracts": ["VoidConstructor.sol"], "expect": [["VoidConstructor.sol", 16]]}
+]

@@ -110,7 +110,6 @@ test project; "Unit" is the count its own unit test expects.
 | multiple-constructors | High | Med | 1 | 1 and 0 |
 | void-constructor | Low | Low | 1 | 1 |
 | function-pointer-in-constructor | Low | Low | 1 | 1 |
-| state-variable-init-order | Low | Low | 0 | 1 (its own test project) |
 
 ### PR 2: storage, types and compiler versions
 
@@ -126,6 +125,7 @@ test project; "Unit" is the count its own unit test expects.
 | constant-function-contains-assembly | Low | Low | 3 | 3 |
 | push-zero-opcode | Low | Low | 45 | 1, 1, 0, 1, 1, 0 |
 | unspecific-solidity-pragma | Low | Info | 36 | 1 and 0 |
+| state-variable-init-order | Low | Low | 0 | 1 (its own test project) |
 
 ### PR 3: calls, tokens and chain behaviour
 
@@ -216,5 +216,27 @@ These C3 detectors are listed as gaps although a C2 lint looks related:
   semantic model. Where they differ the instance lines may differ; each
   difference is listed in the port's PR and in `docs/parity.md`.
 - C3's test project is GPL-3.0; the contracts each port needs are copied
-  into `crates/sol/testdata/c3/` with their headers and a C3 entry in
-  `THIRD_PARTY_NOTICES.md`, in the first port PR.
+  byte for byte into `crates/sol/testdata-c3/` by `xtask/c3/vendor.py`,
+  with a C3 entry in `THIRD_PARTY_NOTICES.md`.
+
+## How the ports run
+
+- The ports live in `crates/sol/src/c3/`, outside C2's copy. Five patches
+  in `xtask/c2/vendor.py` wire them in: a child module of C2's `sol`
+  module, added to the lint list and the registry, with C2's own
+  documentation tests kept on C2's lints. Re-pinning C2 stays a diff.
+- A port that reads only the syntax tree is listed in
+  `c3::SYNTAX_LINTS`, so it also runs on a file whose imports do not
+  resolve or that fails semantic analysis.
+- `tests/c3_parity.rs` lints each of C3's unit-test cases as a scan does
+  (every lint on, the syntax-level fallback when the run fails) and
+  compares the detector's instances, file and line, with C3's.
+
+## Differences from C3
+
+| Detector | Difference |
+|---|---|
+| multiple-constructors | C1's syntax tree keeps a pre-0.5 constructor (a function named after its contract) a function; the port counts it as a constructor, as the compiler C3 reads does |
+| pre-declared-local-variable-usage | C1 resolves names with today's block scoping, so the port works on the syntax tree and only in files whose first pragma allows a compiler before 0.5, the only ones where such a use compiles |
+| state-variable-shadowing | C1 rejects such a file in semantic analysis, so the port resolves bases by name among the contracts of the same file; a base in another file is not seen |
+| state-variable-init-order | Moved to PR 2: it needs a call-graph walk over initializers and constructors, and C3 runs it only on projects compiled through the IR pipeline |

@@ -8,7 +8,7 @@
 | M3 Revalidate to SARIF | Built. Gate met: self-run on this repo through every command; direct mode exit codes, PR comment and public mode as specified; report output matches R1. |
 | M4 Release, action, rollout | In progress. Release workflow, action and reusable workflow written; no release cut and no consumer rollout yet. |
 | B1 Solidity analysis | Built. Gate met: C2's 115 test contracts reproduce its expected output; the three launch repositories scanned and the results read. |
-| B2 C3 gap detectors | In progress. Gap list committed (`docs/sol-c3-gap.md`): 42 detectors to port in five PRs. |
+| B2 C3 gap detectors | In progress. Gap list committed (`docs/sol-c3-gap.md`): 42 detectors to port in five PRs; 8 ported. |
 | B4 Rust chain analysis | Built. Gate met: C8's ten detectors with a vulnerable and a remediated case each; the two Rust repositories scanned and the results read. |
 | M5 Isonomic AI API | Blocked on the hosted service's decision record. |
 | M6 Guided setup, fan-out | Needs its own spec. |

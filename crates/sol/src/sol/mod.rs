@@ -45,8 +45,12 @@ pub mod low;
 pub mod med;
 pub mod naming;
 
+// C3's detectors ported onto this framework (Isonomic addition).
+#[path = "../c3/mod.rs"]
+pub mod c3;
+
 /// Every registered lint, in severity-group order.
-fn all_lints() -> impl Iterator<Item = &'static SolLint> {
+fn c2_lints() -> impl Iterator<Item = &'static SolLint> {
     [
         high::REGISTERED_LINTS,
         med::REGISTERED_LINTS,
@@ -57,6 +61,11 @@ fn all_lints() -> impl Iterator<Item = &'static SolLint> {
     ]
     .into_iter()
     .flatten()
+}
+
+/// C2's lints and the C3 ports.
+fn all_lints() -> impl Iterator<Item = &'static SolLint> {
+    c2_lints().chain(c3::REGISTERED_LINTS)
 }
 
 static ALL_REGISTERED_LINTS: LazyLock<Vec<&'static str>> =
@@ -268,6 +277,7 @@ impl<'a> SolidityLinter<'a> {
         info::register_lints(&mut registry, &lint_specific);
         gas::register_lints(&mut registry, &lint_specific);
         codesize::register_lints(&mut registry, &lint_specific);
+        c3::register_lints(&mut registry, &lint_specific);
 
         ForgeLintSuite {
             path_config: self.path_config.clone(),

@@ -113,6 +113,21 @@ These files stay under C2's licence terms (MIT or Apache License 2.0) and
 are distributed here as part of a work under GPL-3.0-or-later (`LICENSE`),
 as both licences permit.
 
+## C3
+
+- Project: Aderyn, https://github.com/Cyfrin/aderyn
+- Commit ported from: `a902831fcb31a83e97c62e0b7c3a2794f2f2f9a2`
+- Licence: GNU General Public License v3.0 (its licence file; its package
+  metadata says MIT, and the licence file is followed)
+
+Detectors C2 lacks are ported to Rust on C2's framework, with changes,
+in `crates/sol/src/c3/`; `docs/sol-c3-gap.md` lists which and how each
+differs. The test contracts the ports are checked against are copied
+unchanged from its test project into `crates/sol/testdata-c3/` by
+`xtask/c3/vendor.py`, with the instances C3's committed report gives for
+them. They stay under the GNU General Public License v3.0, which this
+work's licence (`LICENSE`) is compatible with.
+
 ## C8
 
 - Project: Scout, https://github.com/CoinFabrik/scout-audit, directory
