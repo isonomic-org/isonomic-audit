@@ -91,7 +91,7 @@ async fn process_against_the_fake_server() {
     let h = &rec["analysisHistory"][0];
     assert_eq!(h["agentType"], "isonomic");
     assert_eq!(h["model"], "fake-model");
-    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-8");
+    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-9");
     assert_eq!(h["usage"]["inputTokens"], 300);
 
     // The tool result went back to the model, read from the real file.
@@ -181,4 +181,46 @@ async fn sol_chains_from_the_config_reach_the_prompt() {
     let (code, s) = run(bin(&repo).args(["process", "--lenses", "none"]));
     assert_ne!(code, 0);
     assert!(s.contains("unknown chain"), "{s}");
+}
+
+/// C5's threat profiles reach the prompt: detected from the source through
+/// the parsing worker, or named by `[sol] profiles`; an unknown name is
+/// refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn threat_profiles_reach_the_prompt() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("my-app");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    let pool = "contract Pool {\n    function borrow(uint256 a) external {}\n    function \
+                repay(uint256 a) external {}\n}\n";
+    fs::write(repo.join("src/Pool.sol"), pool).unwrap();
+    let answer = "```json\n[{\"filePath\": \"src/Pool.sol\", \"findings\": []}]\n```";
+    let steps = || {
+        vec![Step::text(answer), Step::text("```json\n{\"refused\": false, \"skipped\": []}\n```")]
+    };
+    let server = FakeServer::start([steps(), steps()].concat()).await;
+    configure(&repo, &server.base_url);
+    let cfg = repo.join(".isonomic-audit/audit.toml");
+    let text = fs::read_to_string(&cfg).unwrap();
+    let process = |r: std::path::PathBuf| {
+        tokio::task::spawn_blocking(move || {
+            run(bin(&r).args(["process", "--lenses", "none", "--reinvestigate"]))
+        })
+    };
+    let (code, s) = process(repo.clone()).await.unwrap();
+    assert_eq!(code, 0, "{s}");
+    let first = server.requests().first().map(|r| r.to_string()).unwrap_or_else(|| s.clone());
+    assert!(first.contains("### Protocol threat profile: Lending / Borrowing"), "{first}");
+
+    fs::write(&cfg, format!("{text}\n[sol]\nprofiles = [\"bridge\"]\n")).unwrap();
+    let (code, s) = process(repo.clone()).await.unwrap();
+    assert_eq!(code, 0, "{s}");
+    let last = server.requests().get(2).map(|r| r.to_string()).unwrap_or_else(|| s.clone());
+    assert!(last.contains("### Protocol threat profile: Bridge"), "{last}");
+    assert!(!last.contains("Lending / Borrowing"), "the config replaces detection");
+
+    fs::write(&cfg, format!("{text}\n[sol]\nprofiles = [\"nft\"]\n")).unwrap();
+    let (code, s) = run(bin(&repo).args(["process", "--lenses", "none"]));
+    assert_ne!(code, 0);
+    assert!(s.contains("unknown profile"), "{s}");
 }

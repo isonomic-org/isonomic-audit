@@ -2,6 +2,31 @@
 
 Newest first.
 
+## 2026-11-29: C5's threat profiles (issue #38)
+
+- C5's eight protocol threat profiles (lending, DEX/AMM, vault,
+  stablecoin, derivatives, liquid staking, bridge, governance) are tech
+  highlights after the Solidity and L2 ones, ported by
+  `xtask/c5/lenses.py` with four lines' outside names described.
+- `[sol] profiles` names them, ranked, checked against
+  `crates/core/data/threat-profiles.json`; otherwise they are detected
+  from the names the run's Solidity declares (C1's syntax tree, in a
+  worker process; tests, mocks, interfaces, imports and libraries left
+  out; capped and jailed), two signals with one strong per type.
+- Inside R1's section budget the profiles give way first: secondaries
+  cut to their first checks, then dropped, then the primary, before R1's
+  fallback. Analyses whose prompt carried them record `threatProfiles`.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-9`.
+- Tests: `crates/core/src/profiles.rs`, `crates/core/src/config.rs`,
+  `crates/sol/tests/declared.rs` (each type, hybrid ranking, generic
+  names, exclusions, parse failure, jail, caps),
+  `crates/agent/tests/threat_profiles.rs` (placement, scoping, budget
+  plans, fallback, snapshots in `tests/fixtures/threat-profiles/`),
+  `crates/pipeline/tests/threat_profiles.rs`, `crates/cli/tests/process.rs`
+  and `sol_entry_points_worker.rs` (the worker).
+- Not done: C5's temporal and composability threats; types C5 has no
+  profile for (NFT, token sale).
+
 ## 2026-11-29: L2 highlights from C9 and `[sol] chains` (issue #44)
 
 - C9's multichain checklist becomes the L2 tech highlight: eight common

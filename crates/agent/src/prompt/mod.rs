@@ -3,8 +3,9 @@
 
 //! Prompt assembly: a port of R1's `prompt/assemble.ts` and of
 //! `buildInvestigatePrompt` in `agents/shared.ts`. The text itself lives in
-//! data files (see [`data`]). Isonomic addition: the L2 highlight, C9's
-//! notes for the configured chains, after the Solidity highlight.
+//! data files (see [`data`]). Isonomic additions after the Solidity
+//! highlight: the L2 highlight, C9's notes for the configured chains, and
+//! C5's protocol threat profiles ([`profiles`]).
 
 pub mod blast_radius;
 mod context;
@@ -13,6 +14,7 @@ mod language;
 mod lens;
 pub mod lens_facts;
 pub mod maturity;
+pub mod profiles;
 mod revalidate;
 mod variant;
 
@@ -68,6 +70,10 @@ pub struct AssembleParams<'a> {
     /// in `foundry.toml`). An L2 among them adds the L2 highlight right
     /// after the Solidity one, when that is included.
     pub l2_chains: &'a [String],
+    /// Ours: C5's protocol types (`[sol] profiles`, or detected), ranked,
+    /// the first the primary. Their threat profiles follow the Solidity
+    /// and L2 highlights, giving way first to the size budget.
+    pub threat_profiles: &'a [String],
 }
 
 /// R1's `AssembleResult.meta`.
@@ -80,6 +86,8 @@ pub struct AssembleMeta {
     pub included_tags: Vec<String>,
     pub dropped_to_fallback: bool,
     pub slugs_with_notes: usize,
+    /// Ours: the threat profiles the prompt carries, in full or short.
+    pub threat_profiles: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,12 +105,14 @@ struct Framework {
     text: String,
     included: Vec<String>,
     fallback: bool,
+    profiles: Vec<String>,
 }
 
 fn render_framework_section(
     tags: &[String],
     langs: Option<&[String]>,
     l2_chains: &[String],
+    threat_profiles: &[String],
 ) -> Framework {
     let lang_set: Option<HashSet<&str>> =
         langs.filter(|l| !l.is_empty()).map(|l| l.iter().map(String::as_str).collect());
@@ -115,17 +125,38 @@ fn render_framework_section(
     // Ours: the L2 notes follow the Solidity highlight, and come only with
     // it, so only where it passed the batch's languages.
     let l2 = l2_highlight(l2_chains);
-    if let (Some(l2), Some(i)) = (&l2, known.iter().position(|h| h.tag == SOLIDITY_TAG)) {
+    let sol = known.iter().position(|h| h.tag == SOLIDITY_TAG);
+    let mut at = sol.map(|i| i + 1);
+    if let (Some(l2), Some(i)) = (&l2, sol) {
         known.insert(i + 1, l2);
+        at = Some(i + 2);
     }
     if known.is_empty() {
-        return Framework { text: String::new(), included: vec![], fallback: false };
+        return Framework {
+            text: String::new(),
+            included: vec![],
+            fallback: false,
+            profiles: vec![],
+        };
     }
+    // Ours: the threat profiles come only with the Solidity highlight.
+    let ranked: Vec<profiles::ThreatProfile> = match at {
+        Some(_) => threat_profiles.iter().filter_map(|n| profiles::threat_profile(n)).collect(),
+        None => vec![],
+    };
     let included: Vec<String> = known.iter().map(|h| h.tag.clone()).collect();
     let body: Vec<String> = known.iter().map(|h| render_highlight(h)).collect();
-    let full = format!("## Threat highlights for this repo's tech stack\n\n{}", body.join("\n\n"));
-    if js_len(&full) <= FRAMEWORK_SECTION_CHAR_BUDGET {
-        return Framework { text: full, included, fallback: false };
+    for forms in profiles::plans(ranked.len()) {
+        let mut blocks = body.clone();
+        let at = at.unwrap_or(blocks.len());
+        blocks.splice(at..at, profiles::render(&ranked, &forms));
+        let full =
+            format!("## Threat highlights for this repo's tech stack\n\n{}", blocks.join("\n\n"));
+        if js_len(&full) <= FRAMEWORK_SECTION_CHAR_BUDGET {
+            let kept = ranked.iter().zip(&forms).filter(|(_, f)| **f != profiles::Form::Dropped);
+            let profiles = kept.map(|(p, _)| p.name.to_owned()).collect();
+            return Framework { text: full, included, fallback: false, profiles };
+        }
     }
     let titles: Vec<&str> = known.iter().map(|h| h.title.as_str()).collect();
     let text = format!(
@@ -136,7 +167,7 @@ fn render_framework_section(
         known.len(),
         titles.join(", ")
     );
-    Framework { text, included, fallback: true }
+    Framework { text, included, fallback: true, profiles: vec![] }
 }
 
 fn render_slug_section(slugs: &[String]) -> String {
@@ -155,7 +186,12 @@ fn render_slug_section(slugs: &[String]) -> String {
 /// R1's `assemblePrompt`.
 pub fn assemble_prompt(p: &AssembleParams<'_>) -> Assembled {
     let mut sections = vec![CORE_PROMPT.to_owned()];
-    let fw = render_framework_section(p.detected_tags, p.batch_languages, p.l2_chains);
+    let fw = render_framework_section(
+        p.detected_tags,
+        p.batch_languages,
+        p.l2_chains,
+        p.threat_profiles,
+    );
     if !fw.text.is_empty() {
         sections.push(fw.text.clone());
     }
@@ -178,6 +214,7 @@ pub fn assemble_prompt(p: &AssembleParams<'_>) -> Assembled {
         included_tags: fw.included,
         dropped_to_fallback: fw.fallback,
         slugs_with_notes: slug.split('\n').filter(|l| l.starts_with("- ")).count(),
+        threat_profiles: fw.profiles,
     };
     Assembled { prompt, meta }
 }

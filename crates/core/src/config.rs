@@ -151,6 +151,11 @@ pub struct SolConfig {
     /// `foundry.toml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chains: Option<Vec<String>>,
+    /// C5's threat profiles for Solidity batches, by the names in
+    /// [`crate::profiles`], the first the primary type; set, even to
+    /// `[]`, it replaces detection from the source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles: Option<Vec<String>>,
 }
 
 /// Which files get the lens passes on top of the default pass (spec 5.10,
@@ -289,6 +294,9 @@ impl AuditConfig {
         }
         if let Some(chains) = &self.sol.chains {
             crate::chains::check_chains(chains)?;
+        }
+        if let Some(profiles) = &self.sol.profiles {
+            crate::profiles::check_profiles(profiles)?;
         }
         Ok(())
     }
@@ -432,6 +440,18 @@ mod tests {
         assert!(e.to_string().contains("unknown chain \"nowhere\""), "{e}");
         assert!(AuditConfig::parse("[sol]\nchains = \"one\"\n", Path::new("a")).is_err());
         assert!(AuditConfig::parse("[sol]\nchain = []\n", Path::new("a")).is_err());
+    }
+
+    #[test]
+    fn sol_profiles() {
+        let c = AuditConfig::parse("[sol]\nprofiles = [\"dex\", \"lending\"]\n", Path::new("a"));
+        assert_eq!(c.unwrap().sol.profiles, Some(vec!["dex".to_owned(), "lending".to_owned()]));
+        let none = AuditConfig::parse("[sol]\nprofiles = []\n", Path::new("a")).unwrap();
+        assert_eq!(none.sol.profiles, Some(vec![]));
+        assert_eq!(AuditConfig::parse("", Path::new("a")).unwrap().sol.profiles, None);
+        let e = AuditConfig::parse("[sol]\nprofiles = [\"nft\"]\n", Path::new("a")).unwrap_err();
+        assert!(e.to_string().contains("unknown profile \"nft\""), "{e}");
+        assert!(AuditConfig::parse("[sol]\nprofiles = \"dex\"\n", Path::new("a")).is_err());
     }
 
     #[test]

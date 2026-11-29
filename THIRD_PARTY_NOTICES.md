@@ -154,6 +154,10 @@ Ported, with changes:
   library name replaced by a description.
 - `crates/sol/src/entry_points.rs`: a port of `x-ray/scripts/entry_points.py`
   to Rust on C1's syntax tree.
+- `crates/agent/prompts/profiles/*.md`: the protocol threat profiles of
+  `x-ray/references/threats.md`, written by `xtask/c5/lenses.py`, with
+  the outside names replaced; and `crates/core/data/threat-profiles.json`,
+  whose signals port the names of that file's detection table.
 
 `docs/reference.md` lists each change. These files are distributed as part
 of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.

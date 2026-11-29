@@ -151,6 +151,79 @@ chains = ["<name>", ...]   # names from crates/core/data/l2-chains.json
   compares) from `xtask/c9/catalogue.json`, pinned by the SHA-256 of
   each C9 file and checklist section.
 
+## Threat profiles
+
+C5's protocol threat profiles (`THIRD_PARTY_NOTICES.md`) are tech
+highlights for Solidity batches: for each of C5's eight protocol types,
+its ranked adversaries, dominant attack patterns, critical invariants and
+what to look for first. The text is C5's, with four lines that name
+outside products described instead; C5's temporal and composability
+threats and its notes on writing its own report are not ported.
+
+```toml
+# .isonomic-audit/audit.toml
+[sol]
+profiles = ["lending", "dex"]   # names from crates/core/data/threat-profiles.json
+```
+
+- Types: `lending`, `dex`, `vault`, `stablecoin`, `derivatives`,
+  `liquid-staking`, `bridge`, `governance`, C5's eight. C5 has no NFT or
+  token-sale profile, so there is none here. The bridge profile is the
+  cross-chain side of rollups with deposit transactions and predeploys,
+  beside the L2 highlight's notes for that family.
+- Which: `[sol] profiles` when it is set, even to `[]`, in its order (the
+  first is the primary type). An unknown name, or one listed twice, is a
+  config error that lists the known ones. Otherwise the types detected
+  from the run's Solidity files, as C5 classifies a protocol: by the
+  density of its signals, the type with the most the primary, the others
+  secondary (a hybrid).
+- Detection reads the names the code declares, from C1's syntax tree
+  (`crates/sol/src/declared.rs`): each contract's, abstract contract's
+  and library's name, the contracts it inherits (an interface's `I`
+  prefix dropped too), and its functions, modifiers, state variables,
+  structs and fields, events, errors, enums and value types, with free
+  functions and file-level types. Not read: interfaces and imports (they
+  say what a project calls, not what it is), parameters and locals,
+  tests and scripts (`.t.sol`, `.s.sol`, `test`, `tests`, `script`,
+  `scripts`, `mocks`), the paths `sol_entry_points` leaves out, library
+  dependencies, and a file C1 cannot parse. At most 2,000 files in path
+  order, 2 MiB each and 16 MiB in all, through the root jail; parsing
+  runs in a process of its own (30 seconds, the lint memory limit), and
+  a failure detects nothing.
+- Signals (`crates/core/data/threat-profiles.json`): word sequences
+  matched against the names split into words as config keys are
+  (`HEALTH_FACTOR`, `healthFactor` and `getHealthFactor` all hold
+  `health factor`); a function signal matches function names only. Each
+  name in C5's detection table is ported as one signal or skipped with a
+  reason (`x * y = k` is arithmetic; `target` names call targets too); a
+  few more come from the rest of C5's rows (`total borrows`, `erc4626`,
+  `stability fee`, `relayer`, `quorum` and the like). Some are strong, a
+  name the type rarely shares. A type is detected with at least two
+  distinct signals, one of them strong, so a token with `mint` and
+  `burn`, or a staking pool with `stake` and `unstake`, is no bridge or
+  liquid-staking protocol. Ranked by signals, then strong signals, then
+  C5's order.
+- Placement: after the Solidity highlight and the L2 highlight, only
+  with the Solidity one. The first block opens with C5's classification
+  line ("Protocol classified as: **A** with **B** characteristics").
+- Budget: R1's 6,000-unit section budget holds. The profiles are the
+  lowest-priority blocks and give way before R1's one-line fallback, in
+  this order until the section fits: all in full; secondaries cut to
+  their first checks, last-ranked first; secondaries dropped, last first;
+  then the primary cut to its first checks with every secondary short
+  again, secondaries dropped as before; then all dropped. A section that
+  falls back without them falls back as before and names none. One
+  profile in full with the Solidity highlight is under 4,000 units; with
+  every L2 family's notes too it is cut to its first checks.
+- Each analysis whose prompt carried profiles records them, in full or
+  cut, in its `modelConfig` as `threatProfiles`; the others do not. A
+  custom prompt template, and the variant pass after revalidation, get
+  none.
+- Data: the profile text in `crates/agent/prompts/profiles/`, written by
+  `python3 -I xtask/c5/lenses.py <C5 checkout>` (`--check` compares),
+  pinned by the SHA-256 of C5's file, which also checks the signal table
+  against C5's.
+
 ## What the scanned repository controls
 
 The analyzer reads only regular files under the scanned directory, up to
