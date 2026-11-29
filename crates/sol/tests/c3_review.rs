@@ -216,6 +216,12 @@ fn review_cases() {
             &[10],
         ),
         (
+            "TicketsRecursive.sol",
+            "pragma solidity 0.8.19;\ninterface I {\n    function createRetryableTicket() external payable returns (uint);\n}\ncontract B {\n    I i;\n    function rec(uint n) public { i.createRetryableTicket(); if (n > 0) rec(n - 1); }\n}\n",
+            "out-of-order-retryable",
+            &[7],
+        ),
+        (
             "Destruct.sol",
             "pragma solidity 0.8.19;\ncontract D {\n    function a(address payable to) external { selfdestruct(to); }\n    function b(address payable to) external { assembly { selfdestruct(to) } }\n}\n",
             "selfdestruct",

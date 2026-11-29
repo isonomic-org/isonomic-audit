@@ -79,8 +79,10 @@ impl<'ast> ProjectLintPass<'ast> for OutOfOrderRetryable {
         let mut reported = BTreeSet::new();
         for deployable in ContractGraph::deployable(gcx) {
             let graph = ContractGraph::new(gcx, deployable);
-            // Fewer than two ticket calls in the whole graph cannot add up.
-            if graph.nodes().map(|f| tickets.of(f)).sum::<usize>() < 2 {
+            // A graph with no ticket call cannot report. One call can still
+            // count twice: C3 visits the entry and then walks from it, so a
+            // function that calls itself is counted again.
+            if graph.nodes().all(|f| tickets.of(f) == 0) {
                 continue;
             }
             for fid in graph.nodes() {
