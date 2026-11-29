@@ -113,7 +113,7 @@ const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
 /// A configuration file's text: a regular file that, with its symbolic
 /// links followed, is under `root` and no larger than the limit.
-fn read_config(root: &Path, path: &Path) -> Option<String> {
+pub(crate) fn read_config(root: &Path, path: &Path) -> Option<String> {
     let (root, path) = (root.canonicalize().ok()?, path.canonicalize().ok()?);
     if !path.starts_with(root) {
         return None;

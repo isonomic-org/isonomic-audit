@@ -1,0 +1,158 @@
+{
+ "files": [
+  "2b69f36d0e8a742ae748bb34d37243e19bd5004b400917f982473e628a4095c7",
+  "6f50eb7aeb5a12034f4eb1ea9fc437066667c8e5a822311a3efc3b97487cb4ad",
+  "e042cf3babac699fdf1b99553224e0b30b18a4e418da046b9adcf71f68c77e7c"
+ ],
+ "license": "6f50eb7aeb5a12034f4eb1ea9fc437066667c8e5a822311a3efc3b97487cb4ad",
+ "checklist": "2b69f36d0e8a742ae748bb34d37243e19bd5004b400917f982473e628a4095c7",
+ "tag": "l2",
+ "title": "L2 deployment",
+ "languages": [
+  "solidity"
+ ],
+ "families": {
+  "deposit-predeploy": "Rollups with deposit transactions and predeploys",
+  "l1-block-number": "Rollups whose `block.number` is the L1's",
+  "zk-evm": "zkEVM rollups"
+ },
+ "bullets": [
+  {
+   "family": "common",
+   "from": [
+    "ba2703f6ee50da647617ab70e24d05b097425e0a66c1f1ef3e017ce2575a975a",
+    "8da8536aebf11f7176411837a0993f0d59e33d6186d0973377e97062be207604"
+   ],
+   "text": "Durations counted in blocks (`block.number` deltas, blocks-per-day constants) assume one chain's block time; L2 blocks come at another rate that can change — expect `block.timestamp` for deadlines, vesting, auctions and rate limits"
+  },
+  {
+   "family": "common",
+   "from": [
+    "dcb663772b89c75fff4f614d67ce66997043dcab0dabede0492f648777b5206c"
+   ],
+   "text": "On a rollup with a sequencer, a price read must first check the oracle's sequencer uptime feed (down, or back up within a grace period); otherwise stale prices are used while the sequencer is down"
+  },
+  {
+   "family": "common",
+   "from": [
+    "9d8c68b43bcab90c771f8b2b2423792d5aca8c837b05b2f95c1d72a3147923e5",
+    "531d04f91ad7279e138a7fcea2bea677ddb4ac4659cae6dff747d76c778fff17",
+    "3d4466a70e4b6b70e019b8e45b16d501a5466102fab2e6d54b938309e65f76a2",
+    "8c2000c2b5d267feca25b33ebb6ca46ea476466837c137f34c86aecc5025a7f1",
+    "75c0421cb45f37a24dc65b244ea647301dbecf08256767055102a2abb2c8330d",
+    "b681073d537b9d2f97d750ad50a0d8ccc63ba4e45ec1e5af1592ac0121c51d8e",
+    "98fc6ba552deb34fe34d97d4c5be800ac3d348247aeb51330a4f506f73d18bf5"
+   ],
+   "text": "Feeds, token and protocol addresses, token `decimals`, a pair's `token0`/`token1` order and a token's behaviour (return values, upgradeability, hooks) can differ per chain — check each hardcoded one against every deployed chain"
+  },
+  {
+   "family": "common",
+   "from": [
+    "e9f945a06e233c1de56de1b4e94ba8337e018b787224fc1476562c04fde4808d",
+    "19550d15ff650e7d0c4b27037d7961fa9609c8f0aff4241fed44b1623e85c4f4"
+   ],
+   "text": "Opcodes and globals can behave differently from L1 (`block.coinbase`, `block.difficulty`/`prevrandao`, `block.basefee`, `blockhash`) and precompiles sit at chain-specific addresses — check each one the code relies on"
+  },
+  {
+   "family": "common",
+   "from": [
+    "0bfb353c6c9b92f321634b10391cd29aab9b398ce46a2bd0233f7723d3a39dd3"
+   ],
+   "text": "Solidity >= 0.8.20 emits `PUSH0` unless the EVM version is pinned lower — confirm the chain supports it, or deployment and calls fail"
+  },
+  {
+   "family": "common",
+   "from": [
+    "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a",
+    "7c15e13ce60d2c511f4bc8190d8c971d5905b392f39f336baada6391ac9f10ed"
+   ],
+   "text": "Calls sent from L1 arrive with an aliased `msg.sender` (the L1 address plus an offset), and `tx.origin == msg.sender` can hold for a contract — checks on the L1 sender must undo the alias, and `tx.origin` EOA checks do not hold"
+  },
+  {
+   "family": "common",
+   "from": [
+    "d13d6e4293b02517916e8ff3efa8e52ea3b83a124112b73ba1edb70addd6537e"
+   ],
+   "text": "Cross-chain message handlers must check both the bridge or messenger contract and the original sender on the other chain, and cope with replay, reordering and failed or late delivery"
+  },
+  {
+   "family": "common",
+   "from": [
+    "bc41a2af72f229659c26e28a3b4574234cd7b84931763b690eceb0ee698302fc"
+   ],
+   "text": "Cheap gas makes spam, dust griefing, filling bounded arrays, loop DoS and many-transaction attacks economical — re-weigh attacks that would be too costly on L1"
+  },
+  {
+   "family": "deposit-predeploy",
+   "from": [
+    "e9f945a06e233c1de56de1b4e94ba8337e018b787224fc1476562c04fde4808d",
+    "19550d15ff650e7d0c4b27037d7961fa9609c8f0aff4241fed44b1623e85c4f4",
+    "0bfb353c6c9b92f321634b10391cd29aab9b398ce46a2bd0233f7723d3a39dd3"
+   ],
+   "text": "the L1 block number and fee parameters come from system contracts at fixed addresses, `block.coinbase` and `block.difficulty` return L2 values, and `PUSH0` works only since a later network upgrade"
+  },
+  {
+   "family": "deposit-predeploy",
+   "from": [
+    "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a",
+    "7c15e13ce60d2c511f4bc8190d8c971d5905b392f39f336baada6391ac9f10ed"
+   ],
+   "text": "deposits from L1 run with the aliased L1 sender as both `msg.sender` and `tx.origin`, so `tx.origin == msg.sender` passes for an L1 contract"
+  },
+  {
+   "family": "deposit-predeploy",
+   "from": [
+    "e1d487588ee1699dfc95e0238132d7aaedf19ef13a35509be20beb8f1766e550"
+   ],
+   "text": "the sequencer keeps a private mempool, so public-mempool frontrunning is unlikely but transaction order is the sequencer's — weigh MEV findings accordingly"
+  },
+  {
+   "family": "l1-block-number",
+   "from": [
+    "8da8536aebf11f7176411837a0993f0d59e33d6186d0973377e97062be207604",
+    "e9f945a06e233c1de56de1b4e94ba8337e018b787224fc1476562c04fde4808d"
+   ],
+   "text": "`block.number` is an approximate L1 block number that moves in jumps (about once a minute), and `blockhash`, `block.coinbase` and `block.difficulty` differ — none is a clock or a randomness source"
+  },
+  {
+   "family": "l1-block-number",
+   "from": [
+    "e9f945a06e233c1de56de1b4e94ba8337e018b787224fc1476562c04fde4808d",
+    "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a"
+   ],
+   "text": "L1-to-L2 retryable messages run with an aliased `msg.sender`, can be redeemed late and by anyone, and can fail and wait for a manual redeem — check auth and the state they land in"
+  },
+  {
+   "family": "l1-block-number",
+   "from": [
+    "19550d15ff650e7d0c4b27037d7961fa9609c8f0aff4241fed44b1623e85c4f4",
+    "0bfb353c6c9b92f321634b10391cd29aab9b398ce46a2bd0233f7723d3a39dd3"
+   ],
+   "text": "system functions are precompiles at fixed addresses, and `PUSH0` needs a recent enough chain OS version"
+  },
+  {
+   "family": "zk-evm",
+   "from": [
+    "9f8510c316df5856310e3480f8f12b85a39e9cdb8d8f7fdf4a00712b7955247a"
+   ],
+   "text": "`CREATE`/`CREATE2` address derivation, `CALL`/`STATICCALL`/`DELEGATECALL` and memory and calldata opcodes differ from the EVM — check deployers, precomputed addresses, proxies and assembly against its rules"
+  },
+  {
+   "family": "zk-evm",
+   "from": [
+    "f54765f0b98e18d46a1ca221a375cd70e717251dc09b1133db3e0b5c017a72e1"
+   ],
+   "text": "`transfer` and `send` forward a fixed 2300 gas, which can be too little and lock native-token sends — expect `call` with re-entrancy protection"
+  }
+ ],
+ "skipped": {
+  "1b39a7fb2c23bb785fb4099803f97dcbea91b153afdd8e4d2d4e279ef6b8f194": "title and introduction",
+  "1af1e421b9a9aa628a0058641b008555ea95c83e3697886a04681134a0031dc3": "how to contribute",
+  "e58465b8c3f6d439367a583c23e34c4c0ede93f96e5101a0309205e3380d5023": "disclaimer",
+  "7fc24b8b85fd41c6a0a8ded687520a43a6f0787ebd7a690a9554780ffb09435d": "table of contents",
+  "36a5b97b98476cdc600649a24a3cb76859b1713d2408989b6031cd3d44948eb9": "heading only",
+  "542acbb9f58129fd5403eb2a9ad7da54ab3441211395e3eb3361062b0b63bfe4": "binding the chain ID into signatures is in the Solidity highlight",
+  "0373d66e3a5d326dfecd1c45cb4f15da3fd5d71b253c521c70767fafc0f9d079": "links to each chain's own documentation; the family bullets carry what the checklist says of them",
+  "f26cf61122287eaf88c999aecc9c70d85f5114b6d7923b41675a296935f75e66": "points to an outside comparison tool"
+ }
+}

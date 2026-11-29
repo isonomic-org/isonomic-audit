@@ -8,6 +8,7 @@
 //! investigations append history and findings, revalidation only tags.
 
 pub mod atomic;
+pub mod chains;
 pub mod clock;
 pub mod config;
 pub mod finding_id;

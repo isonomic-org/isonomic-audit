@@ -207,6 +207,7 @@ pub(super) async fn hunt(run: &Run<'_>) -> BTreeMap<String, Vec<String>> {
             batch_languages: Some(&langs),
             project_info: None,
             prompt_append: None,
+            l2_chains: &[],
         })
         .prompt;
         let prompt = variant_prompt(&base, &cause.path, &cause.finding);

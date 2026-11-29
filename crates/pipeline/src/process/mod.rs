@@ -23,8 +23,9 @@ use std::time::Duration;
 
 use isonomic_audit_agent::prompt::{
     AssembleParams, Lens, PROMPT_VERSION, assemble_prompt, batch_slugs, builtin_lenses,
-    languages_for_batch,
+    language_for_file, languages_for_batch,
 };
+use isonomic_audit_core::chains::l2_families;
 use isonomic_audit_core::config::{LensScope, ProjectLocalConfig};
 use isonomic_audit_core::registry::{AgentProgress, CancelToken, Investigator, NoiseTier};
 use isonomic_audit_core::run::{NewRun, create_run_meta, default_concurrency};
@@ -34,6 +35,7 @@ use isonomic_audit_core::types::{
 };
 use isonomic_audit_core::{Num, Store, StoreError};
 use isonomic_audit_scanner::tech::read_tech_json;
+use isonomic_audit_sol::chains::foundry_chains;
 use serde_json::{Map, Value};
 
 use crate::batch::{DEFAULT_BATCH_SIZE, batch_candidates};
@@ -132,6 +134,10 @@ pub struct ProcessParams {
     /// The project's `specDocs`, root-relative: what a lens that requires
     /// `spec-docs` is given. None listed or none readable: it does not run.
     pub spec_docs: Vec<String>,
+    /// `[sol] chains`: the chains the contracts deploy to. `None` reads
+    /// them from the project's `foundry.toml` files instead. An L2 among
+    /// them adds the L2 highlight to Solidity batches.
+    pub l2_chains: Option<Vec<String>>,
     /// Set for a run over a diff (direct mode's `--diff*`): its changed
     /// Solidity files get the lenses that require `changed-contract`.
     pub diff_base: Option<DiffBase>,
@@ -174,6 +180,7 @@ impl ProcessParams {
             lenses: LensScope::None,
             lens_catalog: builtin_lenses().to_vec(),
             spec_docs: Vec::new(),
+            l2_chains: None,
             diff_base: None,
             cancel: CancelToken::new(),
             on_progress: None,
@@ -235,6 +242,18 @@ fn all_complete(message: String) -> ProcessProgress {
     }
 }
 
+/// The chains the `foundry.toml` files of the record's Solidity projects
+/// name (`isonomic_audit_sol::chains`), read once per run.
+async fn detect_chains(root: &Path, all: &[FileRecord]) -> Vec<String> {
+    let files: Vec<String> = all
+        .iter()
+        .filter(|r| language_for_file(&r.file_path) == Some("solidity"))
+        .map(|r| r.file_path.clone())
+        .collect();
+    let root = root.to_owned();
+    tokio::task::spawn_blocking(move || foundry_chains(&root, &files)).await.unwrap_or_default()
+}
+
 pub(crate) fn read_manifest(path: &Path) -> Result<HashSet<String>, ProcessError> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| ProcessError::Invalid(format!("{}: {e}", path.display())))?;
@@ -254,6 +273,8 @@ pub(crate) struct Prompts {
     detected_tags: Vec<String>,
     project_info: String,
     prompt_append: Option<String>,
+    /// Set once the run's records are loaded.
+    l2_chains: Vec<String>,
 }
 
 impl Prompts {
@@ -273,6 +294,7 @@ impl Prompts {
             batch_languages: Some(&langs),
             project_info: Some(&self.project_info),
             prompt_append: self.prompt_append.as_deref(),
+            l2_chains: &self.l2_chains,
         })
         .prompt
     }
@@ -313,7 +335,7 @@ pub async fn process(p: ProcessParams) -> Result<ProcessOutcome, ProcessError> {
         .unwrap_or_else(|| std::fs::read_to_string(data_dir.join("INFO.md")).unwrap_or_default());
     let local = ProjectLocalConfig::read(&data_dir);
     let priority_paths = local.priority_paths.unwrap_or_else(|| p.priority_paths.clone());
-    let prompts = Prompts {
+    let mut prompts = Prompts {
         custom: p.prompt_template.clone(),
         priority_paths,
         detected_tags: read_tech_json(store.root(), &p.project_id)
@@ -321,6 +343,7 @@ pub async fn process(p: ProcessParams) -> Result<ProcessOutcome, ProcessError> {
             .unwrap_or_default(),
         project_info,
         prompt_append: local.prompt_append.or_else(|| p.prompt_append.clone()),
+        l2_chains: Vec::new(),
     };
     let agent_type = p.investigator.agent_type().to_owned();
     let mut config = p.config.clone();
@@ -368,7 +391,7 @@ pub async fn process(p: ProcessParams) -> Result<ProcessOutcome, ProcessError> {
 
     // An interruption marks the run `error` so its claims free at once.
     let _active = register_active_run(Arc::clone(&store), &p.project_id, &run_id);
-    let body = run_body(&p, &store, &run_id, &root, &prompts, config, manifest.as_ref()).await;
+    let body = run_body(&p, &store, &run_id, &root, &mut prompts, config, manifest.as_ref()).await;
     if body.is_err() {
         let _ = store.complete_run(&p.project_id, &run_id, RunPhase::Error, None);
     }
@@ -381,12 +404,20 @@ async fn run_body(
     store: &Arc<Store>,
     run_id: &str,
     root: &Path,
-    prompts: &Prompts,
-    config: Map<String, Value>,
+    prompts: &mut Prompts,
+    mut config: Map<String, Value>,
     manifest: Option<&HashSet<String>>,
 ) -> Result<ProcessOutcome, ProcessError> {
     let agent_type = p.investigator.agent_type().to_owned();
     let all = store.load_all_file_records(&p.project_id)?;
+    prompts.l2_chains = match &p.l2_chains {
+        Some(chains) => chains.clone(),
+        None => detect_chains(root, &all).await,
+    };
+    if l2_families(&prompts.l2_chains).is_some() {
+        let names = prompts.l2_chains.iter().map(|c| Value::String(c.clone())).collect();
+        config.insert("l2Chains".into(), Value::Array(names));
+    }
     let claimable = |r: &FileRecord, id: &str| store.is_claimable(r, id);
     let (selected, missing) = select_work(
         all,

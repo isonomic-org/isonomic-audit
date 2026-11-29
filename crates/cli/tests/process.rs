@@ -91,7 +91,7 @@ async fn process_against_the_fake_server() {
     let h = &rec["analysisHistory"][0];
     assert_eq!(h["agentType"], "isonomic");
     assert_eq!(h["model"], "fake-model");
-    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-6");
+    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-7");
     assert_eq!(h["usage"]["inputTokens"], 300);
 
     // The tool result went back to the model, read from the real file.
@@ -144,4 +144,41 @@ fn rejects_bad_flags_before_any_model_call() {
     let (code, s) = run(bin(&repo).arg("process"));
     assert_ne!(code, 0);
     assert!(s.contains("lenses"), "an unknown [process] lenses value is refused: {s}");
+}
+
+/// `[sol] chains` in `audit.toml` reaches the prompt: an L2 adds the L2
+/// highlight to a Solidity batch; an unknown name is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn sol_chains_from_the_config_reach_the_prompt() {
+    use isonomic_audit_core::chains::known_chains;
+    let l2 = known_chains().iter().find(|c| c.l2).unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("my-app");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    let sale = "contract Sale {\n    address owner;\n    function f() external {\n        \
+                require(tx.origin == owner);\n    }\n}\n";
+    fs::write(repo.join("src/Sale.sol"), sale).unwrap();
+    let server = FakeServer::start(vec![
+        Step::text("```json\n[{\"filePath\": \"src/Sale.sol\", \"findings\": []}]\n```"),
+        Step::text("```json\n{\"refused\": false, \"skipped\": []}\n```"),
+    ])
+    .await;
+    configure(&repo, &server.base_url);
+    let cfg = repo.join(".isonomic-audit/audit.toml");
+    let text = fs::read_to_string(&cfg).unwrap();
+    fs::write(&cfg, format!("{text}\n[sol]\nchains = [\"{}\"]\n", l2.name)).unwrap();
+    let r = repo.clone();
+    let (code, s) = tokio::task::spawn_blocking(move || {
+        run(bin(&r).args(["process", "--lenses", "none", "--concurrency", "1"]))
+    })
+    .await
+    .unwrap();
+    assert_eq!(code, 0, "{s}");
+    let first = server.requests().first().map(|r| r.to_string()).unwrap_or_else(|| s.clone());
+    assert!(first.contains("### Solidity") && first.contains("### L2 deployment"), "{first}");
+
+    fs::write(&cfg, format!("{text}\n[sol]\nchains = [\"nowhere\"]\n")).unwrap();
+    let (code, s) = run(bin(&repo).args(["process", "--lenses", "none"]));
+    assert_ne!(code, 0);
+    assert!(s.contains("unknown chain"), "{s}");
 }

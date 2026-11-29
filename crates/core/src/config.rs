@@ -145,6 +145,12 @@ pub struct SolConfig {
     /// limit. Defaults to 4096.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_limit_mib: Option<u64>,
+    /// The chains the contracts are deployed to, from the names in
+    /// [`crate::chains`]. An L2 among them adds the L2 notes to the
+    /// Solidity highlight; set, even to `[]`, it replaces detection from
+    /// `foundry.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chains: Option<Vec<String>>,
 }
 
 /// Which files get the lens passes on top of the default pass (spec 5.10,
@@ -281,6 +287,9 @@ impl AuditConfig {
                 }
             }
         }
+        if let Some(chains) = &self.sol.chains {
+            crate::chains::check_chains(chains)?;
+        }
         Ok(())
     }
 }
@@ -405,6 +414,24 @@ mod tests {
         );
         let none = AuditConfig::parse("[[projects]]\nid = \"p\"\nroot = \".\"\n", Path::new("a"));
         assert_eq!(none.unwrap().projects[0].spec_docs, None);
+    }
+
+    #[test]
+    fn sol_chains() {
+        let names: Vec<String> =
+            crate::chains::known_chains().iter().map(|c| format!("{:?}", c.name)).collect();
+        let text = format!("[sol]\nchains = [{}]\n", names.join(", "));
+        let c = AuditConfig::parse(&text, Path::new("a")).unwrap();
+        assert_eq!(c.sol.chains.as_ref().map(Vec::len), Some(names.len()));
+        assert_eq!(
+            AuditConfig::parse("[sol]\nchains = []\n", Path::new("a")).unwrap().sol.chains,
+            Some(vec![])
+        );
+        assert_eq!(AuditConfig::parse("", Path::new("a")).unwrap().sol.chains, None);
+        let e = AuditConfig::parse("[sol]\nchains = [\"nowhere\"]\n", Path::new("a")).unwrap_err();
+        assert!(e.to_string().contains("unknown chain \"nowhere\""), "{e}");
+        assert!(AuditConfig::parse("[sol]\nchains = \"one\"\n", Path::new("a")).is_err());
+        assert!(AuditConfig::parse("[sol]\nchain = []\n", Path::new("a")).is_err());
     }
 
     #[test]

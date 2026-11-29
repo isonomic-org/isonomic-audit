@@ -3,7 +3,8 @@
 
 //! Prompt assembly: a port of R1's `prompt/assemble.ts` and of
 //! `buildInvestigatePrompt` in `agents/shared.ts`. The text itself lives in
-//! data files (see [`data`]).
+//! data files (see [`data`]). Isonomic addition: the L2 highlight, C9's
+//! notes for the configured chains, after the Solidity highlight.
 
 pub mod blast_radius;
 mod context;
@@ -25,8 +26,9 @@ pub use context::{
     cap_context, context_prompt, cut, fenced, lens_prompt_with,
 };
 pub use data::{
-    CORE_PROMPT, PROMPT_VERSION, REFUSAL_FOLLOWUP_PROMPT, TECH_HIGHLIGHTS, TechHighlight,
-    WRAPPER_DIFFERENCES, highlight_for_tag, note_for_slug, slug_note_count,
+    CORE_PROMPT, L2_HIGHLIGHT, L2Highlight, PROMPT_VERSION, REFUSAL_FOLLOWUP_PROMPT,
+    TECH_HIGHLIGHTS, TechHighlight, WRAPPER_DIFFERENCES, highlight_for_tag, l2_highlight,
+    note_for_slug, slug_note_count,
 };
 pub use language::{language_for_file, languages_for_batch};
 pub use lens::{
@@ -36,6 +38,9 @@ pub use revalidate::{
     RevalidatePrompt, build_revalidate_prompt, id_repair_prompt, revalidate_json_repair_prompt,
 };
 pub use variant::{MAX_VARIANT_FINDING_BYTES, VARIANT_PROMPT, variant_prompt};
+
+/// The tech highlight the L2 notes join.
+const SOLIDITY_TAG: &str = "solidity";
 
 /// R1's `FRAMEWORK_SECTION_CHAR_BUDGET`, in UTF-16 code units as in R1.
 const FRAMEWORK_SECTION_CHAR_BUDGET: usize = 6000;
@@ -58,6 +63,10 @@ pub struct AssembleParams<'a> {
     pub project_info: Option<&'a str>,
     /// The project's `promptAppend`, verbatim.
     pub prompt_append: Option<&'a str>,
+    /// Ours: the chains the contracts deploy to (`[sol] chains`, or found
+    /// in `foundry.toml`). An L2 among them adds the L2 highlight right
+    /// after the Solidity one, when that is included.
+    pub l2_chains: &'a [String],
 }
 
 /// R1's `AssembleResult.meta`.
@@ -89,17 +98,25 @@ struct Framework {
     fallback: bool,
 }
 
-fn render_framework_section(tags: &[String], langs: Option<&[String]>) -> Framework {
+fn render_framework_section(
+    tags: &[String],
+    langs: Option<&[String]>,
+    l2_chains: &[String],
+) -> Framework {
     let lang_set: Option<HashSet<&str>> =
         langs.filter(|l| !l.is_empty()).map(|l| l.iter().map(String::as_str).collect());
-    let known: Vec<&TechHighlight> = tags
-        .iter()
-        .filter_map(|t| highlight_for_tag(t))
-        .filter(|h| match &lang_set {
-            None => true,
-            Some(set) => h.languages.iter().any(|l| set.contains(l.as_str())),
-        })
-        .collect();
+    let in_batch = |h: &TechHighlight| match &lang_set {
+        None => true,
+        Some(set) => h.languages.iter().any(|l| set.contains(l.as_str())),
+    };
+    let mut known: Vec<&TechHighlight> =
+        tags.iter().filter_map(|t| highlight_for_tag(t)).filter(|h| in_batch(h)).collect();
+    // Ours: the L2 notes follow the Solidity highlight, and come only with
+    // it, so only where it passed the batch's languages.
+    let l2 = l2_highlight(l2_chains);
+    if let (Some(l2), Some(i)) = (&l2, known.iter().position(|h| h.tag == SOLIDITY_TAG)) {
+        known.insert(i + 1, l2);
+    }
     if known.is_empty() {
         return Framework { text: String::new(), included: vec![], fallback: false };
     }
@@ -137,7 +154,7 @@ fn render_slug_section(slugs: &[String]) -> String {
 /// R1's `assemblePrompt`.
 pub fn assemble_prompt(p: &AssembleParams<'_>) -> Assembled {
     let mut sections = vec![CORE_PROMPT.to_owned()];
-    let fw = render_framework_section(p.detected_tags, p.batch_languages);
+    let fw = render_framework_section(p.detected_tags, p.batch_languages, p.l2_chains);
     if !fw.text.is_empty() {
         sections.push(fw.text.clone());
     }
