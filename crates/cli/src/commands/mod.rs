@@ -6,6 +6,7 @@ pub mod direct;
 pub mod enrich;
 pub mod export;
 pub mod init;
+pub mod maturity;
 pub mod metrics;
 pub mod process;
 pub mod report;

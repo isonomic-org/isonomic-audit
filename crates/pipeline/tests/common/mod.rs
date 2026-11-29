@@ -4,6 +4,8 @@
 //! Fixture for the process tests (R1's `setupProject`).
 #![allow(dead_code)]
 
+pub mod maturity;
+pub mod snapshot;
 pub mod variants;
 
 use std::path::{Path, PathBuf};

@@ -2,6 +2,35 @@
 
 Newest first.
 
+## 2026-11-29: Code-maturity readiness report (issue #46)
+
+- `report --maturity` writes `reports/maturity.md` and `maturity.json`
+  for a project tagged `solidity` (refused otherwise): C6's nine
+  code-maturity categories, rating scale and rules (adapted by hand,
+  `prompts/lenses/c6/code-maturity.md`), filled in from the store and one
+  model pass. A document for the external auditors, never a gate.
+- Deterministic: findings by severity, verdict and slug (each slug hinted
+  to a category), runs, the last scan's matchers and analyzers, lenses
+  run, entry points as `sol_entry_points` lists them (outside tests and
+  `lib/`), test files, fuzz and invariant functions, CI workflows and
+  documents.
+- Model: one pass with the investigator's read-only tools rates each
+  category with justification, evidence and gaps. Facts capped at 12 KiB
+  in the prompt, the answer at 48 KiB; the answer is checked against the
+  categories and the scale, keeping what is usable; an unusable one is
+  kept in the debug directory and the facts are still written. Budgets:
+  tokens and cost wind the pass down to its final answer, duration and
+  Ctrl-C stop it; a spent budget stops it before it starts. Cost and
+  tokens are reported, not stored.
+- Hand-run: refused when `CI` or `GITHUB_ACTIONS` is set, unless
+  `--allow-ci`. Exit 1 only when the pass gave no usable answer; ratings
+  never change the exit code.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-7`.
+- Tests: `crates/pipeline/tests/maturity.rs` (stub model: refusal,
+  facts, rated, salvaged and refused answers, budgets, cancel, quota,
+  prompt and report snapshots) and `crates/cli/tests/maturity.rs` (fake
+  server: refusals, CI, tool turn, token budget, duration stop).
+
 ## 2026-11-29: Variant analysis after revalidation (issue #43)
 
 - When `revalidate` confirms a finding of a hand-run audit (a full
@@ -20,7 +49,7 @@ Newest first.
   A store error in the phase is a warning, not a failed run.
   Provenance is in the analysis entries' `modelConfig` (`variantOf`,
   `variantOfFile`, `variantFindings`); no schema change.
-- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-6`.
+- `PROMPT_VERSION` was `r1-895e0bc6.isonomic-6`.
 - Tests: `crates/pipeline/tests/variants.rs` (stub model: hand-run gate,
   one pass per root cause, one level, cap, budget, quota, cancel, the
   variants revalidated, provenance) and the prompt snapshot.
@@ -254,98 +283,4 @@ Newest first.
 - Working rules for commits, review, merges, `needs-master`, CI runners and
   scanning other repositories added to `CONTRIBUTING.md`.
 
-## 2026-11-28: Track B4 built (Rust analysis)
-
-- `isonomic-audit-rs`: C8's ten general Rust detectors as source-level
-  checks behind the `rust-chain` tag, candidates `rs-<detector>`
-  (`docs/rs.md`, `docs/rs-not-ported.md`).
-- `isonomic_audit_core::isolate`: bounded reads inside the scanned
-  directory and analysis in a process of its own, shared by both
-  analyzers.
-- Gate: C8's 35 cases for eight detectors and ours for the other two each
-  trip, or do not trip, their detector. The two Rust repositories were
-  scanned read-only and the results read (7 and 18 candidates) and
-  reported to the owner. Only one of the two carries the `rust-chain`
-  tag; the other gets the analyzer when it is named with `--matchers rs`.
-
-## 2026-11-28: Track B1 built (Solidity analysis)
-
-- `isonomic-audit-sol`: C2's linter copied at its pin (94 lints) on C1 as
-  a dependency, a host shim for the twelve references to C2's other
-  crates, and a copy script that is the record of every difference.
-- The `ProjectAnalyzer` extension point, the `solidity` and `rust-chain`
-  tech tags, lints as candidates (`sol-<lint ID>`), severity to tier,
-  import resolution from `foundry.toml` and `remappings.txt`, and the
-  direct-scan gate for high-severity lints (`docs/solidity.md`).
-- Gate: all 115 of C2's test contracts reproduce its expected output.
-  The three launch repositories were scanned read-only with their
-  submodules: no high-severity lint in any of them, so the gate passes;
-  the medium and low hits (hub 4, mint 12, claim 40 of which 16 are its
-  vendored copies of the other two) were read and reported to the owner.
-
-## 2026-11-28: Milestone 4 started
-
-- `scan` direct mode (`--diff*`, `--files`, `--files-from`) with
-  `--summary-out`; cost, token and duration budgets on `revalidate`.
-- Release workflow, `action/`, the reusable workflow (`docs/ci.md`).
-- Gate still open: a first release, the action green in two consumer
-  repos, the public-repo check of code scanning visibility, and the
-  decision on failing the check for precise-tier hits.
-
-## 2026-11-27: Milestone 3 built
-
-- `revalidate`, `triage`, `enrich` (R1's committer index and per-file hook,
-  built-in CODEOWNERS ownership), `report`, `export` (json, md-dir, SARIF),
-  `metrics`, `status`.
-- `process` direct mode: `--diff*`, `--files`, `--files-from`,
-  `--comment-out`, `--fail-on`, `--public`; the PR comment.
-- `isonomic-audit-report`: report, export, SARIF and metrics output,
-  byte-matched against R1 on the report samples.
-- Gate: self-run on a clone of this repo through every command with a
-  scripted endpoint: 22 analyses, 20 findings, 20 revalidated, 20 triaged;
-  report, export (all three formats), metrics and status ran; direct
-  `--diff HEAD --fail-on HIGH` exited 0 and wrote the comment; `--public`
-  exited 1 with a counts-only comment and no paths in the log.
-- `revalidate --fail-on <severity>` exits 1 while a finding at or above it
-  is standing (not false positive, fixed or duplicate); `revalidate
-  --public` logs counts only.
-- In direct mode a token-limit stop always exits 1; a cost or duration
-  stop exits 1 when files were left uninvestigated.
-- Deferred: `--output human|json|jsonl`. R1 has it on its guided-setup
-  commands only, which are Milestone 6.
-
-## 2026-11-27: Milestone 2 built
-
-- `isonomic-audit-model`: the chat client (Isonomic AI API, loopback local,
-  replay), retries, quota classification, the attestation hook; the fake
-  model server in `isonomic-audit-testkit`.
-- `isonomic-audit-agent`: seven read-only tools jailed to the root, prompt
-  assembly from data extracted from R1, answer parsing with the JSON
-  repair port, field repair, the refusal check, and the investigate loop.
-- `isonomic-audit-pipeline`: `process` with R1's work selection and order,
-  batching, claims and heartbeat, quota stop, cost, token and duration
-  budgets, and resume.
-- `isonomic-audit` (CLI): `process` (standard mode); human output on stderr.
-- Gate: prompt samples reproduced; full loop green against the fake
-  server; hostile table and canary green. A run against a local model is
-  still to do on a machine that has one.
-
-## 2026-11-26: Milestone 1 built
-
-- `isonomic-audit-scanner`: glob engine and JavaScript regex translation,
-  the file walk and ignore list, tech detection, gates, the scan driver and
-  `scanFiles`, all 198 R1 matchers, the declarative compiler for project
-  matchers, and the seven-matcher Isonomic pack.
-- `isonomic-audit` (CLI): `init`, `scan`, `status`.
-- Gate: every example fires; glob, matcher and whole-scan vectors match R1
-  at the pin (also over R1's own checkout, 280 records); 2,000 files scan
-  in about 1 s (`docs/parity.md`).
-
-## 2026-11-26: Milestone 0 built
-
-- Workspace, licence, notices, CI and the reference pin.
-- `isonomic-audit-core`: schemas, finding IDs, path safety and the root
-  jail, run IDs and liveness, the store with temp-file writes, claims under
-  the per-project mutex with R1's reclaim rule, config, registry traits.
-- Gate: R1's data directory at the pin (262 records) is read and rewritten
-  unchanged; property tests green (`docs/parity.md`).
+Earlier entries are in `docs/status-earlier.md`.

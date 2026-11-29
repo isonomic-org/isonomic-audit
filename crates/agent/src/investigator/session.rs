@@ -23,14 +23,16 @@ use crate::tools::{TOOL_NAMES, ToolBox};
 pub enum Exhausted {
     Turns,
     Tokens,
+    Cost,
     MalformedCalls,
 }
 
 impl Exhausted {
-    fn phrase(self) -> &'static str {
+    pub fn phrase(self) -> &'static str {
         match self {
             Exhausted::Turns => "turn limit",
             Exhausted::Tokens => "token budget",
+            Exhausted::Cost => "cost budget",
             Exhausted::MalformedCalls => "limit on malformed tool calls",
         }
     }
@@ -51,6 +53,10 @@ pub struct Session<'a> {
     pub api_ms: u64,
     /// The run-wide count every response is added to as it arrives.
     pub meter: TokenMeter,
+    /// The tool turns stop once the session has cost this much.
+    pub max_cost_usd: Option<f64>,
+    /// The limit that stopped the tool turns, if one did.
+    pub exhausted: Option<Exhausted>,
 }
 
 fn map_err(e: ModelError) -> InvestigateError {
@@ -89,6 +95,8 @@ impl<'a> Session<'a> {
             cost_usd: None,
             api_ms: 0,
             meter: TokenMeter::new(),
+            max_cost_usd: None,
+            exhausted: None,
         }
     }
 
@@ -191,10 +199,13 @@ impl<'a> Session<'a> {
                 Some(Exhausted::Turns)
             } else if max_tokens.is_some_and(|m| self.tokens() >= m) || self.meter.exhausted() {
                 Some(Exhausted::Tokens)
+            } else if self.max_cost_usd.is_some_and(|m| self.cost_usd.unwrap_or(0.0) >= m) {
+                Some(Exhausted::Cost)
             } else {
                 None
             };
             if let Some(limit) = limit {
+                self.exhausted = Some(limit);
                 blocks.push(Block::text(fill(
                     FINAL_ANSWER_TEMPLATE,
                     &[("{{limit}}", limit.phrase())],

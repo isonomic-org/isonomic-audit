@@ -21,8 +21,9 @@ use async_trait::async_trait;
 use isonomic_audit_core::Num;
 use isonomic_audit_core::clock::{Clock, SystemClock};
 use isonomic_audit_core::registry::{
-    AgentProgress, BatchMeta, ContextOutput, ContextParams, InvestigateError, InvestigateOutput,
-    InvestigateParams, Investigator, ProgressKind, RevalidateOutput, RevalidateParams,
+    AgentProgress, AssessOutput, AssessParams, BatchMeta, ContextOutput, ContextParams,
+    InvestigateError, InvestigateOutput, InvestigateParams, Investigator, ProgressKind,
+    RevalidateOutput, RevalidateParams,
 };
 use isonomic_audit_core::types::{RefusalReport, Usage};
 use isonomic_audit_model::ModelClient;
@@ -284,6 +285,31 @@ impl Investigator for ChatInvestigator {
         p: RevalidateParams<'_>,
     ) -> Result<RevalidateOutput, InvestigateError> {
         revalidate::revalidate(self, p).await
+    }
+
+    /// The whole-project assessment (`report --maturity`): the tool loop
+    /// over the project with the prompt as given, and the answer's text.
+    /// The tools read only, as for every batch.
+    async fn assess(&self, p: AssessParams<'_>) -> Result<Option<AssessOutput>, InvestigateError> {
+        let cfg = self.config.with_overrides(&p.config);
+        let tools = ToolBox::new(&p.project_root, cfg.caps.clone())
+            .map_err(|e| InvestigateError::Failed(format!("project root: {e}")))?
+            .with_sol_worker(cfg.sol_worker.clone());
+        let started = Instant::now();
+        let mut s = Session::new(
+            self.client.as_ref(),
+            Arc::new(tools),
+            p.prompt,
+            cfg.call_timeout,
+            p.cancel.clone(),
+            p.on_progress,
+        );
+        s.meter = p.tokens.clone();
+        s.max_cost_usd = p.max_cost_usd;
+        let text = s.run(cfg.max_turns, cfg.max_tokens).await?;
+        let meta = batch_meta(&s, started.elapsed().as_millis() as f64, None);
+        let limit = s.exhausted.map(|e| e.phrase().to_owned());
+        Ok(Some(AssessOutput { text, meta, limit }))
     }
 
     /// One tool-less turn, as triage asks (spec 5.10, context building).

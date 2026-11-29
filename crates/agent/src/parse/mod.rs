@@ -7,6 +7,7 @@
 //! a field-repair turn, and leave files the model did not report out of
 //! the results so the caller marks them for another run.
 
+pub mod maturity;
 pub mod refusal;
 pub mod repair;
 mod verdicts;

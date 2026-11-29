@@ -281,6 +281,31 @@ pub struct ContextOutput {
     pub meta: BatchMeta,
 }
 
+/// One whole-project assessment pass (`report --maturity`): the prompt,
+/// the investigator's read-only tools over the project, and the answer's
+/// text, under the token meter's limit and a cost limit.
+pub struct AssessParams<'a> {
+    pub project_root: PathBuf,
+    pub prompt: String,
+    pub config: Map<String, Value>,
+    pub cancel: CancelToken,
+    pub project_id: String,
+    pub on_progress: ProgressSink<'a>,
+    /// The pass's token count and limit; see [`TokenMeter`].
+    pub tokens: TokenMeter,
+    /// The pass asks for its answer once it has cost this much.
+    pub max_cost_usd: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AssessOutput {
+    pub text: String,
+    pub meta: BatchMeta,
+    /// The limit that cut the tool turns short, if one did: the answer
+    /// came from the final-answer ask.
+    pub limit: Option<String>,
+}
+
 /// Why an investigator stopped. Quota errors stop the whole run cleanly.
 #[derive(Debug, thiserror::Error)]
 pub enum InvestigateError {
@@ -311,6 +336,14 @@ pub trait Investigator: Send + Sync {
         &self,
         _params: ContextParams<'_>,
     ) -> Result<Option<ContextOutput>, InvestigateError> {
+        Ok(None)
+    }
+    /// The whole-project assessment pass. `None`: this investigator has
+    /// none.
+    async fn assess(
+        &self,
+        _params: AssessParams<'_>,
+    ) -> Result<Option<AssessOutput>, InvestigateError> {
         Ok(None)
     }
 }
