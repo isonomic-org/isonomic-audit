@@ -5,10 +5,11 @@ Newest first.
 ## 2026-11-29: Track B2 started (C3 gap list)
 
 - `docs/sol-c3-gap.md`: C3's 88 detectors at its pin against C2's 94
-  lints. 58 are covered by a C2 lint; 30 are ported in four PRs by theme,
-  each with the instances C3 reports on its own test contracts.
-- Severity for the ports on C2's scale: high only where C2 rates the same
-  class high, so the scan-job gate stays on live bugs.
+  lints. 48 are covered by a C2 lint, 10 only in part and 30 not at all;
+  the 40 are ported in five PRs by theme, each with the instances C3
+  reports on its own test contracts.
+- Severity for the ports on C2's scale: high only for a bug that still
+  compiles on current compilers, so the scan-job gate stays on live bugs.
 - Working rules for commits, review, merges, `needs-master`, CI runners and
   scanning other repositories added to `CONTRIBUTING.md`.
 
