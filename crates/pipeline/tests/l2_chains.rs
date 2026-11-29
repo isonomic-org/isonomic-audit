@@ -93,6 +93,11 @@ async fn from_the_config() {
     assert!(!ts.1.contains(HEADING), "a batch without Solidity does not");
     let want = Value::Array(chains.into_iter().map(Value::String).collect());
     assert_eq!(sol.2.as_ref(), Some(&want), "the analyses record the chains");
+    assert_eq!(ts.2, None, "only analyses whose prompt had the notes");
+    let recorded =
+        |rel: &str| fx.read(rel).analysis_history[0].model_config.get("l2Chains").cloned();
+    assert_eq!(recorded("src/Sale.sol"), Some(want));
+    assert_eq!(recorded("src/app.ts"), None);
 }
 
 #[tokio::test]

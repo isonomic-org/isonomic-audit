@@ -18,7 +18,7 @@
       "name": "optimism",
       "l2": true,
       "family": "deposit-predeploy",
-      "aliases": ["optimism", "op"],
+      "aliases": ["optimism", "op-mainnet", "op-sepolia"],
       "chainIds": [10, 11155420]
     },
     {

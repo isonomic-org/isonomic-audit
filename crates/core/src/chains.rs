@@ -53,20 +53,43 @@ pub fn chain(name: &str) -> Option<&'static Chain> {
     CHAINS.iter().find(|c| c.name == name)
 }
 
-/// The chains a config key names: the key is split into lower-case words
-/// at every character that is not a letter or digit, and a chain matches
-/// when one word is one of its aliases (`<alias>_testnet`, `<alias>-one`),
-/// in table order. When an L2 matches, an L1 whose alias also matched
-/// (a test network's name) is dropped.
+/// The chains a config key names. The key is split into lower-case words
+/// at every character that is not a letter or digit and where a lower-case
+/// letter or digit meets an upper-case one (`<alias>Testnet`), and a chain
+/// matches when its alias's words (`-`-joined in the table) appear in a
+/// row (`<alias>_testnet`, `<alias>-one`); in table order. Any word that is
+/// an alias counts, whatever else the key says. When an L2 matches, an L1
+/// whose alias also matched (a test network's name) is dropped.
 pub fn chains_for_key(key: &str) -> Vec<&'static str> {
-    let lower = key.to_ascii_lowercase();
-    let words: BTreeSet<&str> =
-        lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    let hits: Vec<&Chain> =
-        CHAINS.iter().filter(|c| c.aliases.iter().any(|a| words.contains(a.as_str()))).collect();
+    let words = words(key);
+    let has = |alias: &str| {
+        let want: Vec<&str> = alias.split('-').collect();
+        words.windows(want.len()).any(|w| w == want.as_slice())
+    };
+    let hits: Vec<&Chain> = CHAINS.iter().filter(|c| c.aliases.iter().any(|a| has(a))).collect();
     // `<l2>_mainnet` and `<l2>_testnet` are the L2's own networks.
     let l2 = hits.iter().any(|c| c.l2);
     hits.into_iter().filter(|c| c.l2 || !l2).map(|c| c.name.as_str()).collect()
+}
+
+/// A key's lower-case words, split as [`chains_for_key`] says.
+fn words(key: &str) -> Vec<String> {
+    let mut out = vec![String::new()];
+    let mut prev_lower = false;
+    for c in key.chars() {
+        if !c.is_ascii_alphanumeric() {
+            out.push(String::new());
+            prev_lower = false;
+            continue;
+        }
+        if c.is_ascii_uppercase() && prev_lower {
+            out.push(String::new());
+        }
+        prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+        out.last_mut().expect("one word").push(c.to_ascii_lowercase());
+    }
+    out.retain(|w| !w.is_empty());
+    out
 }
 
 /// The chain one of whose networks has this chain ID.
@@ -134,8 +157,12 @@ mod tests {
             }
             for a in &c.aliases {
                 assert!(aliases.insert(a.as_str()), "alias {a} listed twice");
-                assert!(a.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()), "{a}");
-                assert_eq!(chains_for_key(&format!("{}_testnet", a.to_uppercase())), [&c.name]);
+                let ok = |w: &str| {
+                    !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                };
+                assert!(a.split('-').all(ok), "{a}");
+                let shout = a.replace('-', "_").to_uppercase();
+                assert_eq!(chains_for_key(&format!("{shout}_testnet")), [&c.name]);
             }
         }
         assert!(known_chains().iter().any(|c| !c.l2), "an L1 to name");
@@ -164,7 +191,29 @@ mod tests {
         let key = format!("{}_{}", l2.aliases[0], l1.aliases[1]);
         assert_eq!(chains_for_key(&key), [&l2.name], "an L2's test network is the L2");
         assert_eq!(chains_for_key(&l1.aliases[1]), [&l1.name]);
+        // camelCase splits into words.
+        let camel = format!("{}{}", l2.aliases[0], capital(&l1.aliases[1]));
+        assert_eq!(chains_for_key(&camel), [&l2.name], "{camel}");
+        assert_eq!(words("aB_c-dEf9G"), ["a", "b", "c", "d", "ef9", "g"]);
+        assert_eq!(words("ABC"), ["abc"]);
+        // A word inside a longer one does not count.
+        assert!(chains_for_key(&format!("{}x", l2.aliases[0])).is_empty());
+        // A two-word alias needs both words, in a row.
+        let two = known_chains()
+            .iter()
+            .flat_map(|c| c.aliases.iter().map(move |a| (c, a)))
+            .find(|(_, a)| a.contains('-'))
+            .expect("a two-word alias");
+        let (first, second) = two.1.split_once('-').unwrap();
+        assert_eq!(chains_for_key(&format!("{first}_{second}")), [&two.0.name]);
+        assert!(chains_for_key(&format!("{second}_{first}")).iter().all(|n| *n != two.0.name));
+        assert!(chains_for_key(first).iter().all(|n| *n != two.0.name), "not the first alone");
         assert_eq!(chain_for_id(u64::MAX), None);
+    }
+
+    fn capital(w: &str) -> String {
+        let mut c = w.chars();
+        c.next().map(|f| f.to_ascii_uppercase().to_string() + c.as_str()).unwrap_or_default()
     }
 
     #[test]

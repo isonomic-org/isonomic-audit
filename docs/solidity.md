@@ -107,14 +107,29 @@ chains = ["<name>", ...]   # names from crates/core/data/l2-chains.json
   and that of each project a contract of the run belongs to (never one
   under a library directory), at most 32, each read through the root
   jail and capped at 1 MiB; a file that cannot be read or parsed names
-  nothing. Read from them: the key names of `[rpc_endpoints]` and
-  `[etherscan]`, matched word by word against each chain's aliases
-  (`<alias>_testnet` names it), `chain` in each `[etherscan]` entry and
-  `chain_id` and `chain` in each `[profile.*]` (a chain ID or a name).
+  nothing. At most 256 directories of Solidity files are looked up for
+  their project, in path order. Read from each file:
+  - the key names of `[rpc_endpoints]` and `[etherscan]`, at the top and
+    in each `[profile.*]`;
+  - `chain` in each `[etherscan]` entry, and `chain_id` and `chain` in
+    each `[profile.*]` (a chain ID or a name).
+
   Values such as endpoint URLs are never followed.
+- Key matching: a key is split into lower-case words at every character
+  that is not a letter or digit and at camelCase boundaries
+  (`<alias>_testnet`, `<alias>-one` and `<alias>Testnet` all give the
+  alias as a word). A chain matches when one of its aliases appears as a
+  word, or, for a two-word alias, as two words in a row. Any alias word
+  counts, whatever the rest of the key says: a key that uses one of the
+  single-word aliases for another reason names that chain too. To keep
+  that narrow, no alias is a bare two-letter abbreviation that keys use
+  for other things; such a chain's short form is listed only with a
+  network word after it (`<short>_mainnet`). When an L2 matches, an L1
+  whose alias also matched (its test network's name) is dropped.
 - An unknown name in `[sol] chains` is a config error that lists the
-  known ones, so a typo does not drop the notes silently; `l2` stands for
-  an L2 the table does not list and gets the common notes only. At most
+  known ones, so a typo does not drop the notes silently. An L2 the
+  table does not list is written `l2` in `[sol] chains` and gets the
+  common notes only; `foundry.toml` detection does not find it. At most
   16 names.
 - No L2 among the chains (only the L1, or none): no L2 highlight.
 - The highlight is the common bullets, then those of each family the
@@ -123,8 +138,8 @@ chains = ["<name>", ...]   # names from crates/core/data/l2-chains.json
   for a project tagged `solidity`. Inside R1's 6,000-unit section budget,
   falling back to R1's one-line list of titles past it; on its own it is
   at most 3,600 units, so a Solidity batch never falls back because of it.
-- Each analysis of a run with an L2 records the chains in its
-  `modelConfig` as `l2Chains`. The variant pass after revalidation does
+- Each analysis whose prompt carried the L2 highlight records the
+  chains in its `modelConfig` as `l2Chains`; the others do not. The variant pass after revalidation does
   not get the highlight.
 - Data: the chain table with aliases, chain IDs and families in
   `crates/core/data/l2-chains.json`, the only place chain names are

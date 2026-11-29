@@ -11,11 +11,15 @@
 //! rest of the project config. A file that cannot be read or parsed names
 //! nothing. In each, only these keys:
 //!
-//! - the key names of `[rpc_endpoints]` and of `[etherscan]`, matched
-//!   word by word against the aliases in `crates/core/data/l2-chains.json`
-//!   (`<alias>_testnet` names that chain);
+//! - the key names of `[rpc_endpoints]` and of `[etherscan]`, at the top
+//!   and in each `[profile.*]`, matched word by word against the aliases
+//!   in `crates/core/data/l2-chains.json` (`<alias>_testnet` and
+//!   `<alias>Testnet` name that chain; any alias word counts, so a key
+//!   that holds one for another reason names the chain too);
 //! - `chain` in each `[etherscan]` entry, and `chain_id` and `chain` in
 //!   each `[profile.*]`: a chain ID, or a name matched the same way.
+//!
+//! At most [`MAX_DIRS`] directories of Solidity files are looked up.
 //!
 //! Values are never followed: an endpoint URL or an environment variable
 //! says nothing here.
@@ -31,13 +35,18 @@ use crate::project::{project_root, read_config};
 /// The most `foundry.toml` files read for one run.
 pub const MAX_FOUNDRY_FILES: usize = 32;
 
+/// The most directories of Solidity files looked up for their project, in
+/// path order; each lookup reads the project config of every directory
+/// above it that has one.
+pub const MAX_DIRS: usize = 256;
+
 /// The chain names the project's `foundry.toml` files name, sorted, for
 /// `sol_files`, the root-relative Solidity files of the run.
 pub fn foundry_chains<S: AsRef<str>>(root: &Path, sol_files: &[S]) -> Vec<String> {
     let mut dirs: Vec<PathBuf> = vec![root.to_owned()];
     let parents: BTreeSet<&Path> =
         sol_files.iter().filter_map(|f| Path::new(f.as_ref()).parent()).collect();
-    for parent in parents {
+    for parent in parents.into_iter().take(MAX_DIRS) {
         if dirs.len() >= MAX_FOUNDRY_FILES {
             break;
         }
@@ -62,6 +71,18 @@ pub fn foundry_chains<S: AsRef<str>>(root: &Path, sol_files: &[S]) -> Vec<String
 }
 
 fn named(table: &Table, out: &mut BTreeSet<&'static str>) {
+    endpoints(table, out);
+    let profiles = table.get("profile").and_then(Value::as_table).into_iter().flatten();
+    for (_, profile) in profiles {
+        let Some(profile) = profile.as_table() else { continue };
+        value(profile.get("chain_id"), out);
+        value(profile.get("chain"), out);
+        endpoints(profile, out);
+    }
+}
+
+/// `rpc_endpoints` and `etherscan`, at the top or in a profile.
+fn endpoints(table: &Table, out: &mut BTreeSet<&'static str>) {
     let tables = |key: &str| table.get(key).and_then(Value::as_table).into_iter().flatten();
     for (key, _) in tables("rpc_endpoints") {
         out.extend(chains_for_key(key));
@@ -69,10 +90,6 @@ fn named(table: &Table, out: &mut BTreeSet<&'static str>) {
     for (key, entry) in tables("etherscan") {
         out.extend(chains_for_key(key));
         value(entry.get("chain"), out);
-    }
-    for (_, profile) in tables("profile") {
-        value(profile.get("chain_id"), out);
-        value(profile.get("chain"), out);
     }
 }
 
@@ -132,6 +149,26 @@ mod tests {
     }
 
     #[test]
+    fn reads_profile_tables_and_camel_case_keys() {
+        let (a, b) = l2s();
+        let d = tempfile::tempdir().unwrap();
+        let camel = |w: &str| {
+            let mut c = w.chars();
+            c.next().unwrap().to_ascii_uppercase().to_string() + c.as_str()
+        };
+        let text = format!(
+            "[profile.ci.rpc_endpoints]\n{}Testnet = \"x\"\n\
+             [profile.default.etherscan]\nlocalOne = {{ key = \"k\", chain = \"{}\" }}\n",
+            a.aliases[0],
+            camel(&b.aliases[0])
+        );
+        write(d.path(), "foundry.toml", &text);
+        let mut want = vec![a.name.clone(), b.name.clone()];
+        want.sort();
+        assert_eq!(detect(d.path(), &[] as &[&str]), want);
+    }
+
+    #[test]
     fn reads_profile_chain_ids() {
         let (a, b) = l2s();
         let d = tempfile::tempdir().unwrap();
@@ -184,6 +221,19 @@ mod tests {
         std::os::unix::fs::symlink(outside.join("foundry.toml"), repo.join("foundry.toml"))
             .unwrap();
         assert!(detect(&repo, &["src/A.sol"]).is_empty());
+    }
+
+    #[test]
+    fn at_most_max_dirs_are_looked_up() {
+        let (a, _) = l2s();
+        let d = tempfile::tempdir().unwrap();
+        // Directories in path order: the project is past the limit.
+        let mut files: Vec<String> = (0..MAX_DIRS).map(|i| format!("a/d{i:04}/A.sol")).collect();
+        files.push("z/src/A.sol".into());
+        write(d.path(), "z/foundry.toml", &format!("[rpc_endpoints]\n{} = \"x\"\n", a.aliases[0]));
+        assert!(foundry_chains(d.path(), &files).is_empty());
+        files.remove(0);
+        assert_eq!(foundry_chains(d.path(), &files), [a.name.as_str()]);
     }
 
     #[test]

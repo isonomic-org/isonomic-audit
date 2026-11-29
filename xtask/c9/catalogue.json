@@ -66,7 +66,7 @@
     "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a",
     "7c15e13ce60d2c511f4bc8190d8c971d5905b392f39f336baada6391ac9f10ed"
    ],
-   "text": "Calls sent from L1 arrive with an aliased `msg.sender` (the L1 address plus an offset), and `tx.origin == msg.sender` can hold for a contract — checks on the L1 sender must undo the alias, and `tx.origin` EOA checks do not hold"
+   "text": "An L1 contract's address arrives aliased (L1 address plus an offset) on rollups that alias; an EOA's does not, and some message services do not alias at all — sender checks must undo the alias where there is one; `tx.origin == msg.sender` proves no EOA"
   },
   {
    "family": "common",
@@ -89,7 +89,7 @@
     "19550d15ff650e7d0c4b27037d7961fa9609c8f0aff4241fed44b1623e85c4f4",
     "0bfb353c6c9b92f321634b10391cd29aab9b398ce46a2bd0233f7723d3a39dd3"
    ],
-   "text": "the L1 block number and fee parameters come from system contracts at fixed addresses, `block.coinbase` and `block.difficulty` return L2 values, and `PUSH0` works only since a later network upgrade"
+   "text": "the L1 block number and fee parameters come from system contracts at fixed addresses, `block.coinbase` returns an L2 value, `block.prevrandao` is the L1 origin block's value as the sequencer sets it, and `PUSH0` works only since a later network upgrade"
   },
   {
    "family": "deposit-predeploy",
@@ -97,7 +97,7 @@
     "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a",
     "7c15e13ce60d2c511f4bc8190d8c971d5905b392f39f336baada6391ac9f10ed"
    ],
-   "text": "deposits from L1 run with the aliased L1 sender as both `msg.sender` and `tx.origin`, so `tx.origin == msg.sender` passes for an L1 contract"
+   "text": "an L1 contract's deposit runs with its aliased address as both `msg.sender` and `tx.origin`, so `tx.origin == msg.sender` passes for it; an EOA's deposit keeps its own address"
   },
   {
    "family": "deposit-predeploy",
@@ -120,7 +120,7 @@
     "e9f945a06e233c1de56de1b4e94ba8337e018b787224fc1476562c04fde4808d",
     "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a"
    ],
-   "text": "L1-to-L2 retryable messages run with an aliased `msg.sender`, can be redeemed late and by anyone, and can fail and wait for a manual redeem — check auth and the state they land in"
+   "text": "L1-to-L2 retryable messages from an L1 contract run with its aliased address as `msg.sender`; any can be redeemed late and by anyone, fail and wait for a manual redeem, or expire after the ticket lifetime — check auth and the state they land in"
   },
   {
    "family": "l1-block-number",

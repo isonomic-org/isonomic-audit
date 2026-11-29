@@ -22,10 +22,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use isonomic_audit_agent::prompt::{
-    AssembleParams, Lens, PROMPT_VERSION, assemble_prompt, batch_slugs, builtin_lenses,
-    language_for_file, languages_for_batch,
+    AssembleParams, L2_HIGHLIGHT, Lens, PROMPT_VERSION, assemble_prompt, batch_slugs,
+    builtin_lenses, language_for_file, languages_for_batch,
 };
-use isonomic_audit_core::chains::l2_families;
 use isonomic_audit_core::config::{LensScope, ProjectLocalConfig};
 use isonomic_audit_core::registry::{AgentProgress, CancelToken, Investigator, NoiseTier};
 use isonomic_audit_core::run::{NewRun, create_run_meta, default_concurrency};
@@ -278,7 +277,9 @@ pub(crate) struct Prompts {
 }
 
 impl Prompts {
-    pub(crate) fn build(&self, batch: &[FileRecord]) -> String {
+    /// The prompt for `batch`. When it carries the L2 highlight, `config`
+    /// (the pass's `modelConfig`) records the chains as `l2Chains`.
+    pub(crate) fn build(&self, batch: &[FileRecord], config: &mut Map<String, Value>) -> String {
         if let Some(t) = &self.custom {
             return match &self.prompt_append {
                 Some(a) if !a.is_empty() => format!("{t}\n{a}"),
@@ -288,15 +289,19 @@ impl Prompts {
         let slugs = batch_slugs(batch);
         let paths: Vec<&str> = batch.iter().map(|r| r.file_path.as_str()).collect();
         let langs = languages_for_batch(&paths);
-        assemble_prompt(&AssembleParams {
+        let a = assemble_prompt(&AssembleParams {
             detected_tags: &self.detected_tags,
             batch_slugs: &slugs,
             batch_languages: Some(&langs),
             project_info: Some(&self.project_info),
             prompt_append: self.prompt_append.as_deref(),
             l2_chains: &self.l2_chains,
-        })
-        .prompt
+        });
+        if a.meta.included_tags.contains(&L2_HIGHLIGHT.tag) {
+            let names = self.l2_chains.iter().map(|c| Value::String(c.clone())).collect();
+            config.insert("l2Chains".into(), Value::Array(names));
+        }
+        a.prompt
     }
 
     /// INFO.md goes to the investigator only with a custom template; the
@@ -405,7 +410,7 @@ async fn run_body(
     run_id: &str,
     root: &Path,
     prompts: &mut Prompts,
-    mut config: Map<String, Value>,
+    config: Map<String, Value>,
     manifest: Option<&HashSet<String>>,
 ) -> Result<ProcessOutcome, ProcessError> {
     let agent_type = p.investigator.agent_type().to_owned();
@@ -414,10 +419,6 @@ async fn run_body(
         Some(chains) => chains.clone(),
         None => detect_chains(root, &all).await,
     };
-    if l2_families(&prompts.l2_chains).is_some() {
-        let names = prompts.l2_chains.iter().map(|c| Value::String(c.clone())).collect();
-        config.insert("l2Chains".into(), Value::Array(names));
-    }
     let claimable = |r: &FileRecord, id: &str| store.is_claimable(r, id);
     let (selected, missing) = select_work(
         all,

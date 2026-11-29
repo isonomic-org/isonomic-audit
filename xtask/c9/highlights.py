@@ -20,8 +20,9 @@ other families are those of `crates/core/data/l2-chains.json`, where the
 chain names live, and apply on top for the chains in them. A family's
 bullets are written after its label (a neutral description of the
 chains in it), so each reads on its own when several families apply. Every section
-is either used by a bullet or skipped with a reason, exactly once, so a
-new or changed section at a new pin fails the check.
+is either used, by one bullet or several, or skipped with one reason,
+never both and never neither, so a new or changed section at a new pin
+fails the check.
 
 Written: `crates/agent/prompts/highlights/c9.json`, the highlight's tag,
 title and languages, the common bullets and each family's, read by
