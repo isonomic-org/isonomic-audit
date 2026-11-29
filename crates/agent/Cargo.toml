@@ -11,6 +11,7 @@ rust-version.workspace = true
 isonomic-audit-core.workspace = true
 isonomic-audit-scanner.workspace = true
 isonomic-audit-model.workspace = true
+isonomic-audit-sol.workspace = true
 regex.workspace = true
 unicode-normalization.workspace = true
 serde.workspace = true

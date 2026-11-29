@@ -91,6 +91,9 @@ fn main() -> ExitCode {
         Some(isonomic_audit_sol::worker::ARGUMENT) => {
             return ExitCode::from(isonomic_audit_sol::worker::serve() as u8);
         }
+        Some(isonomic_audit_sol::entry_points::ARGUMENT) => {
+            return ExitCode::from(isonomic_audit_sol::entry_points::serve() as u8);
+        }
         Some(isonomic_audit_rs::worker::ARGUMENT) => {
             return ExitCode::from(isonomic_audit_rs::worker::serve() as u8);
         }

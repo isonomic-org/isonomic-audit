@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The agent's tools: `read_file`, `search`, `find_files`, `list_dir`,
-//! `git_log`, `git_show` and `git_blame` (spec 5.4).
+//! `git_log`, `git_show` and `git_blame` (spec 5.4), and `sol_entry_points`
+//! (spec 5.10).
 //!
 //! Every tool reads only. Paths go through the core jail, which resolves
 //! symlinks and refuses anything that leaves the project root. Paths with a
@@ -14,6 +15,7 @@
 mod cap;
 mod fs;
 mod git;
+mod sol;
 mod spec;
 
 use std::path::{Path, PathBuf};
@@ -82,11 +84,21 @@ impl ToolOutput {
 pub struct ToolBox {
     root: PathBuf,
     caps: Caps,
+    /// Serves C1's parse for `sol_entry_points` in a process of its own.
+    sol_worker: Option<PathBuf>,
 }
 
 /// The tool names, in the order the specs list them.
-pub const TOOL_NAMES: &[&str] =
-    &["read_file", "search", "find_files", "list_dir", "git_log", "git_show", "git_blame"];
+pub const TOOL_NAMES: &[&str] = &[
+    "read_file",
+    "search",
+    "find_files",
+    "list_dir",
+    "git_log",
+    "git_show",
+    "git_blame",
+    "sol_entry_points",
+];
 
 impl ToolBox {
     /// Fails when `root` does not resolve to a directory.
@@ -95,7 +107,15 @@ impl ToolBox {
         if !root.is_dir() {
             return Err(std::io::Error::other("project root is not a directory"));
         }
-        Ok(ToolBox { root, caps })
+        Ok(ToolBox { root, caps, sol_worker: None })
+    }
+
+    /// Parses for `sol_entry_points` in a process of `executable`, which
+    /// must serve the sol crate's `entry_points::ARGUMENT`. Without one the
+    /// parse runs in this process.
+    pub fn with_sol_worker(mut self, executable: Option<PathBuf>) -> Self {
+        self.sol_worker = executable;
+        self
     }
 
     pub fn root(&self) -> &Path {
@@ -127,6 +147,7 @@ impl ToolBox {
             "git_log" => args(input).and_then(|a| git::log(self, a)),
             "git_show" => args(input).and_then(|a| git::show(self, a)),
             "git_blame" => args(input).and_then(|a| git::blame(self, a)),
+            "sol_entry_points" => args(input).and_then(|a| sol::entry_points(self, a)),
             other => Err(format!("unknown tool: {}", cap::clip(other, 64))),
         };
         match out {

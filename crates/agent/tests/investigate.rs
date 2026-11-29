@@ -153,7 +153,7 @@ async fn tool_calls_then_answer_then_refusal_check() {
 
     let reqs = s.requests();
     assert_eq!(reqs.len(), 3);
-    assert!(reqs[0]["tools"].as_array().unwrap().len() == 7);
+    assert!(reqs[0]["tools"].as_array().unwrap().len() == 8);
     let user0 = reqs[0]["messages"][0]["content"].to_string();
     assert!(
         user0.contains("You are auditing.") && user0.contains("[sql-injection] L2: template SQL")

@@ -119,7 +119,10 @@ pub fn agent(ws: &Workspace, project_id: &str, root: &Path, f: &AgentFlags<'_>) 
         config.insert("thinkingLevel".into(), Value::String(t));
     }
     let debug_store = Arc::clone(&ws.store);
-    let investigator = ChatInvestigator::new(client, LoopConfig::default())
+    // The Solidity entry-point tool parses in a process of its own.
+    let loop_config =
+        LoopConfig { sol_worker: std::env::current_exe().ok(), ..LoopConfig::default() };
+    let investigator = ChatInvestigator::new(client, loop_config)
         .with_debug_dir(move |pid| debug_store.root().debug_dir(pid).ok());
     let matchers = crate::commands::scan::registry(ws, root)?;
     let tiers: HashMap<String, NoiseTier> =

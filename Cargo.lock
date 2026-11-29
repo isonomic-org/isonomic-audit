@@ -1716,6 +1716,7 @@ dependencies = [
  "isonomic-audit-core",
  "isonomic-audit-model",
  "isonomic-audit-scanner",
+ "isonomic-audit-sol",
  "isonomic-audit-testkit",
  "proptest",
  "regex",

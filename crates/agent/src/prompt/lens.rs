@@ -7,8 +7,10 @@
 //! pass per lens that applies to the file's tech.
 //!
 //! The built-in lenses are data: `prompts/lenses/catalog.json` lists each
-//! one with the file under `prompts/lenses/` that holds its text, and
-//! [`LENS_FILES`] embeds those files.
+//! one with the file under `prompts/lenses/` that holds its text and the
+//! shared files appended after it, and [`LENS_FILES`] embeds those files.
+//! The Solidity set is C5's twelve attack lenses with its shared rules
+//! (`xtask/c5/lenses.py`).
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -20,8 +22,28 @@ use crate::js::js_trim;
 
 const CATALOG: &str = include_str!("../../prompts/lenses/catalog.json");
 
+macro_rules! lens_files {
+    ($($name:literal),* $(,)?) => {
+        &[$(($name, include_str!(concat!("../../prompts/lenses/", $name)))),*]
+    };
+}
+
 /// The text files the catalog names, by file name.
-const LENS_FILES: &[(&str, &str)] = &[];
+const LENS_FILES: &[(&str, &str)] = lens_files![
+    "sol-shared-rules.md",
+    "sol-execution-trace.md",
+    "sol-flow-gap.md",
+    "sol-economic-security.md",
+    "sol-trust-gap.md",
+    "sol-boundary.md",
+    "sol-first-principles.md",
+    "sol-asymmetry.md",
+    "sol-periphery.md",
+    "sol-math-precision.md",
+    "sol-numerical-gap.md",
+    "sol-access-control.md",
+    "sol-invariant.md",
+];
 
 /// One lens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +72,10 @@ pub struct LensEntry {
     #[serde(default)]
     pub languages: Vec<String>,
     pub file: String,
+    /// Files appended after the lens's own text, in order, each after a
+    /// blank line: rules several lenses share.
+    #[serde(default)]
+    pub shared: Vec<String>,
 }
 
 impl Lens {
@@ -69,18 +95,19 @@ pub fn load_lenses(catalog: &str, files: &[(&str, &str)]) -> Result<Vec<Lens>, S
     let lenses = entries
         .into_iter()
         .map(|e| {
-            let text = files
-                .iter()
-                .find(|(f, _)| *f == e.file)
-                .map(|(_, t)| *t)
-                .ok_or_else(|| format!("lens {}: no file {}", e.name, e.file))?;
-            Ok(Lens {
-                name: e.name,
-                title: e.title,
-                tags: e.tags,
-                languages: e.languages,
-                prompt: text.to_owned(),
-            })
+            let text = |file: &str| {
+                files
+                    .iter()
+                    .find(|(f, _)| *f == file)
+                    .map(|(_, t)| js_trim(t))
+                    .ok_or_else(|| format!("lens {}: no file {file}", e.name))
+            };
+            let mut prompt = text(&e.file)?.to_owned();
+            for shared in &e.shared {
+                prompt.push_str("\n\n");
+                prompt.push_str(text(shared)?);
+            }
+            Ok(Lens { name: e.name, title: e.title, tags: e.tags, languages: e.languages, prompt })
         })
         .collect::<Result<Vec<Lens>, String>>()?;
     validate_lenses(&lenses)?;
@@ -141,11 +168,42 @@ mod tests {
         assert!(validate_lenses(builtin_lenses()).is_ok());
     }
 
+    /// C5's twelve attack lenses, in the spec's order, each Solidity-only
+    /// and carrying the shared rules; every embedded file is used.
+    #[test]
+    fn builtin_solidity_set() {
+        let names: Vec<&str> = builtin_lenses().iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names.len(), 12);
+        assert_eq!(names[0], "sol-execution-trace");
+        assert_eq!(names[11], "sol-invariant");
+        let sol = vec!["solidity".to_owned()];
+        for l in builtin_lenses() {
+            assert!(
+                l.applies(&sol, "src/Sale.sol") && !l.applies(&sol, "src/app.ts"),
+                "{}",
+                l.name
+            );
+            assert!(l.prompt.contains("#### Cross-contract patterns"), "{}", l.name);
+            assert!(!l.prompt.contains("\n# ") && !l.prompt.contains("\n## "), "{}", l.name);
+        }
+        let entries: Vec<LensEntry> = serde_json::from_str(CATALOG).unwrap();
+        for (file, _) in LENS_FILES {
+            assert!(
+                entries.iter().any(|e| e.file == *file || e.shared.iter().any(|s| s == file)),
+                "{file} is embedded but unused"
+            );
+        }
+    }
+
     #[test]
     fn catalog_errors() {
         let one = r#"[{"name":"a","title":"A","file":"a.md"}]"#;
         assert!(load_lenses(one, &[]).unwrap_err().contains("no file a.md"));
         assert_eq!(load_lenses(one, &[("a.md", "text")]).unwrap()[0].prompt, "text");
+        let shared = r#"[{"name":"a","title":"A","file":"a.md","shared":["s.md"]}]"#;
+        let both = [("a.md", "text\n"), ("s.md", "\nrules\n")];
+        assert_eq!(load_lenses(shared, &both).unwrap()[0].prompt, "text\n\nrules");
+        assert!(load_lenses(shared, &both[..1]).unwrap_err().contains("no file s.md"));
         assert!(load_lenses(r#"[{"name":"a","title":"A","file":"a.md","x":1}]"#, &[]).is_err());
         let twice =
             r#"[{"name":"a","title":"A","file":"a.md"},{"name":"a","title":"B","file":"a.md"}]"#;
