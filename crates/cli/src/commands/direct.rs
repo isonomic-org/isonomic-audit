@@ -179,7 +179,10 @@ pub fn run(o: Options) -> Result<i32> {
     } else {
         out.duration_limit_reached.map(|d| format!("the duration limit ({}s)", d.as_secs()))
     };
-    if let Some(why) = stopped.filter(|_| out.analysis_count < resolved.file_paths.len()) {
+    // A stop between a file's passes fails its batch without leaving the
+    // file out of the default pass; it is still a budget stop.
+    let cut_short = out.analysis_count < resolved.file_paths.len() || out.error_batch_count > 0;
+    if let Some(why) = stopped.filter(|_| cut_short) {
         eprintln!();
         eprintln!("{}Stopped at {why} before every file was investigated — exiting 1.{r}", RED());
         return Ok(1);

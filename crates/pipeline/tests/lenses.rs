@@ -4,23 +4,28 @@
 //! Lens passes in `process` (spec 5.10, section 9 "lenses"): selection by
 //! tech and by the lenses setting, the lens name in `modelConfig`, lens
 //! runs that add findings without losing any, failures and budget stops
-//! between passes, and duplicates across lenses ending as duplicate
-//! verdicts.
+//! between passes, a failed pass retried under the same reinvestigate
+//! marker, a takeover during a pass, and duplicates across lenses ending
+//! as duplicate verdicts.
 
 mod common;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
-use common::{Fixture, setup};
+use common::{Fixture, empty_results, setup};
 use isonomic_audit_agent::prompt::Lens;
-use isonomic_audit_core::Num;
 use isonomic_audit_core::config::LensScope;
 use isonomic_audit_core::registry::{
     BatchMeta, InvestigateError, InvestigateOutput, InvestigateParams, InvestigateResult,
     RevalidateOutput, RevalidateVerdict,
 };
 use isonomic_audit_core::types::{FileStatus, Finding, Verdict};
-use isonomic_audit_pipeline::{ProcessParams, RevalidateOptions, process, revalidate};
+use isonomic_audit_core::{FileRecord, Num};
+use isonomic_audit_pipeline::{
+    ProcessParams, Reinvestigate, RevalidateOptions, process, revalidate,
+};
 use isonomic_audit_scanner::tech::{DetectedTech, write_tech_json};
 use isonomic_audit_testkit::stub::{StubInvestigator, stub_finding};
 
@@ -278,4 +283,75 @@ async fn duplicates_across_lenses_end_as_duplicate_verdicts() {
     let dupe = rec.findings[1].revalidation.as_ref().unwrap();
     assert_eq!(dupe.verdict, Verdict::Duplicate);
     assert_eq!(dupe.duplicate_of, rec.findings[0].finding_id);
+}
+
+#[tokio::test]
+async fn a_failed_lens_pass_is_retried_under_the_same_marker() {
+    let fx = setup(&["a.ts"]);
+    fx.add(&["a.ts"]);
+    let stub = Arc::new(StubInvestigator::new().with_investigate(|p| {
+        if p.config.contains_key("lens") {
+            return Err(InvestigateError::Failed("lens broke".into()));
+        }
+        lens_findings(p)
+    }));
+    let mut p = params(&fx, &stub, LensScope::All);
+    p.reinvestigate = Reinvestigate::Marker(7);
+    let out = process(p).await.unwrap();
+    assert_eq!(out.error_batch_count, 1);
+    let rec = fx.read("a.ts");
+    assert_eq!(rec.status, FileStatus::Error);
+    assert!(rec.analysis_history.iter().all(|h| h.reinvestigate_marker.is_none()));
+
+    let stub = Arc::new(StubInvestigator::new().with_investigate(lens_findings));
+    let mut p = params(&fx, &stub, LensScope::All);
+    p.reinvestigate = Reinvestigate::Marker(7);
+    process(p).await.unwrap();
+    assert_eq!(passes(&stub), [pair("", "a.ts"), pair("any", "a.ts")]);
+    let rec = fx.read("a.ts");
+    assert_eq!(rec.status, FileStatus::Analyzed);
+    let marked = rec.analysis_history.iter().filter(|h| h.reinvestigate_marker.is_some()).count();
+    assert_eq!(marked, 2, "both passes of the finished run carry the marker");
+
+    // Done in wave 7 now: the same marker takes nothing.
+    let stub = Arc::new(StubInvestigator::new().with_investigate(lens_findings));
+    let mut p = params(&fx, &stub, LensScope::All);
+    p.reinvestigate = Reinvestigate::Marker(7);
+    process(p).await.unwrap();
+    assert!(passes(&stub).is_empty());
+}
+
+/// Another run takes `a.ts` over while the first pass runs.
+async fn taken_over(scope: LensScope) -> (FileRecord, usize) {
+    let fx = setup(&["a.ts"]);
+    fx.add(&["a.ts"]);
+    let (store, pid) = (fx.store.clone(), fx.pid.clone());
+    let n = Arc::new(AtomicUsize::new(0));
+    let stub = Arc::new(StubInvestigator::new().with_investigate_async(move |batch, _| {
+        let (store, pid, n) = (store.clone(), pid.clone(), n.clone());
+        Box::pin(async move {
+            if n.fetch_add(1, Ordering::SeqCst) == 0 {
+                let mut r = store.read_file_record(&pid, "a.ts").unwrap().unwrap();
+                r.locked_by_run_id = Some("20260101000000-00000000000f00d0".into());
+                store.write_file_record(&r).unwrap();
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            Ok(empty_results(&batch, BatchMeta::default()))
+        })
+    }));
+    let mut p = params(&fx, &stub, scope);
+    p.heartbeat = Duration::from_millis(20);
+    process(p).await.unwrap();
+    let calls = stub.investigate_calls.lock().unwrap().len();
+    (fx.read("a.ts"), calls)
+}
+
+#[tokio::test]
+async fn a_takeover_during_a_pass_ends_the_same_with_or_without_lenses() {
+    let (none, none_calls) = taken_over(LensScope::None).await;
+    let (all, all_calls) = taken_over(LensScope::All).await;
+    assert_eq!((none_calls, all_calls), (1, 1), "a taken-over file gets no lens pass");
+    assert_eq!(none.status, all.status);
+    assert_eq!(none.locked_by_run_id, all.locked_by_run_id);
+    assert_ne!(all.status, FileStatus::Processing, "not left claimed by this run");
 }

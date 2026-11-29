@@ -12,7 +12,8 @@ Newest first.
   to revalidation's duplicate verdict.
 - `[process] lenses` and `process --lenses` (`none`, `changed`, `all`).
   Default: `changed` over a diff, `all` in a full run, `none` over listed
-  files. `changed` is the direct-mode file list.
+  files. `changed` is the direct-mode file list, so in direct mode it
+  selects what `all` does.
 - The built-in catalog (`crates/agent/prompts/lenses/catalog.json`) is
   empty; the Solidity and Rust lens sets come with #38 and #39.
 - Tests: `crates/pipeline/tests/lenses.rs`, the lens prompt snapshots in

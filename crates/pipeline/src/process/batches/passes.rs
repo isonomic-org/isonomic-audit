@@ -12,7 +12,13 @@
 //! A file with lens passes to come stays claimed (`processing`) until its
 //! last pass; it is then marked `analyzed`. A pass that fails, or a run
 //! stopped between passes, fails the batch and its unfinished files are
-//! marked `error`, findings kept, so the next run takes them again.
+//! marked `error`, findings kept, so the next run takes them again. The
+//! `--reinvestigate N` marker goes on a file's entries only once its last
+//! pass is done, so a file whose passes did not all finish is taken again
+//! by a run with the same marker.
+//!
+//! A file another run takes over while a pass runs is finished at once,
+//! as without lenses, and gets no further pass.
 
 use std::collections::HashSet;
 
@@ -89,8 +95,9 @@ impl Shared<'_> {
     }
 
     /// Merges one pass's results for the files in `wanted` into the
-    /// batch's records and writes them. A file in `open` stays claimed;
-    /// the others are finished.
+    /// batch's records and writes them. A file in `open` stays claimed
+    /// unless another run has taken it over; the others are finished.
+    /// Returns how many files were written.
     fn merge(
         &self,
         batch: &mut [FileRecord],
@@ -98,7 +105,7 @@ impl Shared<'_> {
         config: &Map<String, Value>,
         wanted: &HashSet<String>,
         open: &HashSet<String>,
-    ) -> Result<(), BatchError> {
+    ) -> Result<usize, BatchError> {
         let p = self.p;
         let meta = &out.meta;
         {
@@ -121,11 +128,7 @@ impl Shared<'_> {
             cache_creation_input_tokens: Num(u.cache_creation_input_tokens.get() / n),
             extra: u.extra.clone(),
         });
-        let marker = match p.reinvestigate {
-            Reinvestigate::Marker(m) => Some(Num::from(m)),
-            _ => None,
-        };
-
+        let mut written = 0;
         for res in out.results.iter().filter(|r| wanted.contains(&r.file_path)) {
             let Some(record) = batch.iter_mut().find(|r| r.file_path == res.file_path) else {
                 continue;
@@ -146,21 +149,33 @@ impl Shared<'_> {
                 cost_usd: meta.cost_usd.map(|c| Num(c / n)),
                 usage: usage.clone(),
                 refusal: meta.refusal.clone(),
-                reinvestigate_marker: marker,
+                // Set by `finish`, once the file's last pass is done.
+                reinvestigate_marker: None,
                 extra: Default::default(),
             });
-            if open.contains(&record.file_path) {
+            if open.contains(&record.file_path) && !self.is_lost(&record.file_path) {
                 self.write(record).map_err(BatchError::Store)?;
             } else {
                 self.finish(record)?;
             }
+            written += 1;
             lock(&self.t).findings += added; // net-new only
         }
-        Ok(())
+        Ok(written)
     }
 
-    /// Marks a file analyzed, runs the enrich hook, and writes it.
+    /// Marks a file analyzed, puts the reinvestigate marker on this run's
+    /// entries for it, runs the enrich hook, and writes it.
     fn finish(&self, record: &mut FileRecord) -> Result<(), BatchError> {
+        if let Reinvestigate::Marker(m) = self.p.reinvestigate {
+            for h in record.analysis_history.iter_mut().filter(|h| {
+                h.run_id == self.run_id
+                    && h.phase == Some(AnalysisPhase::Process)
+                    && h.reinvestigate_marker.is_none()
+            }) {
+                h.reinvestigate_marker = Some(Num::from(m));
+            }
+        }
         record.status = FileStatus::Analyzed;
         record.locked_by_run_id = None;
         record.locked_at = None;
@@ -200,9 +215,9 @@ impl Shared<'_> {
         let open: HashSet<String> = plan.iter().flat_map(|(_, f)| f.iter().cloned()).collect();
         let out = self.call(batch, self.prompts.build(batch), self.config.clone(), i).await?;
         let all: HashSet<String> = batch.iter().map(|r| r.file_path.clone()).collect();
-        self.merge(batch, &out, &self.config, &all, &open)?;
+        let written = self.merge(batch, &out, &self.config, &all, &open)?;
+        lock(&self.t).analyses += written;
         self.release_missing(batch, &out, &all)?;
-        lock(&self.t).analyses += out.results.iter().filter(|r| all.contains(&r.file_path)).count();
         let mut reported: usize = out.results.iter().map(|r| r.findings.len()).sum();
 
         for (lens, files) in &plan {
@@ -226,12 +241,11 @@ impl Shared<'_> {
             let prompt = lens_prompt(&self.prompts.build(&sub), lens);
             let out = self.call(&sub, prompt, config.clone(), i).await?;
             let wanted: HashSet<String> = sub.iter().map(|r| r.file_path.clone()).collect();
-            self.merge(batch, &out, &config, &wanted, &open)?;
+            let written = self.merge(batch, &out, &config, &wanted, &open)?;
+            lock(&self.t).lens_passes += written;
             self.release_missing(batch, &out, &wanted)?;
             let got = out.results.iter().filter(|r| wanted.contains(&r.file_path));
-            let (files, found) = got.fold((0, 0), |(n, f), r| (n + 1, f + r.findings.len()));
-            lock(&self.t).lens_passes += files;
-            reported += found;
+            reported += got.map(|r| r.findings.len()).sum::<usize>();
         }
 
         for record in batch.iter_mut() {
