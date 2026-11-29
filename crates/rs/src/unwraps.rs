@@ -272,6 +272,9 @@ struct Checks {
     tests: HashSet<(Test, String)>,
     /// Locals known to hold a value.
     checked: HashSet<String>,
+    /// Every name a halting test in `tests` makes is in `checked`, so a
+    /// further exit adds nothing. A body can have an exit on every line.
+    settled: bool,
     bounds: HashMap<String, Bound>,
     hits: Hits,
 }
@@ -283,6 +286,7 @@ impl Checks {
             fallible,
             tests: HashSet::new(),
             checked: HashSet::new(),
+            settled: true,
             bounds: HashMap::new(),
             hits,
         }
@@ -367,6 +371,10 @@ impl Checks {
 
     /// A branch that tested for no value ends here, so there is one.
     fn halted(&mut self) {
+        if self.settled {
+            return;
+        }
+        self.settled = true;
         let proven: Vec<String> =
             self.tests.iter().filter(|(t, _)| t.halts()).map(|(_, n)| n.clone()).collect();
         self.checked.extend(proven);
@@ -379,6 +387,7 @@ impl Checks {
         self.learn(condition);
         let found = tests(condition);
         for (test, name) in &found {
+            self.settled &= !test.halts();
             self.tests.insert((*test, name.clone()));
             if test.holds() {
                 self.checked.insert(name.clone());
@@ -387,7 +396,8 @@ impl Checks {
         self.visit_block(then);
         for (test, name) in &found {
             if test.holds() {
-                self.checked.remove(name);
+                // It may be one an outer branch proved.
+                self.settled &= !self.checked.remove(name);
             }
             self.tests.remove(&(*test, name.clone()));
         }

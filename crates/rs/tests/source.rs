@@ -69,6 +69,26 @@ fn unwrap_is_reported_unless_the_receiver_is_known_to_hold_a_value() {
 }
 
 #[test]
+fn many_exits_under_many_tests_cost_little() {
+    // Each `?` under the `if` proves every name it tests; the names are
+    // taken once, not again at each `?`.
+    let (n, exits) = (500, 100_000);
+    let names: Vec<String> = (0..n).map(|i| format!("x{i}")).collect();
+    let condition: Vec<String> = names.iter().map(|x| format!("{x}.is_none()")).collect();
+    let params: Vec<String> = names.iter().map(|x| format!("{x}: Option<u8>")).collect();
+    let source = format!(
+        "fn f({}) -> Option<u8> {{\n    if {} {{\n{}    }}\n    Some(x0.unwrap() + x{}.unwrap())\n}}\n",
+        params.join(", "),
+        condition.join(" || "),
+        "        g()?;\n".repeat(exits),
+        n - 1,
+    );
+    let started = std::time::Instant::now();
+    assert!(found(&source).is_empty());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+}
+
+#[test]
 fn expect_is_reported_where_the_function_can_return_an_error() {
     assert_eq!(
         found("fn f(x: Option<u8>) -> Result<u8, ()> { Ok(x.expect(\"x\")) }"),

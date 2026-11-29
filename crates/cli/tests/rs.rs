@@ -82,3 +82,35 @@ fn a_file_that_ends_its_run_costs_only_itself() {
     assert!(slugs(&repo, "src/lib.rs").contains(&"rs-unsafe-unwrap".to_owned()), "{s}");
     assert_eq!(slugs(&repo, "src/before.rs"), ["rs-unsafe-unwrap"], "{s}");
 }
+
+#[test]
+fn a_worker_that_runs_out_of_time_keeps_what_it_answered() {
+    use isonomic_audit_core::registry::ProjectAnalyzer;
+    use isonomic_audit_rs::analyzer::RsAnalyzer;
+    use std::time::{Duration, Instant};
+
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "src/before.rs", SIGNER);
+    // Some seconds of work for the worker, near the largest file read.
+    let line = "    let _ = a.b(c)[d] + e * (f / g) ^ h;\n";
+    write(d.path(), "src/slow.rs", &format!("fn f() {{\n{}}}\n", line.repeat(95_000)));
+    write(d.path(), "src/after.rs", SIGNER);
+    let worker = PathBuf::from(env!("CARGO_BIN_EXE_isonomic-audit"));
+    let analyzer =
+        RsAnalyzer::default().with_worker(Some(worker)).with_time_budget(Duration::from_secs(1));
+    let files: Vec<PathBuf> =
+        ["src/before.rs", "src/slow.rs", "src/after.rs"].iter().map(PathBuf::from).collect();
+    let started = Instant::now();
+    let found: Vec<String> = analyzer
+        .analyze(d.path(), &files)
+        .into_iter()
+        .map(|(path, c)| format!("{}:{} {}", path.display(), c.line_numbers[0], c.vuln_slug))
+        .collect();
+    assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+    assert_eq!(found, ["src/before.rs:2 rs-unsafe-unwrap"]);
+    assert_eq!(
+        analyzer.notes(),
+        ["2 Rust file(s) were not reached in the time allowed and were not analysed: \
+          src/slow.rs, src/after.rs"]
+    );
+}

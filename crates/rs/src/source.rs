@@ -130,6 +130,33 @@ fn first_line(mut expr: &syn::Expr) -> u32 {
             Tuple(e) if e.attrs.is_empty() => return line(e.paren_token.span.open().start()),
             Array(e) if e.attrs.is_empty() => return line(e.bracket_token.span.open().start()),
             Return(e) if e.attrs.is_empty() => return line(e.return_token.span.start()),
+            Await(e) if e.attrs.is_empty() => &e.base,
+            Range(e) if e.attrs.is_empty() => match &e.start {
+                Some(start) => start,
+                None => return line(e.limits.span().start()),
+            },
+            Unary(e) if e.attrs.is_empty() => return line(e.op.span().start()),
+            Closure(e) if e.attrs.is_empty() => {
+                let first = e
+                    .lifetimes
+                    .as_ref()
+                    .map(|l| l.for_token.span)
+                    .or(e.constness.as_ref().map(|t| t.span))
+                    .or(e.movability.as_ref().map(|t| t.span))
+                    .or(e.asyncness.as_ref().map(|t| t.span))
+                    .or(e.capture.as_ref().map(|t| t.span))
+                    .unwrap_or(e.or1_token.spans[0]);
+                return line(first.start());
+            }
+            Path(e) if e.attrs.is_empty() => {
+                let first = match (&e.qself, &e.path.leading_colon, e.path.segments.first()) {
+                    (Some(qself), _, _) => qself.lt_token.span,
+                    (None, Some(colon), _) => colon.spans[0],
+                    (None, None, Some(segment)) => segment.ident.span(),
+                    (None, None, None) => return line(e.span().start()),
+                };
+                return line(first.start());
+            }
             other => return line(other.span().start()),
         }
     }
@@ -164,6 +191,13 @@ fn last_line(mut expr: &syn::Expr) -> u32 {
             Try(e) => return line(e.question_token.span.end()),
             Lit(e) => return line(e.lit.span().end()),
             Field(e) => return line(e.member.span().end()),
+            // The type alone, not the expression cast.
+            Cast(e) => return line(e.ty.span().end()),
+            Await(e) => return line(e.await_token.span.end()),
+            Range(e) => match &e.end {
+                Some(end) => end,
+                None => return line(e.limits.span().end()),
+            },
             other => return line(other.span().end()),
         }
     }
@@ -432,5 +466,47 @@ impl<'ast> Visit<'ast> for Walk {
     fn visit_item_macro(&mut self, m: &'ast syn::ItemMacro) {
         self.mac(&m.mac, false);
         visit::visit_item_macro(self, m);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The walk down the sides finds the lines asking for the whole span
+    /// would.
+    #[test]
+    fn an_expressions_lines_are_found_down_its_sides() {
+        let cases = [
+            // On the left.
+            "-a\n    .b\n    ^ c",
+            "!g(\n    1,\n) ^ c",
+            "*a ^\n    b",
+            "g()\n    .await\n    ^ c",
+            "move |x|\n    x\n    + 1",
+            "async move || {\n    1\n}",
+            "|| 1 ^\n    2",
+            "a..\n    b",
+            "..\n    b",
+            "a..=\n    b",
+            "a\n    ..",
+            "std::mem::take\n    (a)",
+            "::std::mem::take\n    (a)",
+            "<T as Default>::default\n    ()",
+            "a\n    ^ b",
+            // On the right.
+            "a ^ b\n    as\n    u8",
+            "a ^ b as\n    Vec<\n        u8,\n    >",
+            "a ^ g()\n    .await",
+            "a = b..\n    c",
+            "a = ..",
+            "a = b\n    ..",
+        ];
+        for case in cases {
+            let expr: syn::Expr = syn::parse_str(case).unwrap();
+            let span = expr.span();
+            let whole = (span.start().line as u32, span.end().line as u32);
+            assert_eq!((first_line(&expr), last_line(&expr)), whole, "{case}");
+        }
     }
 }

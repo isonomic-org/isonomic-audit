@@ -12,8 +12,8 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 /// A regular file's bytes, if there are at most `cap` of them.
@@ -56,11 +56,20 @@ pub struct Outcome {
     pub output: Vec<u8>,
 }
 
+/// How long the output may stay open once a run has ended before what
+/// holds it is stopped, and again before it is given up on.
+const GRACE: Duration = Duration::from_millis(200);
+
 /// Runs `executable argument` with `input` on its standard input, for at
 /// most `time_limit`, and keeps what it writes to standard output, up to
 /// `max_output` bytes; a run that writes more is stopped. `None` when it
 /// could not be started. Its standard error is dropped: what a dying run
 /// prints may quote the file it died on.
+///
+/// On Unix the run has a process group of its own, and a process it
+/// started that still holds the output when it ends is stopped with that
+/// group. One that left the group and holds the output past [`GRACE`] is
+/// left to itself, and the run returns what was written by then.
 pub fn run(
     executable: &Path,
     argument: &str,
@@ -68,28 +77,46 @@ pub fn run(
     time_limit: Duration,
     max_output: u64,
 ) -> Option<Outcome> {
-    let mut child = Command::new(executable)
-        .arg(argument)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+    let mut command = Command::new(executable);
+    command.arg(argument).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn().ok()?;
+    let group = child.id();
     let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        stop_group(group);
         let _ = child.kill();
         let _ = child.wait();
         return None;
     };
-    let writer = std::thread::spawn(move || stdin.write_all(&input));
-    // Returning drops the pipe, so a run that writes on finds it closed.
+    // Neither thread is waited for past the run: a process the run
+    // started can hold either pipe open.
+    std::thread::spawn(move || stdin.write_all(&input));
     let over = Arc::new(AtomicBool::new(false));
-    let reader = std::thread::spawn({
-        let over = over.clone();
+    let output = Arc::new(Mutex::new(Vec::new()));
+    let (done, finished) = mpsc::channel::<()>();
+    std::thread::spawn({
+        let (over, output) = (over.clone(), output.clone());
         move || {
-            let mut output = Vec::new();
-            let _ = stdout.take(max_output + 1).read_to_end(&mut output);
-            over.store(output.len() as u64 > max_output, Ordering::Relaxed);
-            output
+            // Returning drops the pipe, so a run that writes on finds it
+            // closed.
+            let mut stdout = stdout.take(max_output + 1);
+            let mut buffer = vec![0; 64 * 1024];
+            loop {
+                match stdout.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let mut output = output.lock().unwrap_or_else(|e| e.into_inner());
+                        output.extend_from_slice(&buffer[..n]);
+                        if output.len() as u64 > max_output {
+                            over.store(true, Ordering::Relaxed);
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+            let _ = done.send(());
         }
     });
 
@@ -99,25 +126,48 @@ pub fn run(
             Ok(Some(status)) => break status.code(),
             Ok(None) if Instant::now() < deadline => {
                 if over.load(Ordering::Relaxed) {
+                    stop_group(group);
                     let _ = child.kill();
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
             _ => {
+                stop_group(group);
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
             }
         }
     };
-    let _ = writer.join();
-    let mut output = reader.join().unwrap_or_default();
+    // The output ends when the last process holding it does.
+    if finished.recv_timeout(GRACE).is_err() {
+        stop_group(group);
+        let _ = finished.recv_timeout(GRACE);
+    }
+    let mut output = std::mem::take(&mut *output.lock().unwrap_or_else(|e| e.into_inner()));
     if output.len() as u64 > max_output {
         output.truncate(max_output as usize);
         status = None;
     }
     Some(Outcome { status, output })
 }
+
+/// Stops every process left in the run's group, which is named by the
+/// run's own process id. The workspace makes no system call of its own,
+/// so this asks the system's `kill`.
+#[cfg(unix)]
+fn stop_group(group: u32) {
+    let _ = Command::new("kill")
+        .args(["-s", "KILL", "--", &format!("-{group}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Elsewhere a run is one process, stopped as one.
+#[cfg(not(unix))]
+fn stop_group(_: u32) {}
 
 /// [`run`], for a caller that wants the output of a run that ended well
 /// and nothing otherwise: its exit status and standard output. `None` when
@@ -182,5 +232,33 @@ mod tests {
             Outcome { status: None, output: b"1234567123".to_vec() }
         );
         assert!(started.elapsed() < Duration::from_secs(4), "stopped when it wrote too much");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_the_run_started_does_not_keep_it_open() {
+        let sh = Path::new("/bin/sh");
+        let partial = |script: &str, limit: u64| {
+            let started = Instant::now();
+            let outcome =
+                run(sh, "-s", script.as_bytes().to_vec(), Duration::from_millis(limit), 10)
+                    .unwrap();
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "{script}: {:?}",
+                started.elapsed()
+            );
+            outcome
+        };
+        // It ends, and leaves one behind that holds the output.
+        assert_eq!(
+            partial("printf one; sleep 30 & exit 3", 20_000),
+            Outcome { status: Some(3), output: b"one".to_vec() }
+        );
+        // It is stopped at its time limit while one it started waits.
+        assert_eq!(
+            partial("printf one; sleep 30 & wait", 300),
+            Outcome { status: None, output: b"one".to_vec() }
+        );
     }
 }

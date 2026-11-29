@@ -7,6 +7,7 @@
 //! The process answers file by file, one line each, so what it finished
 //! before a file ended it is kept.
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -72,7 +73,7 @@ fn is_source(rel: &Path) -> bool {
 /// is the nearest directory above the file with a `Cargo.toml`, so
 /// `src/examples/` is not one, nor is a package that lives under
 /// `examples/`.
-fn beside_package(root: &Path, rel: &Path) -> bool {
+fn beside_package(root: &Path, rel: &Path, memo: &mut Memo) -> bool {
     let Some(package) =
         rel.ancestors().skip(1).find(|dir| root.join(dir).join("Cargo.toml").exists())
     else {
@@ -80,10 +81,26 @@ fn beside_package(root: &Path, rel: &Path) -> bool {
     };
     let top = rel.strip_prefix(package).ok().and_then(|inner| inner.components().next());
     let Some(name) = top.and_then(|c| c.as_os_str().to_str()) else { return false };
-    matches!(name, "tests" | "benches" | "examples")
-        && rel.strip_prefix(package).is_ok_and(|inner| inner.components().count() > 1)
-        && text(root, &package.join("Cargo.toml"))
+    if !(matches!(name, "tests" | "benches" | "examples")
+        && rel.strip_prefix(package).is_ok_and(|inner| inner.components().count() > 1))
+    {
+        return false;
+    }
+    // A package's manifest is read once, however many files it has there.
+    *memo.left_out.entry((package.to_owned(), name.to_owned())).or_insert_with(|| {
+        text(root, &package.join("Cargo.toml"))
             .is_some_and(|manifest| manifest::leaves_out(&manifest, name))
+    })
+}
+
+/// What one process keeps from file to file.
+#[derive(Default)]
+pub struct Memo {
+    /// The advisory database, read at the first `Cargo.lock`.
+    advisories: Option<manifest::Advisories>,
+    /// Whether a package, by its directory, leaves out its `tests`,
+    /// `benches` or `examples`.
+    left_out: HashMap<(PathBuf, String), bool>,
 }
 
 fn text(root: &Path, rel: &Path) -> Option<String> {
@@ -100,11 +117,7 @@ fn in_workspace(root: &Path, rel: &Path) -> bool {
 }
 
 /// One file, in this process.
-pub fn answer(
-    request: &Request,
-    rel: &Path,
-    advisories: &mut Option<manifest::Advisories>,
-) -> Answer {
+pub fn answer(request: &Request, rel: &Path, memo: &mut Memo) -> Answer {
     let root = &request.root;
     let name = rel.file_name().and_then(|n| n.to_str()).unwrap_or_default();
     // A file that is not there is unread too; `wanted` chose them all.
@@ -120,12 +133,12 @@ pub fn answer(
         let (hits, capped) = match &request.advisory_db {
             Some(database) => manifest::known_vulnerabilities(
                 &text,
-                advisories.get_or_insert_with(|| manifest::advisories(database)),
+                memo.advisories.get_or_insert_with(|| manifest::advisories(database)),
             ),
             None => (Vec::new(), false),
         };
         Answer { hits, capped, ..Answer::default() }
-    } else if is_source(rel) && beside_package(root, rel) {
+    } else if is_source(rel) && beside_package(root, rel, memo) {
         Answer { left_out: true, ..Answer::default() }
     } else if is_source(rel) {
         match source::check(&text) {
@@ -145,9 +158,9 @@ pub fn serve() -> i32 {
     let request: Option<Request> = serde_json::from_reader(std::io::stdin().lock()).ok();
     let Some(request) = request else { return 2 };
     let mut out = std::io::stdout().lock();
-    let mut advisories = None;
+    let mut memo = Memo::default();
     for rel in &request.files {
-        let Ok(mut line) = serde_json::to_vec(&answer(&request, rel, &mut advisories)) else {
+        let Ok(mut line) = serde_json::to_vec(&answer(&request, rel, &mut memo)) else {
             return 2;
         };
         line.push(b'\n');
@@ -173,4 +186,32 @@ pub fn request(executable: &Path, request: &Request, time_limit: Duration) -> Op
         .take(request.files.len())
         .collect();
     Some(answers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_packages_manifest_is_read_once() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("tests")).unwrap();
+        std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"a\"\n").unwrap();
+        for name in ["a.rs", "b.rs"] {
+            std::fs::write(root.join("tests").join(name), "fn f() {}\n").unwrap();
+        }
+        let request = Request { root: root.clone(), files: Vec::new(), advisory_db: None };
+        let mut memo = Memo::default();
+        assert!(answer(&request, Path::new("tests/a.rs"), &mut memo).left_out);
+        // A manifest that now builds its library from `tests` is not read
+        // again by the same process.
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"a\"\n[lib]\npath = \"tests/lib.rs\"\n",
+        )
+        .unwrap();
+        assert!(answer(&request, Path::new("tests/b.rs"), &mut memo).left_out);
+        assert!(!answer(&request, Path::new("tests/b.rs"), &mut Memo::default()).left_out);
+    }
 }
