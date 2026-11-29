@@ -39,6 +39,24 @@ pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
         None => isonomic_audit_sol::analyzer::SolAnalyzer::default(),
     }
     .with_worker(std::env::current_exe().ok());
+    let sol_config = config.map(|c| &c.sol);
+    let sol = match sol_config.and_then(|c| c.time_budget_seconds) {
+        Some(0) => {
+            return Err(anyhow::anyhow!(
+                "[sol] timeBudgetSeconds must be at least 1; to skip Solidity linting, \
+                 exclude the `sol` analyzer in [matchers]"
+            ));
+        }
+        Some(seconds) => sol.with_time_budget(std::time::Duration::from_secs(seconds)),
+        None => sol,
+    };
+    let sol = match sol_config.and_then(|c| c.memory_limit_mib) {
+        Some(mib) => sol.with_limits(isonomic_audit_sol::worker::Limits {
+            memory: (mib > 0).then(|| mib.saturating_mul(1024 * 1024)),
+            ..Default::default()
+        }),
+        None => sol,
+    };
     let rs =
         isonomic_audit_rs::analyzer::RsAnalyzer::new().with_worker(std::env::current_exe().ok());
     let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol), Arc::new(rs)];

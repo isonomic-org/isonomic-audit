@@ -2,6 +2,23 @@
 
 Newest first.
 
+## 2026-11-29: Solidity scan bounds (issue #51, items 1, 3, 4 and 5)
+
+- A lint run that cannot be started fails the scan (`ProjectAnalyzer::error`,
+  `ScanError::Analyzer`, `stats.analyzerErrors`) instead of naming the
+  files as not linted.
+- A scan-wide time budget for the Solidity analysis, 600 s by default
+  (`[sol] timeBudgetSeconds`); files not reached are named in the notes. A
+  run that times out or goes over its memory limit is halved, and a single
+  file that does is not run again, so no file times out on its own twice.
+  `timeBudgetSeconds = 0` is refused. A file over the memory limit gets a
+  note of its own.
+- The worker ends when its parent is gone (Unix) and when it holds more
+  than its memory limit, 4 GiB by default (`[sol] memoryLimitMib`, Linux).
+- Tests: `crates/sol/tests/limits.rs`, `crates/cli/tests/sol_worker.rs`,
+  and the scan error in `crates/scanner/tests/analyzers.rs`. Item 2 (the
+  gate for files not linted in full) waits on the owner.
+
 ## 2026-11-29: Track B2, fifth ports
 
 - `crates/sol/src/c3/`: nine of the eleven C3 detectors that C2 covers in
