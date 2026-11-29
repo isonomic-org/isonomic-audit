@@ -5,8 +5,8 @@
 //! `testdata/` is linted with the flags its first line names, and the
 //! rendered diagnostics are compared with the `.stderr` file beside it (no
 //! file means no output), after the same normalisation C2's runner applies.
-//! The two C3 ports that fire on C2's test contracts, both on the
-//! pragma, are left out.
+//! The C3 ports that fire on C2's test contracts (two on the pragma,
+//! state-change-without-event and dead-code) are left out.
 
 use std::path::{Path, PathBuf};
 
@@ -83,8 +83,14 @@ fn test_contracts_reproduce_the_expected_output() {
         let mut options = Options::new(testdata.clone());
         options.ui_testing = true;
         options.only = flags.only;
-        options.exclude =
-            vec!["push-zero-opcode".to_owned(), "unspecific-solidity-pragma".to_owned()];
+        options.exclude = [
+            "push-zero-opcode",
+            "unspecific-solidity-pragma",
+            "state-change-without-event",
+            "dead-code",
+        ]
+        .map(str::to_owned)
+        .to_vec();
         if flags.severity.is_some() {
             options.severity = flags.severity;
         }

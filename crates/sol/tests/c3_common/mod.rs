@@ -32,3 +32,37 @@ pub fn instances(json: &[u8], root: &std::path::Path, id: &str) -> Vec<(String, 
     out.sort();
     out
 }
+
+/// Review cases: (file name, source, lint ID, lines where C3 reports).
+#[allow(dead_code)]
+pub type Case<'a> = (&'a str, &'a str, &'a str, &'a [u64]);
+
+/// Writes each review case to `dir` and lints it as a scan lints it (the
+/// syntax-level lints when the run fails), then checks the lint's lines.
+/// Only the review tests use it.
+#[allow(dead_code)]
+pub fn check(dir: &std::path::Path, cases: &[Case<'_>]) {
+    use isonomic_audit_sol::host::config::lint::Severity;
+    use isonomic_audit_sol::run::{Options, lint, lint_syntax};
+
+    std::fs::create_dir_all(dir).unwrap();
+    let root = dir.canonicalize().unwrap();
+    let mut failures = Vec::new();
+    for (name, source, id, want) in cases {
+        let file = dir.join(name);
+        std::fs::write(&file, source).unwrap();
+        let mut options = Options::new(root.clone());
+        options.severity = Some(vec![Severity::High, Severity::Med, Severity::Low, Severity::Info]);
+        let mut output = lint(std::slice::from_ref(&file), &options);
+        if output.error.is_some() {
+            output = lint_syntax(&[file], &options);
+        }
+        let got: Vec<u64> =
+            instances(&output.json, &root, id).into_iter().map(|(_, l)| l).collect();
+        if got != *want {
+            failures.push(format!("{id} on {name}: want {want:?}, got {got:?}"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

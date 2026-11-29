@@ -41,20 +41,25 @@ mod builtin_symbol_shadowing;
 mod centralization_risk;
 mod constant_function_changes_state;
 mod constant_function_contains_assembly;
+mod dead_code;
 mod dynamic_array_length_assignment;
+mod empty_require_revert;
 mod experimental_encoder;
 mod function_pointer_in_constructor;
 mod graph;
 mod incorrect_caret_operator;
 mod local_variable_shadowing;
 mod multiple_constructors;
+mod multiple_placeholders;
 mod nested_struct_in_mapping;
 mod out_of_order_retryable;
 mod pre_declared_local_variable_usage;
 mod push_zero_opcode;
+mod redundant_statement;
 mod reused_contract_name;
 mod selfdestruct;
 mod signed_integer_storage_array;
+mod state_change_without_event;
 mod state_variable_init_order;
 mod state_variable_shadowing;
 mod storage_array_memory_edit;
@@ -62,6 +67,7 @@ mod unchecked_send;
 mod unsafe_erc20_operation;
 mod unspecific_solidity_pragma;
 mod void_constructor;
+mod yul_return;
 
 register_lints!(
     block_timestamp_deadline: (BlockTimestampDeadline, early, (BLOCK_TIMESTAMP_DEADLINE));
@@ -71,23 +77,29 @@ register_lints!(
         (ConstantFunctionChangesState, late, (CONSTANT_FUNCTION_CHANGES_STATE));
     constant_function_contains_assembly:
         (ConstantFunctionContainsAssembly, late, (CONSTANT_FUNCTION_CONTAINS_ASSEMBLY));
+    dead_code: (DeadCode, project, (DEAD_CODE));
     dynamic_array_length_assignment:
         (DynamicArrayLengthAssignment, late, (DYNAMIC_ARRAY_LENGTH_ASSIGNMENT));
+    empty_require_revert: (EmptyRequireRevert, early, (EMPTY_REQUIRE_REVERT));
     experimental_encoder: (ExperimentalEncoder, early, (EXPERIMENTAL_ENCODER));
     function_pointer_in_constructor:
         (FunctionPointerInConstructor, early, (FUNCTION_POINTER_IN_CONSTRUCTOR));
     incorrect_caret_operator: (IncorrectCaretOperator, late, (INCORRECT_CARET_OPERATOR));
     local_variable_shadowing: (LocalVariableShadowing, late, (LOCAL_VARIABLE_SHADOWING));
     multiple_constructors: (MultipleConstructors, early, (MULTIPLE_CONSTRUCTORS));
+    multiple_placeholders: (MultiplePlaceholders, early, (MULTIPLE_PLACEHOLDERS));
     nested_struct_in_mapping: (NestedStructInMapping, late, (NESTED_STRUCT_IN_MAPPING));
     out_of_order_retryable: (OutOfOrderRetryable, project, (OUT_OF_ORDER_RETRYABLE));
     pre_declared_local_variable_usage:
         (PreDeclaredLocalVariableUsage, early, (PRE_DECLARED_LOCAL_VARIABLE_USAGE));
     push_zero_opcode: (PushZeroOpcode, early, (PUSH_ZERO_OPCODE));
+    redundant_statement: (RedundantStatement, early, (REDUNDANT_STATEMENT));
     reused_contract_name: (ReusedContractName, project, (REUSED_CONTRACT_NAME));
     selfdestruct: (Selfdestruct, early, (SELFDESTRUCT));
     signed_integer_storage_array:
         (SignedIntegerStorageArray, late, (SIGNED_INTEGER_STORAGE_ARRAY));
+    state_change_without_event:
+        (StateChangeWithoutEvent, project, (STATE_CHANGE_WITHOUT_EVENT));
     state_variable_init_order: (StateVariableInitOrder, late, (STATE_VARIABLE_INIT_ORDER));
     state_variable_shadowing: (StateVariableShadowing, early, (STATE_VARIABLE_SHADOWING));
     storage_array_memory_edit: (StorageArrayMemoryEdit, late, (STORAGE_ARRAY_MEMORY_EDIT));
@@ -96,6 +108,7 @@ register_lints!(
     unspecific_solidity_pragma:
         (UnspecificSolidityPragma, early, (UNSPECIFIC_SOLIDITY_PRAGMA));
     void_constructor: (VoidConstructor, late, (VOID_CONSTRUCTOR));
+    yul_return: (YulReturn, early, (YUL_RETURN));
 );
 
 pub(crate) use graph::{ContractGraph, Names, calls_in, entry_and_reachable, reachable};
@@ -106,15 +119,19 @@ pub const SYNTAX_LINTS: &[&str] = &[
     "block-timestamp-deadline",
     "builtin-symbol-shadowing",
     "centralization-risk",
+    "empty-require-revert",
     "experimental-encoder",
     "function-pointer-in-constructor",
     "multiple-constructors",
+    "multiple-placeholders",
     "pre-declared-local-variable-usage",
     "push-zero-opcode",
+    "redundant-statement",
     "selfdestruct",
     "state-variable-shadowing",
     "unsafe-erc20-operation",
     "unspecific-solidity-pragma",
+    "yul-return",
 ];
 
 /// C3's version test for detectors that only apply to old compilers

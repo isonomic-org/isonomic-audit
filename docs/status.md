@@ -2,6 +2,21 @@
 
 Newest first.
 
+## 2026-11-29: Track B2, fourth ports
+
+- `crates/sol/src/c3/`: six more of C3's detectors (control flow and
+  hygiene): yul-return, multiple-placeholders, state-change-without-event,
+  empty-require-revert, redundant-statement and dead-code. All six match
+  C3 on its test contracts.
+- multiple-placeholders builds a graph of the modifier body with the paths
+  of C3's control flow graph. state-change-without-event walks the
+  per-contract call graph and, like out-of-order-retryable, builds each
+  deployable contract's graph once per run; a review test lints sixty
+  deployable contracts sharing 300 entry points to hold that. dead-code
+  collects the functions names resolve to once per run.
+- yul-return reports only where the pragma allows a compiler whose AST
+  holds the Yul, 0.6 or later, as C3 sees it.
+
 ## 2026-11-29: Track B2, third ports
 
 - `crates/sol/src/c3/`: six more of C3's detectors (calls, tokens and

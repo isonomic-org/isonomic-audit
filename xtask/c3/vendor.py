@@ -88,6 +88,15 @@ CASES = {
     "out-of-order-retryable": [(["OutOfOrderRetryable.sol"], 2)],
     "selfdestruct": [(["UsingSelfdestruct.sol"], 1)],
     "centralization-risk": [(["AdminContract.sol"], 3)],
+    "yul-return": [(["YulReturn.sol"], 1)],
+    "multiple-placeholders": [(["MultiplePlaceholders.sol"], 3)],
+    "state-change-without-event": [(["StateVariablesChangesWithoutEvents.sol"], 8)],
+    "empty-require-revert": [
+        (["DeprecatedOZFunctions.sol"], 2),
+        (["UnusedError.sol"], 0),
+    ],
+    "redundant-statement": [(["RedundantStatements.sol"], 6)],
+    "dead-code": [(["DeadCode.sol"], 1)],
 }
 
 # (detector, contract as in CASES) -> lines that C3's unit test counts and
