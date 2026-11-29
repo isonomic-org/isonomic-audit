@@ -63,13 +63,47 @@ fn a_file_that_takes_too_long_is_timed_out_alone_once() {
     let notes = analyzer.notes();
     let slow = note(&notes, "took longer than the time limit").expect("a timed-out note");
     assert!(slow.starts_with("1 Solidity file(s)") && slow.ends_with("src/Slow.sol"), "{slow}");
-    // Once with the whole project, once alone; never halved down to it,
-    // nor tried again for the syntax-level lints.
+    // Halved down to it, 8, 4, 2 and 1 file(s), so log2 8 + 1 runs at the
+    // limit; timed out alone once, and not tried again for the
+    // syntax-level lints.
     let runs = requests(&d);
-    assert_eq!(runs.iter().filter(|r| r.contains("Slow.sol")).count(), 2, "{runs:?}");
-    assert_eq!(runs.len(), 1 + NAMES.len(), "{runs:?}");
+    assert_eq!(runs.iter().filter(|r| r.contains("Slow.sol")).count(), 4, "{runs:?}");
+    assert!(runs.iter().all(|r| !r.contains("\"syntax\":true")), "{runs:?}");
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(analyzer.error().is_none());
+}
+
+#[test]
+fn a_group_too_big_for_the_time_limit_is_halved_and_all_linted() {
+    // 250 ms a file: the whole project is over the 1.5 s limit, half of
+    // it is not.
+    let (d, root, files) = setup(
+        "n=$(printf '%s' \"$req\" | grep -o '[.]sol\"' | wc -l)\n\
+         exec sleep $(awk \"BEGIN{print $n * 0.25}\")",
+    );
+    let analyzer =
+        SolAnalyzer::default().with_worker(worker(&d)).with_limits(limits(1500, 1 << 20));
+    analyzer.analyze(&root, &files);
+    assert!(analyzer.notes().is_empty(), "every file is linted: {:?}", analyzer.notes());
+    // The project, then each half; more halving only on a loaded machine.
+    let runs = requests(&d);
+    assert!(runs.len() >= 3 && runs.len() < 2 * NAMES.len(), "{runs:?}");
+}
+
+#[test]
+fn a_file_over_the_memory_limit_is_named_for_it() {
+    // The worker's status for a run its watchdog ended for its memory.
+    let (d, root, files) = setup("exit 4");
+    let analyzer = SolAnalyzer::default()
+        .with_worker(worker(&d))
+        .with_limits(Limits { memory: Some(64 << 20), ..limits(5000, 1 << 20) });
+    analyzer.analyze(&root, &files[..2]);
+    let notes = analyzer.notes();
+    let over = note(&notes, "more than the memory limit").expect("{notes:?}");
+    assert!(over.starts_with("2 Solidity file(s)") && over.contains("(64 MiB)"), "{over}");
+    assert!(note(&notes, "could not be read").is_none(), "{notes:?}");
+    // No syntax-level retry: the whole pair, then each file.
+    assert_eq!(requests(&d).len(), 3);
 }
 
 #[test]
@@ -144,4 +178,13 @@ fn a_worker_that_cannot_be_started_is_an_error_not_a_note() {
     analyzer.analyze(&root, &files);
     assert!(analyzer.error().is_none());
     assert!(note(&analyzer.notes(), "could not be read or parsed").is_some());
+}
+
+#[test]
+fn a_budget_too_large_to_add_is_no_budget() {
+    let (d, root, files) = setup("exit 0");
+    let analyzer = SolAnalyzer::default().with_worker(worker(&d)).with_time_budget(Duration::MAX);
+    analyzer.analyze(&root, &files);
+    assert!(analyzer.notes().is_empty(), "{:?}", analyzer.notes());
+    assert_eq!(requests(&d).len(), 1);
 }

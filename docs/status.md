@@ -9,8 +9,10 @@ Newest first.
   files as not linted.
 - A scan-wide time budget for the Solidity analysis, 600 s by default
   (`[sol] timeBudgetSeconds`); files not reached are named in the notes. A
-  run that times out is taken up file by file, so no file times out on its
-  own twice.
+  run that times out or goes over its memory limit is halved, and a single
+  file that does is not run again, so no file times out on its own twice.
+  `timeBudgetSeconds = 0` is refused. A file over the memory limit gets a
+  note of its own.
 - The worker ends when its parent is gone (Unix) and when it holds more
   than its memory limit, 4 GiB by default (`[sol] memoryLimitMib`, Linux).
 - Tests: `crates/sol/tests/limits.rs`, `crates/cli/tests/sol_worker.rs`,

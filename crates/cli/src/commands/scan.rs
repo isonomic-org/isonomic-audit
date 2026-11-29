@@ -41,6 +41,12 @@ pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
     .with_worker(std::env::current_exe().ok());
     let sol_config = config.map(|c| &c.sol);
     let sol = match sol_config.and_then(|c| c.time_budget_seconds) {
+        Some(0) => {
+            return Err(anyhow::anyhow!(
+                "[sol] timeBudgetSeconds must be at least 1; to skip Solidity linting, \
+                 exclude the `sol` analyzer in [matchers]"
+            ));
+        }
         Some(seconds) => sol.with_time_budget(std::time::Duration::from_secs(seconds)),
         None => sol,
     };

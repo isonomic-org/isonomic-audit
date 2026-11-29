@@ -118,9 +118,11 @@ impl ProjectAnalyzer for SolAnalyzer {
         let mut runs = Runs {
             worker: self.worker.as_deref(),
             limits: self.limits,
-            deadline: Instant::now() + self.budget,
+            // A budget too large to add is no budget.
+            deadline: Instant::now().checked_add(self.budget),
             error: None,
             timed_out: Vec::new(),
+            over_memory: Vec::new(),
             unreached: Vec::new(),
         };
         if !self.severities.is_empty() {
@@ -154,6 +156,15 @@ impl ProjectAnalyzer for SolAnalyzer {
                 runs.timed_out.len(),
                 self.limits.time.as_secs(),
                 shown(&runs.timed_out.iter().collect::<Vec<_>>())
+            ));
+        }
+        if !runs.over_memory.is_empty() {
+            let mib = self.limits.memory.unwrap_or_default() / (1024 * 1024);
+            notes.push(format!(
+                "{} Solidity file(s) took more than the memory limit of one lint run \
+                 ({mib} MiB) and were not linted: {}",
+                runs.over_memory.len(),
+                shown(&runs.over_memory.iter().collect::<Vec<_>>())
             ));
         }
         if !runs.unreached.is_empty() && runs.error.is_none() {
@@ -203,13 +214,16 @@ fn shown(files: &[&PathBuf]) -> String {
 struct Runs<'a> {
     worker: Option<&'a Path>,
     limits: Limits,
-    deadline: Instant,
+    /// `None` is no budget.
+    deadline: Option<Instant>,
     /// Why a run could not be started, once one could not: no run is
     /// tried after it, and the scan fails.
     error: Option<String>,
     /// Files, by their listed names, that took a run's whole time limit
-    /// on their own, and files never run, over all projects.
+    /// or more than its memory limit on their own, and files never run,
+    /// over all projects.
     timed_out: Vec<PathBuf>,
+    over_memory: Vec<PathBuf>,
     unreached: Vec<PathBuf>,
 }
 
@@ -218,7 +232,8 @@ impl Runs<'_> {
     /// its own when there is a worker, else behind a panic guard; not run
     /// once the budget is spent or a run could not be started.
     fn run(&mut self, request: &Request) -> Ended {
-        let left = self.deadline.saturating_duration_since(Instant::now());
+        let left =
+            self.deadline.map_or(self.limits.time, |d| d.saturating_duration_since(Instant::now()));
         if self.error.is_some() || left.is_zero() {
             return Ended::NotReached;
         }
@@ -253,15 +268,18 @@ struct Results<'a> {
     /// Files that cannot be analysed in full on their own.
     partial: Vec<&'a PathBuf>,
     timed_out: Vec<&'a PathBuf>,
+    over_memory: Vec<&'a PathBuf>,
     unreached: Vec<&'a PathBuf>,
 }
 
 /// Lints the request's files together; when that fails, each half on its
 /// own, down to the single files that cannot be analysed in full. One file
 /// with a missing import stops a whole run, and running every file alone
-/// would read their common imports once per file. A run that times out is
-/// taken up file by file instead, so the file that takes the time is timed
-/// out on its own once, and not once at each halving.
+/// would read their common imports once per file. The same holds for a
+/// run that times out or goes over its memory limit, which may be the
+/// group's size and not one file: a single file that does is not run
+/// again, so it is timed out on its own once, and a slow file costs at
+/// most log2 N + 1 runs at the limit, within the budget.
 fn lint_groups<'a>(
     runs: &mut Runs,
     base: &Request,
@@ -272,18 +290,14 @@ fn lint_groups<'a>(
     match runs.run(&Request { files: files_abs, ..base.clone() }) {
         Ended::Done(output) => results.full.push(output),
         Ended::NotReached | Ended::NotStarted => results.unreached.extend(files),
-        Ended::TimedOut => match files {
-            [file] => results.timed_out.push(file),
-            _ => files.iter().for_each(|file| lint_groups(runs, base, &[*file], results)),
-        },
-        Ended::Failed | Ended::Stopped => match files {
-            [file] => results.partial.push(file),
-            _ => {
-                let (left, right) = files.split_at(files.len() / 2);
-                lint_groups(runs, base, left, results);
-                lint_groups(runs, base, right, results);
-            }
-        },
+        Ended::TimedOut if files.len() == 1 => results.timed_out.extend(files),
+        Ended::OverMemory if files.len() == 1 => results.over_memory.extend(files),
+        Ended::Failed | Ended::Stopped if files.len() == 1 => results.partial.extend(files),
+        Ended::TimedOut | Ended::OverMemory | Ended::Failed | Ended::Stopped => {
+            let (left, right) = files.split_at(files.len() / 2);
+            lint_groups(runs, base, left, results);
+            lint_groups(runs, base, right, results);
+        }
     }
 }
 
@@ -334,7 +348,7 @@ fn analyze_project(
 
     let mut results = Results::default();
     lint_groups(runs, &base, &targets, &mut results);
-    let Results { mut full, partial, mut timed_out, mut unreached } = results;
+    let Results { mut full, partial, mut timed_out, mut over_memory, mut unreached } = results;
     let (mut syntax_only, mut skipped) = (Vec::new(), Vec::new());
     // Each file on its own again: one that does not parse must not take
     // the others' results with it.
@@ -346,6 +360,7 @@ fn analyze_project(
             }
             Ended::NotReached | Ended::NotStarted => unreached.push(rel),
             Ended::TimedOut => timed_out.push(rel),
+            Ended::OverMemory => over_memory.push(rel),
             Ended::Failed | Ended::Stopped => skipped.push(rel),
         }
     }
@@ -368,6 +383,7 @@ fn analyze_project(
         files.into_iter().flat_map(|real| listed[real].iter().copied()).collect()
     };
     runs.timed_out.extend(names(timed_out).into_iter().cloned());
+    runs.over_memory.extend(names(over_memory).into_iter().cloned());
     runs.unreached.extend(names(unreached).into_iter().cloned());
     let syntax_only = names(syntax_only);
     if !syntax_only.is_empty() {

@@ -41,8 +41,11 @@ pub const MEMORY_LIMIT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 /// The exit status of a run that ended with an error of its own.
 const FAILED: i32 = 3;
 
-/// The exit status of a run its watchdog ended.
-const STOPPED: i32 = 4;
+/// The exit status of a run its watchdog ended for its memory.
+const OVER_MEMORY: i32 = 4;
+
+/// The exit status of a run its watchdog ended for its parent being gone.
+const ORPHANED: i32 = 5;
 
 /// What one run in a process of its own may take.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,8 +86,10 @@ pub enum Ended {
     /// It ended with an error of its own, such as an import that does not
     /// resolve.
     Failed,
-    /// It died, wrote more than allowed or went over its memory limit.
+    /// It died or wrote more than allowed.
     Stopped,
+    /// It went over its memory limit.
+    OverMemory,
     /// It was still running at its time limit, and was stopped.
     TimedOut,
     /// No process could be started for it.
@@ -133,7 +138,7 @@ pub fn serve() -> i32 {
     if let Some(bytes) = request.memory_limit {
         limit.store(bytes, std::sync::atomic::Ordering::Relaxed);
         if watchdog::over(bytes) {
-            return STOPPED;
+            return OVER_MEMORY;
         }
     }
     let output = perform(&request);
@@ -155,6 +160,9 @@ pub fn request(executable: &Path, request: &Request, limits: &Limits) -> Ended {
     match outcome.status {
         Some(0) => Ended::Done(Output { json: outcome.output, error: None }),
         Some(FAILED) => Ended::Failed,
+        Some(OVER_MEMORY) => Ended::OverMemory,
+        // Cut off at the output cap, whenever that was.
+        None if outcome.output.len() as u64 >= limits.output => Ended::Stopped,
         None if started.elapsed() >= limits.time => Ended::TimedOut,
         _ => Ended::Stopped,
     }
@@ -179,8 +187,11 @@ pub mod watchdog {
         let watched = limit.clone();
         std::thread::spawn(move || {
             loop {
-                if parent_id() != parent || over(watched.load(Ordering::Relaxed)) {
-                    std::process::exit(super::STOPPED);
+                if parent_id() != parent {
+                    std::process::exit(super::ORPHANED);
+                }
+                if over(watched.load(Ordering::Relaxed)) {
+                    std::process::exit(super::OVER_MEMORY);
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
