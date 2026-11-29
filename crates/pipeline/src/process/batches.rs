@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The batch phase of `process`: workers, claim renewal, quota and budget
-//! stops. Each batch's passes and their persistence are in `passes.rs`.
+//! stops. Each batch's passes and their persistence are in `passes.rs`,
+//! the context-building pass in `context.rs`, and what some lens passes
+//! carry (spec documents, blast radius) in `extras.rs`.
 
+mod context;
+mod extras;
 mod facts;
 mod passes;
 
@@ -13,7 +17,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use isonomic_audit_core::registry::{CancelToken, InvestigateError, TokenMeter};
+use isonomic_audit_agent::prompt::SpecDoc;
+use isonomic_audit_agent::prompt::blast_radius::is_test_path;
+use isonomic_audit_core::registry::{AgentProgress, CancelToken, InvestigateError, TokenMeter};
 use isonomic_audit_core::types::{FileRecord, FileStatus, RunPhase, RunStats};
 use isonomic_audit_core::{Num, Store, StoreError};
 use serde_json::{Map, Value};
@@ -31,6 +37,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Totals {
     analyses: usize,
     lens_passes: usize,
+    context_passes: usize,
+    context_hits: usize,
     findings: usize,
     cost_usd: f64,
     input_tokens: f64,
@@ -82,6 +90,15 @@ struct Shared<'a> {
     changed: Option<HashSet<String>>,
     /// What files have, for lenses that require something of them.
     facts: Arc<facts::FactCache>,
+    /// The context-building pass's cache.
+    context_cache: Arc<context::ContextCache>,
+    /// The spec documents read for the run; empty when none are listed
+    /// or none could be read.
+    spec_docs: Vec<SpecDoc>,
+    /// The change's blast radius, for a run over a diff.
+    blast: Option<Arc<extras::Blast>>,
+    /// Run warnings from the passes.
+    notes: Mutex<Vec<String>>,
     total: usize,
     cancel: CancelToken,
     tokens: TokenMeter,
@@ -105,6 +122,19 @@ impl Shared<'_> {
         );
     }
 
+    fn progress_agent(&self, i: usize, ap: AgentProgress) {
+        emit(
+            &self.p.on_progress,
+            ProcessProgress {
+                kind: ProgressType::AgentProgress,
+                message: ap.message.clone(),
+                batch_index: Some(i),
+                total_batches: Some(self.total),
+                agent_progress: Some(ap),
+            },
+        );
+    }
+
     fn write(&self, record: &FileRecord) -> Result<(), StoreError> {
         let _g = lock(&self.claims.gate);
         self.store.write_file_record(record)?;
@@ -123,6 +153,14 @@ impl Shared<'_> {
 
     fn is_lost(&self, path: &str) -> bool {
         lock(&self.claims.lost).contains(path)
+    }
+
+    /// Whether `path` is one of a diff run's changed contracts, tests aside.
+    fn is_changed_contract(&self, path: &str) -> bool {
+        self.p.diff_base.is_some()
+            && path.ends_with(".sol")
+            && !is_test_path(path)
+            && self.changed.as_ref().is_some_and(|c| c.contains(path))
     }
 
     /// The first quota stop is recorded and cancels the run.
@@ -300,6 +338,36 @@ pub(super) async fn run_batches(
     let claims = Claims::default();
     lock(&claims.held).extend(batches.iter().flatten().map(|r| r.file_path.clone()));
     let total = batches.len();
+    let changed: Option<HashSet<String>> =
+        p.file_paths.as_ref().map(|f| f.iter().map(|x| x.replace('\\', "/")).collect());
+    let (spec_docs, mut notes) = if p.spec_docs.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let (root, listed) = (root.to_owned(), p.spec_docs.clone());
+        tokio::task::spawn_blocking(move || extras::load_spec_docs(&root, &listed))
+            .await
+            .unwrap_or_default()
+    };
+    if !p.spec_docs.is_empty() && spec_docs.is_empty() {
+        notes.push(
+            "[isonomic-audit] specDocs: none could be read; the specification-compliance lens \
+             does not run"
+                .to_owned(),
+        );
+    }
+    let blast = p.diff_base.clone().map(|base| {
+        let contracts = changed
+            .iter()
+            .flatten()
+            .filter(|f| f.ends_with(".sol") && !is_test_path(f))
+            .cloned()
+            .collect();
+        Arc::new(extras::Blast::new(base, contracts, root, store.root().path()))
+    });
+    let (data, pid) = (store.root().clone(), p.project_id.clone());
+    let dir = data.context_dir(&pid).unwrap_or_default();
+    let context_cache =
+        Arc::new(context::ContextCache::new(dir, move |f| data.context_record_path(&pid, f).ok()));
     let s = Shared {
         p,
         store,
@@ -307,8 +375,12 @@ pub(super) async fn run_batches(
         root,
         prompts,
         config,
-        changed: p.file_paths.as_ref().map(|f| f.iter().map(|x| x.replace('\\', "/")).collect()),
+        changed,
         facts: Arc::default(),
+        context_cache,
+        spec_docs,
+        blast,
+        notes: Mutex::new(notes),
         total,
         cancel: CancelToken::new(),
         tokens: TokenMeter::with_limit(p.budgets.max_tokens),
@@ -389,6 +461,8 @@ pub(super) async fn run_batches(
         run_id: run_id.to_owned(),
         analysis_count: t.analyses,
         lens_pass_count: t.lens_passes,
+        context_pass_count: t.context_passes,
+        context_cache_hits: t.context_hits,
         finding_count: t.findings,
         error_batch_count: t.failed,
         quota_exhausted: t.quota,
@@ -397,6 +471,6 @@ pub(super) async fn run_batches(
         cost_limit_reached: t.cost_limit,
         token_limit_reached: t.token_limit,
         duration_limit_reached: t.duration_limit,
-        warnings: s.facts.notes(),
+        warnings: s.facts.notes().into_iter().chain(lock(&s.notes).drain(..)).collect(),
     })
 }

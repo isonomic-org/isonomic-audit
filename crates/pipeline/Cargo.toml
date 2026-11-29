@@ -14,6 +14,7 @@ isonomic-audit-agent.workspace = true
 isonomic-audit-model.workspace = true
 serde_json.workspace = true
 regex.workspace = true
+sha2.workspace = true
 async-trait.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }

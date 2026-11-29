@@ -5,6 +5,8 @@
 //! `buildInvestigatePrompt` in `agents/shared.ts`. The text itself lives in
 //! data files (see [`data`]).
 
+pub mod blast_radius;
+mod context;
 mod data;
 mod language;
 mod lens;
@@ -17,6 +19,10 @@ use isonomic_audit_core::types::FileRecord;
 
 use crate::js::{js_len, js_trim};
 
+pub use context::{
+    CONTEXT_PROMPT, LensAttachments, MAX_CONTEXT_BYTES, MAX_CONTEXT_SOURCE_BYTES, SpecDoc,
+    cap_context, context_prompt, cut, fenced, lens_prompt_with,
+};
 pub use data::{
     CORE_PROMPT, PROMPT_VERSION, REFUSAL_FOLLOWUP_PROMPT, TECH_HIGHLIGHTS, TechHighlight,
     WRAPPER_DIFFERENCES, highlight_for_tag, note_for_slug, slug_note_count,

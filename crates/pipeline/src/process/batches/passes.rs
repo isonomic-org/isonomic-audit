@@ -19,11 +19,18 @@
 //!
 //! A file another run takes over while a pass runs is finished at once,
 //! as without lenses, and gets no further pass.
+//!
+//! Between the default pass and the lens passes, each Solidity file with
+//! a lens pass to come gets its context (`context.rs`), and every lens
+//! pass over it carries that context ahead of the lens. A lens that
+//! requires `spec-docs` also carries the spec documents, and one that
+//! requires `changed-contract` the change's blast radius (`extras.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use isonomic_audit_agent::prompt::{Lens, lens_prompt};
+use isonomic_audit_agent::prompt::lens_facts::{CHANGED_CONTRACT, SPEC_DOCS};
+use isonomic_audit_agent::prompt::{Lens, LensAttachments, lens_prompt_with};
 use isonomic_audit_core::Num;
 use isonomic_audit_core::config::LensScope;
 use isonomic_audit_core::merge::append_new_findings;
@@ -33,7 +40,7 @@ use isonomic_audit_core::registry::{
 use isonomic_audit_core::types::{AnalysisEntry, AnalysisPhase, FileRecord, FileStatus, Usage};
 use serde_json::{Map, Value};
 
-use super::super::{ProcessProgress, ProgressType, Reinvestigate, emit};
+use super::super::Reinvestigate;
 use super::facts::Facts;
 use super::{BatchError, Shared, lock};
 
@@ -67,7 +74,7 @@ impl Shared<'_> {
         }
         let (cache, root, cancel) =
             (Arc::clone(&self.facts), self.root.to_owned(), self.cancel.clone());
-        tokio::task::spawn_blocking(move || {
+        let mut found: HashMap<String, Facts> = tokio::task::spawn_blocking(move || {
             files
                 .into_iter()
                 .take_while(|_| !cancel.is_cancelled())
@@ -78,7 +85,28 @@ impl Shared<'_> {
                 .collect()
         })
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+        // What the run, not the file's text, decides.
+        for (file, facts) in &mut found {
+            if !self.spec_docs.is_empty() {
+                facts.insert(SPEC_DOCS);
+            }
+            if self.is_changed_contract(file) {
+                facts.insert(CHANGED_CONTRACT);
+            }
+        }
+        found
+    }
+
+    /// The blast-radius text for a lens pass's files (blocking work, off
+    /// the async workers).
+    async fn blast_radius(&self, files: Vec<String>) -> Option<String> {
+        let blast = Arc::clone(self.blast.as_ref()?);
+        let (root, cancel) = (self.root.to_owned(), self.cancel.clone());
+        tokio::task::spawn_blocking(move || blast.render(&root, &files, &cancel))
+            .await
+            .ok()
+            .flatten()
     }
 
     /// The lenses that run on this batch, each with the files it runs on:
@@ -116,18 +144,7 @@ impl Shared<'_> {
         i: usize,
     ) -> Result<InvestigateOutput, BatchError> {
         let p = self.p;
-        let sink = |ap: AgentProgress| {
-            emit(
-                &p.on_progress,
-                ProcessProgress {
-                    kind: ProgressType::AgentProgress,
-                    message: ap.message.clone(),
-                    batch_index: Some(i),
-                    total_batches: Some(self.total),
-                    agent_progress: Some(ap),
-                },
-            )
-        };
+        let sink = |ap: AgentProgress| self.progress_agent(i, ap);
         p.investigator
             .investigate(InvestigateParams {
                 batch,
@@ -270,6 +287,7 @@ impl Shared<'_> {
         lock(&self.t).analyses += written;
         self.release_missing(batch, &out, &all)?;
         let mut reported: usize = out.results.iter().map(|r| r.findings.len()).sum();
+        let contexts = self.contexts(batch, &plan, i).await?;
 
         for (lens, files) in &plan {
             // Only files the earlier passes reported on are still claimed;
@@ -289,7 +307,22 @@ impl Shared<'_> {
             }
             let mut config = self.config.clone();
             config.insert("lens".into(), Value::String(lens.name.clone()));
-            let prompt = lens_prompt(&self.prompts.build(&sub), lens);
+            let paths: Vec<String> = sub.iter().map(|r| r.file_path.clone()).collect();
+            let with_context: Vec<(String, String)> = paths
+                .iter()
+                .filter_map(|f| contexts.get(f).map(|c| (f.clone(), c.clone())))
+                .collect();
+            let blast = if lens.requires.iter().any(|r| r == CHANGED_CONTRACT) {
+                self.blast_radius(paths).await
+            } else {
+                None
+            };
+            let attached = LensAttachments {
+                contexts: &with_context,
+                spec_docs: &self.spec_docs,
+                blast_radius: blast.as_deref(),
+            };
+            let prompt = lens_prompt_with(&self.prompts.build(&sub), lens, &attached);
             let out = self.call(&sub, prompt, config.clone(), i).await?;
             let wanted: HashSet<String> = sub.iter().map(|r| r.file_path.clone()).collect();
             let written = self.merge(batch, &out, &config, &wanted, &open)?;

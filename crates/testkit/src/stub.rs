@@ -13,8 +13,9 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use isonomic_audit_core::Num;
 use isonomic_audit_core::registry::{
-    BatchMeta, CancelToken, InvestigateError, InvestigateOutput, InvestigateParams,
-    InvestigateResult, Investigator, RevalidateOutput, RevalidateParams, RevalidateVerdict,
+    BatchMeta, CancelToken, ContextOutput, ContextParams, InvestigateError, InvestigateOutput,
+    InvestigateParams, InvestigateResult, Investigator, RevalidateOutput, RevalidateParams,
+    RevalidateVerdict,
 };
 use isonomic_audit_core::types::{Confidence, FileRecord, Finding, Severity, Usage, Verdict};
 use serde_json::{Map, Value};
@@ -39,14 +40,26 @@ pub type StubFuture =
 type InvestigateAsyncFn = Box<dyn Fn(Vec<FileRecord>, CancelToken) -> StubFuture + Send + Sync>;
 type RevalidateFn =
     Box<dyn Fn(&RevalidateParams<'_>) -> Result<RevalidateOutput, InvestigateError> + Send + Sync>;
+type ContextFn = Box<
+    dyn Fn(&ContextParams<'_>) -> Result<Option<ContextOutput>, InvestigateError> + Send + Sync,
+>;
+
+/// What one context-building call received.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StubContextCall {
+    pub file_path: String,
+    pub prompt: String,
+}
 
 pub struct StubInvestigator {
     agent_type: String,
     pub investigate_calls: Mutex<Vec<StubCall>>,
     pub revalidate_calls: Mutex<Vec<StubCall>>,
+    pub context_calls: Mutex<Vec<StubContextCall>>,
     investigate_impl: Option<InvestigateFn>,
     investigate_async: Option<InvestigateAsyncFn>,
     revalidate_impl: Option<RevalidateFn>,
+    context_impl: Option<ContextFn>,
 }
 
 impl Default for StubInvestigator {
@@ -55,9 +68,11 @@ impl Default for StubInvestigator {
             agent_type: "stub".to_owned(),
             investigate_calls: Mutex::new(Vec::new()),
             revalidate_calls: Mutex::new(Vec::new()),
+            context_calls: Mutex::new(Vec::new()),
             investigate_impl: None,
             investigate_async: None,
             revalidate_impl: None,
+            context_impl: None,
         }
     }
 }
@@ -133,6 +148,19 @@ impl StubInvestigator {
         + 'static,
     ) -> Self {
         self.revalidate_impl = Some(Box::new(f));
+        self
+    }
+
+    /// The context-building answer; by default `stub context for <path>`,
+    /// with no token use.
+    pub fn with_context(
+        mut self,
+        f: impl Fn(&ContextParams<'_>) -> Result<Option<ContextOutput>, InvestigateError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.context_impl = Some(Box::new(f));
         self
     }
 }
@@ -214,5 +242,22 @@ impl Investigator for StubInvestigator {
             meta: BatchMeta { duration_ms: 1.0, usage: Some(stub_usage()), ..Default::default() },
             ..Default::default()
         })
+    }
+
+    async fn build_context(
+        &self,
+        p: ContextParams<'_>,
+    ) -> Result<Option<ContextOutput>, InvestigateError> {
+        self.context_calls
+            .lock()
+            .expect("calls")
+            .push(StubContextCall { file_path: p.file_path.to_owned(), prompt: p.prompt.clone() });
+        if let Some(f) = &self.context_impl {
+            return f(&p);
+        }
+        Ok(Some(ContextOutput {
+            text: format!("stub context for {}", p.file_path),
+            meta: BatchMeta { duration_ms: 1.0, ..Default::default() },
+        }))
     }
 }

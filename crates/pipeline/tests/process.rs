@@ -42,7 +42,7 @@ async fn runs_the_agent_persists_findings_and_marks_analyzed() {
     let h = &rec.analysis_history[0];
     assert_eq!(h.agent_type, "stub");
     assert_eq!(h.finding_count, Num::from(1u32));
-    assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-4");
+    assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-5");
     assert!(rec.locked_by_run_id.is_none());
     let meta = fx.store.read_run_meta(&fx.pid, &out.run_id).unwrap();
     assert_eq!(meta.phase, RunPhase::Done);

@@ -94,7 +94,10 @@ fn every_solidity_lens_lists_the_slugs() {
             assert!(!listed, "{}", lens.name);
         }
     }
-    assert_eq!(solidity, 13, "C5's twelve lenses and the token-integration lens");
+    assert_eq!(
+        solidity, 16,
+        "C5's twelve lenses, the token-integration lens and C6's three whole-contract lenses"
+    );
 }
 
 /// `docs/slugs.md` justifies each label; its table must give the same ones.

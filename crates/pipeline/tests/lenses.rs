@@ -113,7 +113,7 @@ async fn all_selects_lenses_by_tag_and_language() {
 }
 
 /// The built-in Solidity set: a `.sol` file in a project without the
-/// `solidity` tag gets no lens; with it, all twelve.
+/// `solidity` tag gets no lens; with it, the twelve and units and decimals.
 #[tokio::test]
 async fn builtin_solidity_lenses_need_the_project_tag() {
     let fx = setup(&["a.sol"]);
@@ -132,7 +132,9 @@ async fn builtin_solidity_lenses_need_the_project_tag() {
     p.reinvestigate = isonomic_audit_pipeline::Reinvestigate::All;
     process(p).await.unwrap();
     let got = passes(&stub);
-    assert_eq!(got.len(), 13);
+    // The default pass, C5's twelve and the units lens; the others need
+    // an ERC-20 call, spec documents or a diff.
+    assert_eq!(got.len(), 14);
     assert!(got[1..].iter().all(|(l, f)| l.starts_with("sol-") && f == "a.sol"));
 }
 
@@ -203,7 +205,7 @@ async fn lens_runs_add_findings_and_record_the_lens() {
     let counts: Vec<Num> = rec.analysis_history.iter().map(|h| h.finding_count).collect();
     assert_eq!(counts, [Num::from(1u32), Num::from(1u32), Num::from(1u32)]);
     for h in &rec.analysis_history {
-        assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-4");
+        assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-5");
     }
     assert_eq!((out.analysis_count, out.lens_pass_count, out.finding_count), (1, 2, 3));
     let meta = fx.store.read_run_meta(&fx.pid, &out.run_id).unwrap();
@@ -215,7 +217,10 @@ async fn lens_runs_add_findings_and_record_the_lens() {
     let prompts: Vec<String> =
         stub.investigate_calls.lock().unwrap().iter().map(|c| c.prompt_template.clone()).collect();
     let base = &prompts[0];
-    assert_eq!(prompts[1], format!("{base}\n\n## Lens: sol-flow title\n\nLook only at sol-flow."));
+    // (with the file's context between them).
+    assert!(prompts[1].starts_with(&format!("{base}\n\n## Function context\n\n")));
+    assert!(prompts[1].contains("### `a.sol`\n\n```markdown\nstub context for a.sol\n```"));
+    assert!(prompts[1].ends_with("\n\n## Lens: sol-flow title\n\nLook only at sol-flow."));
     assert!(!base.contains("## Lens:"));
 
     // A second run loses nothing and adds nothing new.

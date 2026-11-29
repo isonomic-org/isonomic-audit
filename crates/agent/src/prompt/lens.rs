@@ -14,7 +14,9 @@
 //! (`catalog.json`, `xtask/c5/lenses.py`), then C7's Solidity slugs
 //! (`sol-slugs.md`, `xtask/c7/slugs.py`). C6's catalog (`c6/catalog.json`,
 //! `xtask/c6/lenses.py`) holds the Rust set (its fifteen review clusters),
-//! the two key-material lenses and the token-integration lens.
+//! the two key-material lenses, the token-integration lens and the three
+//! whole-contract Solidity lenses: units and decimals, specification
+//! compliance (`spec-docs`) and differential review (`changed-contract`).
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -129,6 +131,10 @@ const LENS_FILES: &[(&str, &str)] = lens_files![
     "c6/rs-zeroization-types.md",
     "c6/rs-zeroization.md",
     "c6/sol-token-integration.md",
+    "c6/sol-units-decimals.md",
+    "c6/sol-units-decimals-patterns.md",
+    "c6/sol-spec-compliance.md",
+    "c6/sol-differential-review.md",
 ];
 
 /// One lens.
@@ -264,9 +270,10 @@ pub fn builtin_lenses() -> &'static [Lens] {
 }
 
 /// The prompt for one lens pass: the pass's investigation prompt with the
-/// lens fragment appended under its own heading.
+/// lens fragment appended under its own heading, and nothing attached
+/// ([`super::lens_prompt_with`]).
 pub fn lens_prompt(base: &str, lens: &Lens) -> String {
-    format!("{base}\n\n## Lens: {}\n\n{}", js_trim(&lens.title), js_trim(&lens.prompt))
+    super::lens_prompt_with(base, lens, &Default::default())
 }
 
 #[cfg(test)]
@@ -297,7 +304,7 @@ mod tests {
     /// and carrying the shared rules.
     #[test]
     fn builtin_solidity_set() {
-        assert_eq!(builtin_lenses().len(), 30);
+        assert_eq!(builtin_lenses().len(), 33);
         let sol = names(0, 12);
         assert_eq!((sol[0], sol[11]), ("sol-execution-trace", "sol-invariant"));
         let tags = vec!["solidity".to_owned()];
@@ -361,6 +368,31 @@ mod tests {
         assert!(token.applies(&["solidity".to_owned()], "src/Sale.sol"));
         assert!(token.prompt.contains("#### Cross-contract patterns"), "C5's shared rules follow");
         assert!(!token.requirements_met(|_| false) && token.requirements_met(|_| true));
+    }
+
+    /// The whole-contract Solidity lenses from C6: units and decimals on
+    /// every Solidity file, specification compliance only with spec
+    /// documents, differential review only on a diff's changed contracts.
+    #[test]
+    fn builtin_whole_contract_set() {
+        let got: Vec<(&str, &[String])> =
+            builtin_lenses()[30..].iter().map(|l| (l.name.as_str(), &l.requires[..])).collect();
+        let want: [(&str, &[&str]); 3] = [
+            ("sol-units-decimals", &[]),
+            ("sol-spec-compliance", &["spec-docs"]),
+            ("sol-differential-review", &["changed-contract"]),
+        ];
+        assert_eq!(got.len(), 3);
+        for ((n, r), (wn, wr)) in got.iter().zip(want) {
+            assert_eq!((*n, r.to_vec()), (wn, wr.iter().map(|s| (*s).to_owned()).collect()));
+        }
+        for l in &builtin_lenses()[30..] {
+            assert!(l.applies(&["solidity".to_owned()], "src/Sale.sol"), "{}", l.name);
+            assert!(!l.applies(&["solidity".to_owned()], "src/app.ts"), "{}", l.name);
+            assert!(l.prompt.contains("#### Cross-contract patterns"), "{}", l.name);
+            assert!(!l.prompt.contains("\n# ") && !l.prompt.contains("\n## "), "{}", l.name);
+        }
+        assert!(builtin_lenses()[30].prompt.contains("##### Pattern 1: Unit Mismatch"));
     }
 
     /// Every embedded file is used by some catalog.

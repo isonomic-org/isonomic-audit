@@ -56,6 +56,85 @@ impl FileSources {
     pub fn is_direct(&self) -> bool {
         !self.given().is_empty()
     }
+
+    /// What the change set is taken against, for a run over a diff.
+    pub fn diff_base(&self) -> Option<DiffBase> {
+        if let Some(d) = &self.diff {
+            Some(DiffBase::Ref(d.clone()))
+        } else if self.diff_staged {
+            Some(DiffBase::Staged)
+        } else if self.diff_working {
+            Some(DiffBase::Working)
+        } else {
+            None
+        }
+    }
+}
+
+/// The base of a run over a diff (the pull request job): `--diff <ref>`,
+/// `--diff-staged` or `--diff-working`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DiffBase {
+    Ref(String),
+    Staged,
+    Working,
+}
+
+impl DiffBase {
+    /// The arguments for `git diff` with line numbers and no context. The
+    /// prefixes are given so that a repository's `diff.noprefix` or
+    /// `diff.mnemonicPrefix` does not change them; paths are not quoted;
+    /// renames are found as the file list finds them, so a pure rename has
+    /// no changed lines.
+    pub(crate) fn hunk_args(&self) -> Vec<String> {
+        let mut args: Vec<String> = [
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--find-renames",
+            "--diff-filter=AMRC",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        match self {
+            DiffBase::Ref(r) => args.push(r.clone()),
+            DiffBase::Staged => args.push("--cached".to_owned()),
+            DiffBase::Working => {}
+        }
+        args.push("--".to_owned());
+        args
+    }
+
+    /// The base as the prompt names it.
+    pub(crate) fn describe(&self) -> String {
+        match self {
+            DiffBase::Ref(r) => format!("`{r}` (`git_show` with that revision, or the left side of a range, gives a file's earlier version)"),
+            DiffBase::Staged => "the index, staged changes against `HEAD` (`git_show` with `HEAD` gives a file's earlier version)".to_owned(),
+            DiffBase::Working => "the working tree against the index, untracked files included (`git_show` with `HEAD` gives a file's earlier version)".to_owned(),
+        }
+    }
+
+    /// Runs `git diff` for the changed lines; at most [`GIT_LIMIT`] bytes
+    /// of its output are read.
+    pub fn hunks(&self, root: &Path) -> Result<String, String> {
+        if let DiffBase::Ref(r) = self
+            && r.starts_with('-')
+        {
+            return Err(format!("--diff: not a ref or range: {r}"));
+        }
+        let args = self.hunk_args();
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let abs = std::path::absolute(root).map_err(|e| e.to_string())?;
+        hardened_git(&abs, &refs, GIT_TIMEOUT, GIT_LIMIT)
+            .map_err(|e| format!("git diff for the changed lines failed: {e}"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

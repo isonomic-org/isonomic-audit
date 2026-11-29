@@ -369,5 +369,58 @@
     "requires": [
       "external-erc20-call"
     ]
+  },
+  {
+    "name": "sol-units-decimals",
+    "title": "Units and decimals",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "c6/sol-units-decimals.md",
+    "shared": [
+      "c6/sol-units-decimals-patterns.md",
+      "sol-shared-rules.md",
+      "sol-slugs.md"
+    ],
+    "requires": []
+  },
+  {
+    "name": "sol-spec-compliance",
+    "title": "Specification compliance",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "c6/sol-spec-compliance.md",
+    "shared": [
+      "sol-shared-rules.md",
+      "sol-slugs.md"
+    ],
+    "requires": [
+      "spec-docs"
+    ]
+  },
+  {
+    "name": "sol-differential-review",
+    "title": "Differential review",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "c6/sol-differential-review.md",
+    "shared": [
+      "sol-shared-rules.md",
+      "sol-slugs.md"
+    ],
+    "requires": [
+      "changed-contract"
+    ]
   }
 ]

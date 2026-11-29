@@ -14,6 +14,12 @@
 //! - `external-erc20-call`: a Solidity file that calls ERC-20 functions
 //!   on another contract (spec 5.10, the token-integration lens); see
 //!   `calls_external_erc20` for what is matched and what is missed.
+//! - `spec-docs`: the project lists specification documents (`specDocs`
+//!   in `audit.toml`) and at least one could be read (the specification
+//!   compliance lens).
+//! - `changed-contract`: the run is over a diff and the file is one of
+//!   its changed Solidity files, tests aside (`is_test_path`; the
+//!   differential-review lens).
 //!
 //! The pipeline works the facts out for each file; these functions only
 //! read text.
@@ -25,6 +31,8 @@ use regex::Regex;
 pub const RUST_CHAIN_CRATE: &str = "rust-chain-crate";
 pub const HAS_ASYNC: &str = "has-async";
 pub const EXTERNAL_ERC20_CALL: &str = "external-erc20-call";
+pub const SPEC_DOCS: &str = "spec-docs";
+pub const CHANGED_CONTRACT: &str = "changed-contract";
 
 /// C6's capability flags with their probes, as its review instructions give
 /// them (`grep -E` over the crate's `.rs` files; non-empty means true).
@@ -48,7 +56,9 @@ const CAPABILITIES: &[(&str, &str)] = &[
 
 /// Every name a catalog may list under `requires`.
 pub fn lens_requirements() -> impl Iterator<Item = &'static str> {
-    [RUST_CHAIN_CRATE, EXTERNAL_ERC20_CALL].into_iter().chain(CAPABILITIES.iter().map(|c| c.0))
+    [RUST_CHAIN_CRATE, EXTERNAL_ERC20_CALL, SPEC_DOCS, CHANGED_CONTRACT]
+        .into_iter()
+        .chain(CAPABILITIES.iter().map(|c| c.0))
 }
 
 static PROBES: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
@@ -92,7 +102,7 @@ static MEMBER_CALL: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Solidity source with comments and string literals blanked out, so a
 /// call in either does not count. Lengths and newlines are kept.
-fn code_only(text: &str) -> String {
+pub(crate) fn code_only(text: &str) -> String {
     let b = text.as_bytes();
     let mut out = b.to_vec();
     let mut i = 0;

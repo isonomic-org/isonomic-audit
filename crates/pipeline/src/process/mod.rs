@@ -37,6 +37,7 @@ use isonomic_audit_scanner::tech::read_tech_json;
 use serde_json::{Map, Value};
 
 use crate::batch::{DEFAULT_BATCH_SIZE, batch_candidates};
+use crate::files::DiffBase;
 pub use crate::select::Reinvestigate;
 use crate::select::{Selection, narrow, select_work};
 
@@ -128,6 +129,12 @@ pub struct ProcessParams {
     pub lenses: LensScope,
     /// The lenses to choose from; the built-in catalog by default.
     pub lens_catalog: Vec<Lens>,
+    /// The project's `specDocs`, root-relative: what a lens that requires
+    /// `spec-docs` is given. None listed or none readable: it does not run.
+    pub spec_docs: Vec<String>,
+    /// Set for a run over a diff (direct mode's `--diff*`): its changed
+    /// Solidity files get the lenses that require `changed-contract`.
+    pub diff_base: Option<DiffBase>,
     /// Cancels in-flight work and stops new batches.
     pub cancel: CancelToken,
     pub on_progress: Option<ProgressFn>,
@@ -166,6 +173,8 @@ impl ProcessParams {
             budgets: Budgets::default(),
             lenses: LensScope::None,
             lens_catalog: builtin_lenses().to_vec(),
+            spec_docs: Vec::new(),
+            diff_base: None,
             cancel: CancelToken::new(),
             on_progress: None,
             heartbeat: Duration::from_secs(5 * 60),
@@ -180,6 +189,11 @@ pub struct ProcessOutcome {
     pub analysis_count: usize,
     /// Lens-pass analyses, one per file and lens.
     pub lens_pass_count: usize,
+    /// Context-building passes the model ran, one per Solidity file with
+    /// lens passes whose context was not cached.
+    pub context_pass_count: usize,
+    /// Files whose context came from the cache.
+    pub context_cache_hits: usize,
     /// Net-new findings only, from every pass.
     pub finding_count: usize,
     /// Batches whose investigator failed; CI gates on this.
