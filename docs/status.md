@@ -2,6 +2,20 @@
 
 Newest first.
 
+## 2026-11-29: Solidity slug catalogue with SC labels (issue #40)
+
+- C7's 38 vulnerability classes are Solidity slugs (`sol-<class>`) with
+  one-line notes in R1's slug-notes format, listed in every Solidity lens
+  after the shared rules (`xtask/c7/slugs.py` writes and checks them).
+  The architecture counts 39 classes; C7 has 38 at the pin.
+- Each slug carries an SC label, SC01 to SC10 (identifiers only), shown
+  in `report.md`, as an export label and in SARIF (rule tag and
+  `scLabel`); `docs/slugs.md` gives the mapping and its reasons.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-4`.
+- Tests: the catalogue's shape and labels, every slug noted and labelled,
+  no collision with R1's or the analyzer's slugs, the lens list, the docs
+  table, and the label in the report, export and SARIF.
+
 ## 2026-11-29: Rust lenses, judges, key-material and token-integration lenses (issue #39)
 
 - C6's fifteen Rust review clusters are built-in lenses (`rs-*`), with

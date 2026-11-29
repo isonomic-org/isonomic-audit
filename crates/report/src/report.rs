@@ -5,6 +5,7 @@
 //! reports over the analyzed records (optionally one run's), and the
 //! numbers the terminal summary prints.
 
+use isonomic_audit_core::sc_label::sc_label;
 use isonomic_audit_core::types::{FileRecord, FileStatus, Finding, Severity, Verdict};
 use serde_json::{Value, json};
 
@@ -124,6 +125,9 @@ pub fn report_markdown(records: &[&FileRecord], project_id: &str, now: &str) -> 
             let lines: Vec<String> = f.line_numbers.iter().map(ToString::to_string).collect();
             md += &format!("- **Lines:** {}\n", lines.join(", "));
             md += &format!("- **Slug:** {}\n", f.vuln_slug);
+            if let Some(sc) = sc_label(&f.vuln_slug) {
+                md += &format!("- **SC label:** {sc}\n");
+            }
             md += &format!("- **Confidence:** {}\n", confidence(f));
             if let Some(v) = &f.revalidation {
                 let label = match v.verdict {

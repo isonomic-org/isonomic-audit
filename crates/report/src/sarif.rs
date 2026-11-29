@@ -4,8 +4,11 @@
 //! `export --format sarif` (Isonomic addition, spec 5.6): SARIF 2.1.0 for
 //! code scanning. One rule per vulnSlug; level from severity; the
 //! finding ID as the partial fingerprint; the message is the title,
-//! description and recommendation. Paths are relative to `%SRCROOT%`.
+//! description and recommendation. Paths are relative to `%SRCROOT%`. A
+//! slug with an SC label (C7's Solidity slugs) has it as a rule tag and as
+//! each result's `scLabel` property.
 
+use isonomic_audit_core::sc_label::sc_label;
 use isonomic_audit_core::types::Severity;
 use serde_json::{Map, Value, json};
 
@@ -47,6 +50,11 @@ fn message(f: &Exported) -> String {
     parts.join("\n\n")
 }
 
+/// A rule's tags: `security`, then the slug's SC label when it has one.
+fn tags(slug: &str) -> Vec<&'static str> {
+    std::iter::once("security").chain(sc_label(slug)).collect()
+}
+
 fn line(v: Option<&isonomic_audit_core::Num>) -> Option<u64> {
     v.and_then(|n| n.as_u64()).filter(|n| *n >= 1)
 }
@@ -70,7 +78,7 @@ pub fn to_sarif(findings: &[Exported], tool_version: &str) -> Value {
                 "name": id,
                 "shortDescription": {"text": id},
                 "defaultConfiguration": {"level": level(*s)},
-                "properties": {"tags": ["security"], "security-severity": security_severity(*s)},
+                "properties": {"tags": tags(id), "security-severity": security_severity(*s)},
             })
         })
         .collect();
@@ -106,6 +114,9 @@ pub fn to_sarif(findings: &[Exported], tool_version: &str) -> Value {
             let mut props = Map::new();
             props.insert("severity".into(), json!(x.severity));
             props.insert("projectId".into(), json!(f.project_id));
+            if let Some(sc) = sc_label(&x.vuln_slug) {
+                props.insert("scLabel".into(), json!(sc));
+            }
             if let Some(v) = &x.revalidation {
                 props.insert("revalidation".into(), json!(v.verdict));
             }

@@ -10,7 +10,8 @@
     ],
     "file": "sol-execution-trace.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -24,7 +25,8 @@
     ],
     "file": "sol-flow-gap.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -38,7 +40,8 @@
     ],
     "file": "sol-economic-security.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -52,7 +55,8 @@
     ],
     "file": "sol-trust-gap.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -66,7 +70,8 @@
     ],
     "file": "sol-boundary.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -80,7 +85,8 @@
     ],
     "file": "sol-first-principles.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -94,7 +100,8 @@
     ],
     "file": "sol-asymmetry.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -108,7 +115,8 @@
     ],
     "file": "sol-periphery.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -122,7 +130,8 @@
     ],
     "file": "sol-math-precision.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -136,7 +145,8 @@
     ],
     "file": "sol-numerical-gap.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -150,7 +160,8 @@
     ],
     "file": "sol-access-control.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   },
   {
@@ -164,7 +175,8 @@
     ],
     "file": "sol-invariant.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ]
   }
 ]

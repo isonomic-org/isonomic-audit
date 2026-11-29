@@ -3,7 +3,8 @@
 
 //! The prompt data files under `crates/agent/prompts/`. The `r1-*` files
 //! are extracted from R1 at the pin by `cargo xtask prompts`; the rest are
-//! ours (docs/parity.md, "Prompts").
+//! ours (docs/parity.md, "Prompts"), `slug-notes/c7.json` written from C7
+//! by `xtask/c7/slugs.py`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -12,7 +13,7 @@ use serde::Deserialize;
 
 /// Recorded in each analysis entry's model config. Bump it whenever a file
 /// under `prompts/` changes.
-pub const PROMPT_VERSION: &str = "r1-895e0bc6.isonomic-3";
+pub const PROMPT_VERSION: &str = "r1-895e0bc6.isonomic-4";
 
 /// R1's core prompt, exact.
 pub const CORE_PROMPT: &str = include_str!("../../prompts/core.md");
@@ -49,6 +50,8 @@ const HIGHLIGHT_FILES: &[&str] = &[
 const SLUG_NOTE_FILES: &[&str] = &[
     include_str!("../../prompts/slug-notes/r1-01.json"),
     include_str!("../../prompts/slug-notes/r1-02.json"),
+    // Ours: C7's classes as Solidity slugs (`xtask/c7/slugs.py`).
+    include_str!("../../prompts/slug-notes/c7.json"),
 ];
 
 /// One tech's threat highlights (R1's `TechHighlight`).
@@ -84,7 +87,7 @@ pub fn highlight_for_tag(tag: &str) -> Option<&'static TechHighlight> {
     BY_TAG.get(tag).copied()
 }
 
-/// R1's `noteForSlug`.
+/// R1's `noteForSlug`, over R1's notes and C7's.
 pub fn note_for_slug(slug: &str) -> Option<&'static str> {
     SLUG_NOTES.get(slug).map(String::as_str)
 }

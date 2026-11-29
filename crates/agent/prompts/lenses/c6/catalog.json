@@ -363,7 +363,8 @@
     ],
     "file": "c6/sol-token-integration.md",
     "shared": [
-      "sol-shared-rules.md"
+      "sol-shared-rules.md",
+      "sol-slugs.md"
     ],
     "requires": [
       "external-erc20-call"

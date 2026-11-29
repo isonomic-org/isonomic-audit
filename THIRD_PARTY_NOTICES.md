@@ -202,6 +202,32 @@ Creative Commons lists as a BY-SA Compatible Licence for CC BY-SA 4.0
 goes to the attorney review the licensing record requires (architecture
 v0.4, section 10).
 
+## C7
+
+- Project: smart-contract-vulnerabilities,
+  https://github.com/kadenzipfel/smart-contract-vulnerabilities
+- Commit used: `c3f75317fca76bbd40471a89ec8024d7c2298286` (8 Feb 2026)
+- Licence: MIT; the full text is in
+  [`licenses/C7-MIT.txt`](licenses/C7-MIT.txt). Copyright (c) 2025
+  kadenzipfel.
+
+Its 38 vulnerability classes (`vulnerabilities/*.md`) are the Solidity
+slug catalogue, written by `xtask/c7/slugs.py`: each class's file name
+becomes a slug (`sol-<name>`) and its title is kept; the one-line notes
+are ours, written from its text, and contain none of it. The files are
+`crates/agent/prompts/slug-notes/c7.json`,
+`crates/agent/prompts/lenses/sol-slugs.md` and
+`crates/core/data/sc-labels.json`; `docs/slugs.md` describes them. They
+are distributed as part of a work under GPL-3.0-or-later (`LICENSE`), as
+the MIT licence permits.
+
+Each slug's SC label (SC01 to SC10) is the identifier of an entry in the
+OWASP Smart Contract Top 10, 2025 edition,
+https://owasp.org/www-project-smart-contract-top-10/, chosen by us
+(`docs/slugs.md` gives the reasons). Only the identifiers are used. That
+list's text is under a non-commercial licence; none of it is copied
+here.
+
 ## C8
 
 - Project: Scout, https://github.com/CoinFabrik/scout-audit, directory
