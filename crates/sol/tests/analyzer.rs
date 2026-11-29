@@ -88,6 +88,7 @@ fn severities_select_the_lints() {
             "project/src/Vault.sol:15 sol-low-level-calls",
             "project/src/Vault.sol:2 sol-unspecific-solidity-pragma",
             "project/src/Vault.sol:24 sol-low-level-calls",
+            "project/src/Vault.sol:6 sol-centralization-risk",
         ]
     );
     assert!(found(&SolAnalyzer::new(&[]).unwrap()).is_empty());

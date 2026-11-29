@@ -17,7 +17,7 @@ use solar::{
     interface::Span,
     sema::{
         Gcx,
-        hir::{self, ExprKind, FunctionId, ItemId, VariableId, Visit},
+        hir::{self, ExprKind, FunctionId, VariableId, Visit},
         ty::TyKind,
     },
 };
@@ -36,28 +36,37 @@ macro_rules! declare_c3_lint {
     };
 }
 
+mod block_timestamp_deadline;
 mod builtin_symbol_shadowing;
+mod centralization_risk;
 mod constant_function_changes_state;
 mod constant_function_contains_assembly;
 mod dynamic_array_length_assignment;
 mod experimental_encoder;
 mod function_pointer_in_constructor;
+mod graph;
 mod incorrect_caret_operator;
 mod local_variable_shadowing;
 mod multiple_constructors;
 mod nested_struct_in_mapping;
+mod out_of_order_retryable;
 mod pre_declared_local_variable_usage;
 mod push_zero_opcode;
 mod reused_contract_name;
+mod selfdestruct;
 mod signed_integer_storage_array;
 mod state_variable_init_order;
 mod state_variable_shadowing;
 mod storage_array_memory_edit;
+mod unchecked_send;
+mod unsafe_erc20_operation;
 mod unspecific_solidity_pragma;
 mod void_constructor;
 
 register_lints!(
+    block_timestamp_deadline: (BlockTimestampDeadline, early, (BLOCK_TIMESTAMP_DEADLINE));
     builtin_symbol_shadowing: (BuiltinSymbolShadowing, early, (BUILTIN_SYMBOL_SHADOWING));
+    centralization_risk: (CentralizationRisk, early, (CENTRALIZATION_RISK));
     constant_function_changes_state:
         (ConstantFunctionChangesState, late, (CONSTANT_FUNCTION_CHANGES_STATE));
     constant_function_contains_assembly:
@@ -71,30 +80,40 @@ register_lints!(
     local_variable_shadowing: (LocalVariableShadowing, late, (LOCAL_VARIABLE_SHADOWING));
     multiple_constructors: (MultipleConstructors, early, (MULTIPLE_CONSTRUCTORS));
     nested_struct_in_mapping: (NestedStructInMapping, late, (NESTED_STRUCT_IN_MAPPING));
+    out_of_order_retryable: (OutOfOrderRetryable, project, (OUT_OF_ORDER_RETRYABLE));
     pre_declared_local_variable_usage:
         (PreDeclaredLocalVariableUsage, early, (PRE_DECLARED_LOCAL_VARIABLE_USAGE));
     push_zero_opcode: (PushZeroOpcode, early, (PUSH_ZERO_OPCODE));
     reused_contract_name: (ReusedContractName, project, (REUSED_CONTRACT_NAME));
+    selfdestruct: (Selfdestruct, early, (SELFDESTRUCT));
     signed_integer_storage_array:
         (SignedIntegerStorageArray, late, (SIGNED_INTEGER_STORAGE_ARRAY));
     state_variable_init_order: (StateVariableInitOrder, late, (STATE_VARIABLE_INIT_ORDER));
     state_variable_shadowing: (StateVariableShadowing, early, (STATE_VARIABLE_SHADOWING));
     storage_array_memory_edit: (StorageArrayMemoryEdit, late, (STORAGE_ARRAY_MEMORY_EDIT));
+    unchecked_send: (UncheckedSend, late, (UNCHECKED_SEND));
+    unsafe_erc20_operation: (UnsafeErc20Operation, early, (UNSAFE_ERC20_OPERATION));
     unspecific_solidity_pragma:
         (UnspecificSolidityPragma, early, (UNSPECIFIC_SOLIDITY_PRAGMA));
     void_constructor: (VoidConstructor, late, (VOID_CONSTRUCTOR));
 );
 
+pub(crate) use graph::{ContractGraph, Names, calls_in, entry_and_reachable, reachable};
+
 /// The ports that read the syntax tree alone, so they also run on a file
 /// whose imports do not resolve (`crate::run::lint_syntax`).
 pub const SYNTAX_LINTS: &[&str] = &[
+    "block-timestamp-deadline",
     "builtin-symbol-shadowing",
+    "centralization-risk",
     "experimental-encoder",
     "function-pointer-in-constructor",
     "multiple-constructors",
     "pre-declared-local-variable-usage",
     "push-zero-opcode",
+    "selfdestruct",
     "state-variable-shadowing",
+    "unsafe-erc20-operation",
     "unspecific-solidity-pragma",
 ];
 
@@ -171,126 +190,6 @@ pub(crate) fn is_storage_ref(gcx: Gcx<'_>, expr: &hir::Expr<'_>) -> bool {
         }
         ExprKind::Index(..) | ExprKind::Member(..) => true,
         _ => false,
-    }
-}
-
-/// What C3's legacy call graph visits past an entry point. Its surface
-/// points are every implemented function or modifier the entry names (in
-/// any expression, called or not, through a member access too:
-/// `surface`); from each it follows the graph, whose edges are only calls
-/// by a bare name (`f()`, not `this.f()`, `L.f()` or `super.f()`) and
-/// modifier invocations. Each edge leads to the declaration the name
-/// resolves to, not a virtual override. The surface points come first.
-pub(crate) fn reachable(gcx: Gcx<'_>, surface: Vec<FunctionId>) -> Vec<FunctionId> {
-    let mut seen: HashSet<FunctionId> = surface.iter().copied().collect();
-    let mut order = surface;
-    let mut i = 0;
-    while let Some(&fid) = order.get(i) {
-        i += 1;
-        let mut callees = Callees { gcx, found: Vec::new() };
-        let _ = callees.visit_nested_function(fid);
-        for callee in callees.found {
-            if seen.insert(callee) {
-                order.push(callee);
-            }
-        }
-    }
-    order
-}
-
-/// C3's checks from a function entry point: the function itself, then what
-/// `reachable` visits from the functions and modifiers it names.
-pub(crate) fn entry_and_reachable(gcx: Gcx<'_>, entry: FunctionId) -> Vec<FunctionId> {
-    let mut names = Names::new(gcx);
-    let _ = names.visit_nested_function(entry);
-    let mut out = vec![entry];
-    out.extend(reachable(gcx, names.functions).into_iter().filter(|&f| f != entry));
-    out
-}
-
-/// An implemented Solidity function or modifier (not a Yul function).
-fn implemented(gcx: Gcx<'_>, fid: FunctionId) -> bool {
-    let func = gcx.hir.function(fid);
-    func.body.is_some() && !func.is_yul
-}
-
-/// The edges of C3's legacy call graph out of one function or modifier.
-struct Callees<'gcx> {
-    gcx: Gcx<'gcx>,
-    found: Vec<FunctionId>,
-}
-
-impl<'gcx> Visit<'gcx> for Callees<'gcx> {
-    type BreakValue = ();
-
-    fn hir(&self) -> &'gcx hir::Hir<'gcx> {
-        &self.gcx.hir
-    }
-
-    fn visit_modifier(&mut self, modifier: &'gcx hir::Modifier<'gcx>) -> ControlFlow<()> {
-        if let ItemId::Function(fid) = modifier.id
-            && implemented(self.gcx, fid)
-        {
-            self.found.push(fid);
-        }
-        self.visit_call_args(&modifier.args)
-    }
-
-    fn visit_expr(&mut self, expr: &'gcx hir::Expr<'gcx>) -> ControlFlow<()> {
-        if let ExprKind::Call(callee, ..) = &expr.kind
-            && matches!(callee.kind, ExprKind::Ident(_))
-            && let Some(fid) = self.gcx.resolved_function(callee)
-            && implemented(self.gcx, fid)
-        {
-            self.found.push(fid);
-        }
-        self.walk_expr(expr)
-    }
-}
-
-/// Collects the implemented functions and modifiers and the variables an
-/// HIR walk names: C3's `ExtractReferencedDeclarations`.
-pub(crate) struct Names<'gcx> {
-    gcx: Gcx<'gcx>,
-    pub functions: Vec<FunctionId>,
-    pub variables: HashSet<VariableId>,
-}
-
-impl<'gcx> Names<'gcx> {
-    pub(crate) fn new(gcx: Gcx<'gcx>) -> Self {
-        Names { gcx, functions: Vec::new(), variables: HashSet::new() }
-    }
-
-    fn function(&mut self, fid: FunctionId) {
-        if implemented(self.gcx, fid) && !self.functions.contains(&fid) {
-            self.functions.push(fid);
-        }
-    }
-}
-
-impl<'gcx> Visit<'gcx> for Names<'gcx> {
-    type BreakValue = ();
-
-    fn hir(&self) -> &'gcx hir::Hir<'gcx> {
-        &self.gcx.hir
-    }
-
-    fn visit_modifier(&mut self, modifier: &'gcx hir::Modifier<'gcx>) -> ControlFlow<()> {
-        if let ItemId::Function(fid) = modifier.id {
-            self.function(fid);
-        }
-        self.visit_call_args(&modifier.args)
-    }
-
-    fn visit_expr(&mut self, expr: &'gcx hir::Expr<'gcx>) -> ControlFlow<()> {
-        if matches!(expr.kind, ExprKind::Ident(_) | ExprKind::Member(..)) {
-            match self.gcx.resolved_expr(expr) {
-                Some(hir::Res::Item(ItemId::Function(fid))) => self.function(fid),
-                Some(hir::Res::Item(ItemId::Variable(vid))) => _ = self.variables.insert(vid),
-                _ => {}
-            }
-        }
-        self.walk_expr(expr)
     }
 }
 
@@ -473,7 +372,11 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for lint in REGISTERED_LINTS {
             assert!(seen.insert(lint.id), "duplicate {}", lint.id);
-            assert!(lint.id.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'), "{}", lint.id);
+            assert!(
+                lint.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "{}",
+                lint.id
+            );
             assert!(super::super::c2_lints().all(|c2| c2.id != lint.id), "{} is a C2 ID", lint.id);
         }
         for id in SYNTAX_LINTS {

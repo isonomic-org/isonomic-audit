@@ -13,7 +13,8 @@ test code at the pin. The expected instances (file and line) are C3's,
 taken from its committed report on the test project the test reads,
 restricted to those contracts; the count must agree with the copied one,
 so a report that drifted from the tests, or a miscopied count, stops the
-copy. The contracts are copied byte for byte into crates/sol/testdata-c3/,
+copy. SUPPRESSED adds back the instances the report leaves out because of
+C3's inline suppression comment, which its unit tests do not apply. The contracts are copied byte for byte into crates/sol/testdata-c3/,
 those of a project other than the main one under the project's name.
 """
 
@@ -78,7 +79,50 @@ CASES = {
         (["OnlyLibrary.sol"], 0),
     ],
     "state-variable-init-order": [(["SemanticOrdering.sol"], 1, "via-ir-enabled")],
+    "unchecked-send": [(["UncheckedSend.sol"], 1)],
+    "unsafe-erc20-operation": [(["DeprecatedOZFunctions.sol"], 5)],
+    "block-timestamp-deadline": [
+        (["*/*V2Swapper.sol"], 9),
+        (["*/*V3Swapper.sol"], 8),
+    ],
+    "out-of-order-retryable": [(["OutOfOrderRetryable.sol"], 2)],
+    "selfdestruct": [(["UsingSelfdestruct.sol"], 1)],
+    "centralization-risk": [(["AdminContract.sol"], 3)],
 }
+
+# (detector, contract as in CASES) -> lines that C3's unit test counts and
+# its committed report leaves out, because the line carries C3's inline
+# suppression comment for that line: the report applies it, the unit tests
+# do not. Each line must carry the comment (`suppresses`) and be missing
+# from the report.
+SUPPRESSED = {
+    ("block-timestamp-deadline", "*/*V2Swapper.sol"): [28],
+}
+
+# C3's inline suppression comment on the line it applies to: a word ending
+# in `-ignore`, optionally followed by the detectors it is limited to. The
+# form for the next line (`-ignore-next-line`) does not apply.
+SUPPRESSION = re.compile(r"//.*?\b[\w]+-ignore(?![\w-])\s*(?:\(([^)]*)\))?")
+
+
+def suppresses(line, detector):
+    """Whether a source line carries C3's suppression comment for
+    `detector`: bare, or with a list that names it."""
+    m = SUPPRESSION.search(line)
+    if not m:
+        return False
+    return m.group(1) is None or detector in [n.strip() for n in m.group(1).split(",")]
+
+
+def resolve(src, contract):
+    """A contract path as CASES writes it: literal, or a glob pattern
+    under the project's src/ that must match exactly one file."""
+    if not any(ch in contract for ch in "*?["):
+        return contract
+    found = sorted(p.relative_to(src).as_posix() for p in src.glob(contract))
+    if len(found) != 1:
+        raise SystemExit(f"{contract} matches {found} under {src}, not one file")
+    return found[0]
 
 
 def markdown_instances(text):
@@ -110,15 +154,23 @@ def build(checkout):
         found[name] = markdown_instances((checkout / md).read_text())
     files, cases = {}, []
     for detector, tests in sorted(CASES.items()):
-        for contracts, count, *project in tests:
+        for patterns, count, *project in tests:
             project = project[0] if project else None
             src = checkout / (PROJECTS[project][0] if project else PLAYGROUND) / "src"
             prefix = f"{project}/" if project else ""
-            expect = sorted(
+            contracts = [resolve(src, c) for c in patterns]
+            expect = [
                 [prefix + path, line]
                 for path, line in found[project].get(detector, [])
                 if path in contracts
-            )
+            ]
+            for pattern, c in zip(patterns, contracts):
+                lines = (src / c).read_text().splitlines()
+                for line in SUPPRESSED.get((detector, pattern), []):
+                    if [prefix + c, line] in expect or not suppresses(lines[line - 1], detector):
+                        raise SystemExit(f"{detector}: {c}:{line} is not a suppressed instance")
+                    expect.append([prefix + c, line])
+            expect.sort()
             if len(expect) != count:
                 raise SystemExit(
                     f"{detector} on {contracts}: C3's report has {len(expect)}, its test {count}"
