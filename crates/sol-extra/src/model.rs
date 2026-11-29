@@ -14,16 +14,18 @@
 //!   function with the same name and parameter types (`functions`,
 //!   `is_shadowed`). Its entry points are the public and external ones
 //!   that are not shadowed, with the fallback function
-//!   (`functions_entry_points`); C4 gives a constructor public visibility.
+//!   (`functions_entry_points`). A constructor counts as public; C4 gives
+//!   one declared `internal` (before 0.7) internal visibility, the port
+//!   does not.
 //! - A function's calls are read from its body as C4's intermediate
 //!   representation records them: internal calls (to functions and
 //!   modifiers of the contract, through virtual dispatch in the contract
 //!   being analysed, and to free functions), library calls, low-level
 //!   calls on an address, and calls of the language's builtins.
 //! - The recursive version of a property follows C4's `_explore_functions`:
-//!   the function itself, the functions it calls internally, the library
-//!   functions it calls and its modifiers, and from each function reached
-//!   that way, the functions and modifiers it calls internally.
+//!   the function itself and, from it and from each function reached, the
+//!   functions it calls internally, the library functions it calls and its
+//!   modifiers.
 
 use isonomic_audit_sol::sol::analysis::{expr_is_address, for_each_lhs_var};
 use solar::{
@@ -101,7 +103,8 @@ pub fn modifiers(gcx: Gcx<'_>, cid: ContractId) -> Vec<FunctionId> {
         .collect()
 }
 
-/// Whether C4 gives the function public or external visibility.
+/// Whether the function is public or external, a constructor counting as
+/// public whatever it declares.
 pub fn is_public(gcx: Gcx<'_>, fid: FunctionId) -> bool {
     let func = gcx.hir.function(fid);
     func.kind == FunctionKind::Constructor
@@ -252,20 +255,29 @@ pub fn internal_calls(gcx: Gcx<'_>, cid: Option<ContractId>, fid: FunctionId) ->
     out
 }
 
-/// What C4's `_explore_functions` visits from `fid`: `fid` first.
-pub fn explore(gcx: Gcx<'_>, cid: Option<ContractId>, fid: FunctionId) -> Vec<FunctionId> {
-    let mut explored = vec![fid];
-    let mut todo: Vec<FunctionId> = internal_calls(gcx, cid, fid);
-    todo.extend(calls(gcx, cid, fid).into_iter().filter_map(|c| match c {
-        Call::Library(f) => Some(f),
+/// The functions, modifiers and library functions `fid` calls: what C4's
+/// `_explore_functions` follows from each function it reaches.
+fn callees(gcx: Gcx<'_>, cid: Option<ContractId>, fid: FunctionId) -> Vec<FunctionId> {
+    let mut out = invoked_modifiers(gcx, cid, fid);
+    out.extend(calls(gcx, cid, fid).into_iter().filter_map(|c| match c {
+        Call::Internal(f) | Call::Library(f) => Some(f),
         _ => None,
     }));
+    out
+}
+
+/// What C4's `_explore_functions` visits from `fid`, `fid` first: every
+/// function, modifier and library function reached through internal and
+/// library calls and modifier invocations.
+pub fn explore(gcx: Gcx<'_>, cid: Option<ContractId>, fid: FunctionId) -> Vec<FunctionId> {
+    let mut explored = vec![fid];
+    let mut todo = callees(gcx, cid, fid);
     while let Some(f) = todo.pop() {
         if explored.contains(&f) {
             continue;
         }
         explored.push(f);
-        todo.extend(internal_calls(gcx, cid, f).into_iter().filter(|g| !explored.contains(g)));
+        todo.extend(callees(gcx, cid, f).into_iter().filter(|g| !explored.contains(g)));
     }
     explored
 }
@@ -333,6 +345,21 @@ pub fn has_node(stmts: &[Stmt<'_>]) -> bool {
     })
 }
 
+/// The project source `source` is, if it is one of the project's own.
+fn project_source<'a, 'ast>(
+    gcx: Gcx<'_>,
+    sources: &'a [ProjectSource<'ast>],
+    source: hir::SourceId,
+) -> Option<&'a ProjectSource<'ast>> {
+    let FileName::Real(path) = &gcx.hir.source(source).file.name else { return None };
+    sources.iter().find(|s| &s.path == path)
+}
+
+/// Whether `source` is one of the project's own sources.
+pub fn in_project(gcx: Gcx<'_>, sources: &[ProjectSource<'_>], source: hir::SourceId) -> bool {
+    project_source(gcx, sources, source).is_some()
+}
+
 /// Emits `lint` at `span` when the span lies in one of the project's own
 /// sources.
 pub fn emit<L: Lint>(
@@ -342,9 +369,7 @@ pub fn emit<L: Lint>(
     source: hir::SourceId,
     span: Span,
 ) {
-    let gcx = ctx.gcx();
-    let FileName::Real(path) = &gcx.hir.source(source).file.name else { return };
-    if let Some(s) = sources.iter().find(|s| &s.path == path) {
+    if let Some(s) = project_source(ctx.gcx(), sources, source) {
         ctx.emit(s, lint, span);
     }
 }

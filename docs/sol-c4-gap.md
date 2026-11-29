@@ -104,9 +104,10 @@ write-after-write.
 
 22 matter for security and are ported in four PRs by theme. The other
 five are informational and not ported as detectors: deprecated-standards
-(constructs current compilers reject), solc-version, unimplemented-functions
-and unindexed-event-address, and erc20-indexed, which is taken up with the
-ERC conformance checks later in B3.
+(constructs current compilers reject), the check of the compiler version a
+pragma allows, unimplemented-functions and unindexed-event-address, and
+erc20-indexed, which is taken up with the ERC conformance checks later in
+B3.
 
 Each port keeps C4's detector ID as its lint ID (candidate slug `sol-` plus
 the ID) and C4's impact as its severity: high, medium and low as on C2's
@@ -157,7 +158,8 @@ ports take the notions they need from C1's semantic model
 (`crates/sol-extra/src/model.rs`): derived contracts, a contract's
 functions with shadowing, its entry points, a function's internal,
 library, low-level and builtin calls, and the recursive versions C4
-computes by exploring internal calls. Where that differs from C4:
+computes by exploring internal calls, library calls and modifiers from
+every function reached. Where that differs from C4:
 
 - A function C4 reports once for each derived contract that has it is
   reported once (backdoor, msg-value-in-nonpayable).
@@ -166,6 +168,11 @@ computes by exploring internal calls. Where that differs from C4:
   which is the same target.
 - A call to a base constructor, which C4 records as an internal call, is
   not followed.
+- A constructor counts as public. C4 gives one declared `internal`
+  (allowed before 0.7) internal visibility, so for such a constructor
+  msg-value-in-nonpayable and the entry points can differ.
+- unprotected-upgrade does not see `suicide(...)`, the name `selfdestruct`
+  had before 0.5, since C1 has no builtin for it; `selfdestruct` is seen.
 - incorrect-return needs to know which calls C4's control flow graph
   gives a successor. The port reads it from the statement structure: none
   for a `return` or the last statement of the body outside any branch or
@@ -180,4 +187,7 @@ computes by exploring internal calls. Where that differs from C4:
   port cannot tell whether they implement anything. C4's two tests at
   0.4 and 0.5 are of that kind and match.
 - domain-separator-collision reads selectors and signatures from C1's
-  list of a contract's external functions, getters included.
+  list of a contract's external functions, getters included. C4 reports
+  the first hit in the run and nothing more; the port reports the first
+  hit in the project's own sources, so that one in a library does not
+  hide one in the project.

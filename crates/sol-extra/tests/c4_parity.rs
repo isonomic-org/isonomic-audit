@@ -11,6 +11,13 @@ use std::path::PathBuf;
 
 mod common;
 
+/// The contracts C1 rejects, since they redeclare a visible state variable
+/// (`docs/sol-c4-gap.md`): only the syntax-level lints run on them.
+const REJECTED: &[&str] = &[
+    "shadowing-abstract/0.4.25/shadowing_abstract.sol",
+    "shadowing-abstract/0.5.16/shadowing_abstract.sol",
+];
+
 #[test]
 fn ports_report_what_c4_reports() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata-c4");
@@ -36,13 +43,15 @@ fn ports_report_what_c4_reports() {
             .map(|e| (e[0].as_str().unwrap().to_owned(), e[1].as_u64().unwrap()))
             .collect();
         want.sort();
-        let output = common::run(&root, &files);
-        let got = common::instances(&output.json, &root, id);
+        let run = common::run(&root, &files);
+        let contract = case["contracts"][0].as_str().unwrap();
+        if let Some(problem) = common::run_problem(&run, REJECTED.contains(&contract)) {
+            failures.push(format!("{id} on {files:?}: {problem}"));
+            continue;
+        }
+        let got = common::instances(&run.output.json, &root, id);
         if got != want {
-            failures.push(format!(
-                "{id} on {files:?}: want {want:?}, got {got:?} ({:?})",
-                output.error
-            ));
+            failures.push(format!("{id} on {files:?}: want {want:?}, got {got:?}"));
         }
     }
     assert!(

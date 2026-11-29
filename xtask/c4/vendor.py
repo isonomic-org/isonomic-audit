@@ -15,8 +15,8 @@ crates/sol-extra/testdata-c4/<detector>/<version>/, and the expected
 instances come from C4's committed snapshot for that test: each result is
 a paragraph of the snapshot, and its instance is the file and first line
 of the first source location the paragraph names, which is the element
-C4 lists first for the result. A test whose snapshot is missing stops the
-copy.
+C4 lists first for the result. A test whose snapshot is missing, or a
+result that names no source location, stops the copy.
 """
 
 import json
@@ -76,13 +76,16 @@ def with_imports(base, name, seen):
         with_imports(base, rel, seen)
 
 
-def expected(text):
+def expected(text, snapshot):
     """(file under the test's directory, line) for each result."""
     out = []
     for paragraph in re.split(r"\n\s*\n", text):
+        if not paragraph.strip():
+            continue
         match = LOCATION.search(paragraph)
-        if match:
-            out.append([match.group(1)[len(DATA):], int(match.group(2))])
+        if not match:
+            raise SystemExit(f"{snapshot.name}: a result names no source location:\n{paragraph}")
+        out.append([match.group(1)[len(DATA):], int(match.group(2))])
     return sorted(out)
 
 
@@ -106,7 +109,7 @@ def build(c4):
             {
                 "detector": detector,
                 "contracts": [f"{detector}/{version}/{contract}"],
-                "expect": expected(snapshot.read_text()),
+                "expect": expected(snapshot.read_text(), snapshot),
             }
         )
     missing = set(PORTED) - {c["detector"] for c in cases}

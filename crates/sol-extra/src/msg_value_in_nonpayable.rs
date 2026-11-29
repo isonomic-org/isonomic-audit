@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! C4 `msg-value-in-nonpayable`: a function that reads `msg.value`, in its
-//! body or in a modifier it invokes, though no payable entry reaches it,
-//! so the value is always zero. For each derived contract C4 takes every
+//! body, in a modifier it invokes or in the arguments it passes to one,
+//! though no payable entry reaches it, so the value is always zero. For each derived contract C4 takes every
 //! implemented function that is not payable itself, inherited ones
 //! included, and the public and external functions that reach it through
 //! internal calls (it among them when it is public or external); with no
@@ -34,14 +34,22 @@ declare_c4_lint!(
     "`msg.value` read where no payable function reaches"
 );
 
-/// Whether the body of `fid` itself reads `msg.value`.
+/// Whether `fid` itself reads `msg.value`: in its body, or in the
+/// arguments of a modifier or base constructor it invokes, which C4 makes
+/// nodes of the function.
 fn reads_msg_value(gcx: Gcx<'_>, fid: FunctionId) -> bool {
-    let Some(body) = gcx.hir.function(fid).body else { return false };
+    let func = gcx.hir.function(fid);
+    let Some(body) = func.body else { return false };
     let mut found = false;
     let mut walker = Exprs {
         gcx,
         f: |e: &_| found |= gcx.resolved_builtin(e) == Some(Builtin::MsgValue),
     };
+    for m in func.modifiers {
+        for arg in m.args.exprs() {
+            let _ = walker.visit_expr(arg);
+        }
+    }
     for stmt in body.stmts {
         let _ = walker.visit_stmt(stmt);
     }

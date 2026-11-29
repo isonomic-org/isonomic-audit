@@ -14,7 +14,8 @@
 //! optional `name()`, `symbol()` and `decimals()` among them. C4 checks
 //! the derived contracts in order, the functions of each before its public
 //! state variables, and reports the first entry point it finds and nothing
-//! more in the run.
+//! more in the run. The port reports the first one in the project's own
+//! sources, so that a hit in a library does not hide one in the project.
 
 use crate::model::{self, derived};
 use isonomic_audit_sol::{host::config::lint::Severity, sol::SolLint};
@@ -54,14 +55,15 @@ fn is_bytes32(ty: &solar::sema::hir::Type<'_>) -> bool {
     matches!(ty.kind, TypeKind::Elementary(ElementaryType::FixedBytes(size)) if size.bytes() == 32)
 }
 
-/// The first colliding entry point of `cid`, if it is a token.
-fn collision(gcx: Gcx<'_>, cid: ContractId) -> Option<(SourceId, solar::interface::Span)> {
+/// The colliding entry points of `cid`, in C4's order, if it is a token.
+fn collisions(gcx: Gcx<'_>, cid: ContractId) -> Vec<(SourceId, solar::interface::Span)> {
     let entries: Vec<FunctionId> =
         gcx.interface_functions(cid).all().iter().map(|f| f.id).collect();
     let signature = |f: FunctionId| gcx.item_signature(f.into());
     let signatures: Vec<&str> = entries.iter().map(|&f| signature(f)).collect();
+    let mut out = Vec::new();
     if !ERC20.iter().all(|s| signatures.contains(s)) {
-        return None;
+        return out;
     }
     // Functions first, then the getters of public state variables.
     let (getters, funcs): (Vec<FunctionId>, Vec<FunctionId>) =
@@ -76,13 +78,13 @@ fn collision(gcx: Gcx<'_>, cid: ContractId) -> Option<(SourceId, solar::interfac
                 None => func.returns.first().is_none_or(|&r| !is_bytes32(&gcx.hir.variable(r).ty)),
             };
         if collides || wrong_return {
-            return Some(match func.gettee {
+            out.push(match func.gettee {
                 Some(var) => (gcx.hir.variable(var).source, gcx.hir.variable(var).span),
                 None => (func.source, func.span),
             });
         }
     }
-    None
+    out
 }
 
 impl<'ast> ProjectLintPass<'ast> for super::DomainSeparatorCollision {
@@ -91,7 +93,13 @@ impl<'ast> ProjectLintPass<'ast> for super::DomainSeparatorCollision {
             return;
         }
         let gcx = ctx.gcx();
-        if let Some((source, span)) = derived(gcx).into_iter().find_map(|c| collision(gcx, c)) {
+        // The first hit in the project's own sources: a hit C4 would find
+        // first in a library is not reported, and must not hide this one.
+        let first = derived(gcx)
+            .into_iter()
+            .flat_map(|c| collisions(gcx, c))
+            .find(|&(source, _)| model::in_project(gcx, sources, source));
+        if let Some((source, span)) = first {
             model::emit(ctx, sources, &DOMAIN_SEPARATOR_COLLISION, source, span);
         }
     }

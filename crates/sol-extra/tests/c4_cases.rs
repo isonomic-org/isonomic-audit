@@ -58,6 +58,14 @@ fn ports_on_vulnerable_and_remediated_cases() {
     let upgrade_ctor_writes =
         upgradeable(&format!("    constructor() {{ owner = payable(msg.sender); }}\n{kill}"));
     let upgrade_no_destroy = upgradeable("    function f() external {}");
+    // The delegatecall is two calls away, in a library.
+    let upgrade_library = upgradeable(
+        "    function exec(address t, bytes memory d) external { _exec(t, d); }
+    function _exec(address t, bytes memory d) internal { L.run(t, d); }",
+    ) + "library L {
+    function run(address t, bytes memory d) public { (bool ok, ) = t.delegatecall(d); require(ok); }
+}
+";
     let upgrade_only_proxy = format!(
         "{INITIALIZABLE}contract U is Initializable {{
     address payable owner;
@@ -109,6 +117,7 @@ contract T is BaseUpgradeable {
         ("UpgradeDisabled.sol", &upgrade_disabled, "unprotected-upgrade", &[]),
         ("UpgradeCtorInitializer.sol", &upgrade_ctor_initializer, "unprotected-upgrade", &[]),
         ("UpgradeCtorWrites.sol", &upgrade_ctor_writes, "unprotected-upgrade", &[]),
+        ("UpgradeLibrary.sol", &upgrade_library, "unprotected-upgrade", &[7]),
         ("UpgradeNoDestroy.sol", &upgrade_no_destroy, "unprotected-upgrade", &[]),
         ("UpgradeOnlyProxy.sol", &upgrade_only_proxy, "unprotected-upgrade", &[]),
         // domain-separator-collision
@@ -140,6 +149,28 @@ contract C {
 ",
             "msg-value-in-nonpayable",
             &[4],
+        ),
+        (
+            "MsgValueModifierArgument.sol",
+            "pragma solidity ^0.8.0;
+contract C {
+    modifier atLeast(uint256 v) { require(v > 0); _; }
+    function buy() external atLeast(msg.value) {}
+}
+",
+            "msg-value-in-nonpayable",
+            &[4],
+        ),
+        (
+            "MsgValueModifierArgumentPayable.sol",
+            "pragma solidity ^0.8.0;
+contract C {
+    modifier atLeast(uint256 v) { require(v > 0); _; }
+    function buy() external payable atLeast(msg.value) {}
+}
+",
+            "msg-value-in-nonpayable",
+            &[],
         ),
         (
             "MsgValuePayable.sol",
@@ -186,6 +217,32 @@ contract C {
 ",
             "incorrect-return",
             &[4, 8],
+        ),
+        (
+            "IncorrectReturnLibrary.sol",
+            "pragma solidity ^0.8.0;
+library L { function stop() internal { assembly { return(0, 32) } } }
+contract C {
+    function _b() internal { L.stop(); }
+    function _a() internal { _b(); }
+    function f() external returns (bool) { _a(); return true; }
+}
+",
+            "incorrect-return",
+            &[6],
+        ),
+        (
+            "CorrectReturnLibrary.sol",
+            "pragma solidity ^0.8.0;
+library L { function stop() internal { assembly { mstore(0, 1) } } }
+contract C {
+    function _b() internal { L.stop(); }
+    function _a() internal { _b(); }
+    function f() external returns (bool) { _a(); return true; }
+}
+",
+            "incorrect-return",
+            &[],
         ),
         (
             "CorrectReturn.sol",
@@ -260,14 +317,40 @@ contract C is B {
     for (name, source, id, want) in cases {
         let file = root.join(name);
         std::fs::write(&file, source).unwrap();
-        let output = common::run(&root, std::slice::from_ref(&file));
+        let run = common::run(&root, std::slice::from_ref(&file));
+        // C1 rejects a redeclared visible state variable.
+        if let Some(problem) = common::run_problem(&run, *name == "ShadowVisible.sol") {
+            failures.push(format!("{id} on {name}: {problem}"));
+            continue;
+        }
         let got: Vec<u64> =
-            common::instances(&output.json, &root, id).into_iter().map(|(_, l)| l).collect();
+            common::instances(&run.output.json, &root, id).into_iter().map(|(_, l)| l).collect();
         if got != *want {
-            failures
-                .push(format!("{id} on {name}: want {want:?}, got {got:?} ({:?})", output.error));
+            failures.push(format!("{id} on {name}: want {want:?}, got {got:?}"));
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A collision in a file outside the linted ones, which C4 finds first,
+/// does not hide one in a linted file.
+#[test]
+fn domain_separator_collision_outside_the_project_does_not_hide_one_inside() {
+    let dir = std::env::temp_dir().join(format!("c4-collision-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.canonicalize().unwrap();
+    let token = |name: &str| {
+        format!("contract {name} {{\n    function fopwCDKKK() external {{}}\n{ERC20}}}\n")
+    };
+    std::fs::write(root.join("A.sol"), format!("pragma solidity ^0.8.0;\n{}", token("A"))).unwrap();
+    let file = root.join("Token.sol");
+    let linted = format!("pragma solidity ^0.8.0;\nimport \"./A.sol\";\n{}", token("T"));
+    std::fs::write(&file, linted).unwrap();
+    let run = common::run(&root, std::slice::from_ref(&file));
+    let problem = common::run_problem(&run, false);
+    let got = common::instances(&run.output.json, &root, "domain-separator-collision");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(problem, None);
+    assert_eq!(got, vec![("Token.sol".to_owned(), 4)]);
 }

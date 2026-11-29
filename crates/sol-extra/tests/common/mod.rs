@@ -31,10 +31,18 @@ pub fn instances(json: &[u8], root: &Path, id: &str) -> Vec<(String, u64)> {
     out
 }
 
+/// A lint run's output, and whether it had to fall back.
+pub struct Run {
+    pub output: Output,
+    /// Why C1 rejected the files, when the run fell back to the
+    /// syntax-level lints.
+    pub rejected: Option<String>,
+}
+
 /// Lints `files` under `root` as a scan does, with every severity on and
 /// the ports installed; a run that fails falls back to the syntax-level
 /// lints.
-pub fn run(root: &Path, files: &[PathBuf]) -> Output {
+pub fn run(root: &Path, files: &[PathBuf]) -> Run {
     isonomic_audit_sol_extra::install();
     let mut options = Options::new(root.to_path_buf());
     options.severity = Some(vec![
@@ -46,5 +54,22 @@ pub fn run(root: &Path, files: &[PathBuf]) -> Output {
         Severity::CodeSize,
     ]);
     let output = lint(files, &options);
-    if output.error.is_some() { lint_syntax(files, &options) } else { output }
+    match output.error {
+        Some(rejected) => Run { output: lint_syntax(files, &options), rejected: Some(rejected) },
+        None => Run { output, rejected: None },
+    }
+}
+
+/// Why `run` differs from what the case expects of it: an error in the run
+/// it reports from, or a fallback the case does not expect (or the reverse),
+/// so that a case expecting nothing cannot pass on a run that failed.
+pub fn run_problem(run: &Run, may_fall_back: bool) -> Option<String> {
+    if let Some(error) = &run.output.error {
+        return Some(format!("the run failed: {error}"));
+    }
+    match (&run.rejected, may_fall_back) {
+        (Some(rejected), false) => Some(format!("C1 rejected the files: {rejected}")),
+        (None, true) => Some("C1 accepted files the case expects it to reject".to_owned()),
+        _ => None,
+    }
 }
