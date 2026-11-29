@@ -21,8 +21,8 @@ use async_trait::async_trait;
 use isonomic_audit_core::Num;
 use isonomic_audit_core::clock::{Clock, SystemClock};
 use isonomic_audit_core::registry::{
-    AgentProgress, BatchMeta, InvestigateError, InvestigateOutput, InvestigateParams, Investigator,
-    ProgressKind, RevalidateOutput, RevalidateParams,
+    AgentProgress, BatchMeta, ContextOutput, ContextParams, InvestigateError, InvestigateOutput,
+    InvestigateParams, Investigator, ProgressKind, RevalidateOutput, RevalidateParams,
 };
 use isonomic_audit_core::types::{RefusalReport, Usage};
 use isonomic_audit_model::ModelClient;
@@ -284,6 +284,36 @@ impl Investigator for ChatInvestigator {
         p: RevalidateParams<'_>,
     ) -> Result<RevalidateOutput, InvestigateError> {
         revalidate::revalidate(self, p).await
+    }
+
+    /// One tool-less turn, as triage asks (spec 5.10, context building).
+    async fn build_context(
+        &self,
+        p: ContextParams<'_>,
+    ) -> Result<Option<ContextOutput>, InvestigateError> {
+        let cfg = self.config.with_overrides(&p.config);
+        let started = Instant::now();
+        let reply =
+            crate::triage::ask(self.client.as_ref(), p.prompt, cfg.call_timeout, p.cancel).await?;
+        let (input, output) =
+            (reply.usage.input_tokens.unwrap_or(0), reply.usage.output_tokens.unwrap_or(0));
+        p.tokens.add(input + output);
+        let meta = BatchMeta {
+            duration_ms: started.elapsed().as_millis() as f64,
+            duration_api_ms: Some(reply.duration_ms as f64),
+            num_turns: Some(1.0),
+            cost_usd: reply.cost_usd,
+            agent_session_id: None,
+            usage: Some(Usage {
+                input_tokens: Num::from(input),
+                output_tokens: Num::from(output),
+                cache_read_input_tokens: Num::from(reply.usage.cached_input_tokens.unwrap_or(0)),
+                cache_creation_input_tokens: Num::from(0u64),
+                extra: Default::default(),
+            }),
+            refusal: None,
+        };
+        Ok(Some(ContextOutput { text: reply.text(), meta }))
     }
 }
 

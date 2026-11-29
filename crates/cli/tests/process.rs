@@ -91,7 +91,7 @@ async fn process_against_the_fake_server() {
     let h = &rec["analysisHistory"][0];
     assert_eq!(h["agentType"], "isonomic");
     assert_eq!(h["model"], "fake-model");
-    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-4");
+    assert_eq!(h["modelConfig"]["promptVersion"], "r1-895e0bc6.isonomic-5");
     assert_eq!(h["usage"]["inputTokens"], 300);
 
     // The tool result went back to the model, read from the real file.

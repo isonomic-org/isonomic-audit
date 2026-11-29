@@ -163,7 +163,10 @@ of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.
   Paweł Płatek, Trail of Bits), `zeroize-audit` (Trail of Bits),
   `constant-time-analysis` (Scott Arciszewski, Trail of Bits) and
   `building-secure-contracts`, skill `token-integration-analyzer` (Omar
-  Inuwa and Paweł Płatek, Trail of Bits).
+  Inuwa and Paweł Płatek, Trail of Bits), `audit-context-building`,
+  `spec-to-code-compliance` and `differential-review` (Omar Inuwa, Trail
+  of Bits) and `dimensional-analysis` (Coriolan Pinhas and Benjamin
+  Samuels, Trail of Bits).
 - Commit adapted from: `149d7b21f4067765b82e67029730b42d228ef4b4`
   (12 Nov 2026)
 - Licence: Creative Commons Attribution-ShareAlike 4.0 International
@@ -173,12 +176,15 @@ of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.
   licensor provides the material as-is and as-available, with no
   warranties, as sections 5 and 6 of that licence say.
 
-Adapted, with changes (`docs/reference.md` lists each one):
+Adapted, with changes (`docs/reference.md` and `docs/lenses.md` list
+each one):
 
-- `crates/agent/prompts/lenses/c6/`, except the four hand-adapted files
+- `crates/agent/prompts/lenses/c6/`, except the hand-adapted files
   below: C6's `rust-review` cluster prompts, per-class prompts and cluster
-  manifest, and sections A, B and D of `zeroize-audit`'s Rust
-  zeroization pattern reference, written by `xtask/c6/lenses.py`, which is
+  manifest, sections A, B and D of `zeroize-audit`'s Rust zeroization
+  pattern reference, and the critical-bug and false-positive sections of
+  `dimensional-analysis`'s bug patterns
+  (`sol-units-decimals-patterns.md`), written by `xtask/c6/lenses.py`, which is
   the record of what changed, including the outside names replaced with
   neutral descriptions (`xtask/c6/names.json`).
 - `crates/agent/prompts/lenses/c6/rs-shared-rules.md`: `rust-review`'s
@@ -192,6 +198,17 @@ Adapted, with changes (`docs/reference.md` lists each one):
   `token-integration-analyzer`'s skill and assessment categories, the
   integration parts only, with named tokens and products described
   instead.
+- `crates/agent/prompts/lenses/c6/sol-context.md`:
+  `audit-context-building`'s skill, analysis format, function analyzer
+  and domain notes, as one tool-less pass per file.
+- `crates/agent/prompts/lenses/c6/sol-units-decimals.md`:
+  `dimensional-analysis`'s skill and dimension algebra, reporting only.
+- `crates/agent/prompts/lenses/c6/sol-spec-compliance.md`:
+  `spec-to-code-compliance`'s skill, checker, divergence rubric and
+  domain notes.
+- `crates/agent/prompts/lenses/c6/sol-differential-review.md`:
+  `differential-review`'s skill, methodology, patterns and adversarial
+  model, over the blast radius this tool works out.
 - `crates/agent/prompts/revalidate/rust-judges.md`: `rust-review`'s dedup
   judge and its false-positive and severity judge, mapped onto this tool's
   verdicts.

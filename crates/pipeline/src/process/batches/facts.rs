@@ -38,7 +38,7 @@ pub(super) struct FactCache {
     notes: Mutex<Vec<String>>,
 }
 
-fn read_capped(root: &Path, rel: &str) -> Option<String> {
+pub(super) fn read_capped(root: &Path, rel: &str) -> Option<String> {
     assert_safe_file_path(rel).ok()?;
     let path = jail(root, rel).ok()?;
     if !fs::symlink_metadata(&path).ok()?.is_file() {

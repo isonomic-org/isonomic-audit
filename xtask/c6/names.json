@@ -90,5 +90,11 @@
    "2e075d1bbe50f5ea0e4df1f42505789645a7d43b03dc03a410c308db941bc5c1",
    "1. `let _ = expr;` OR a `Result`-returning expression in statement position without `?`, `match`, `if let`, or `unwrap`/`expect` (the compiler's built-in `unused_must_use` lint — on by default, not one of the separate linter's lints — warns on the bare-statement form, but it does **not** fire on `let _ = expr`, which is the more common silent discard)."
   ]
+ ],
+ "sol-units-decimals-patterns": [
+  [
+   "e3ce9fc17309d8ad39cc16f8efc7bf2dc376c792e9a600f54e080404df97fc14",
+   "// But the price feed returns D8!"
+  ]
  ]
 }

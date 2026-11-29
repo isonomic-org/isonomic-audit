@@ -2,6 +2,25 @@
 
 Newest first.
 
+## 2026-11-29: Context pass, units, spec-compliance and differential-review lenses (issue #42)
+
+- Before the lens passes, each Solidity file that gets one has a context
+  pass (C6's context building): one tool-less turn writing what each
+  function assumes and guarantees, put ahead of every lens over the file.
+  It is cached in `data/<id>/context/`, keyed by the file's SHA-256 and
+  `PROMPT_VERSION`, so reruns over unchanged files reuse it.
+- Three C6 lenses: `sol-units-decimals` (dimensional analysis), on every
+  Solidity file; `sol-spec-compliance`, only when `audit.toml` lists
+  `specDocs` (read through the root jail, capped); and
+  `sol-differential-review`, only on changed contracts of a diff run,
+  with a static, bounded blast radius (changed functions, call sites,
+  tests) and what it misses. `docs/lenses.md` holds the lens rows.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-5`.
+- Tests: stub model runs for cache hit, miss and invalidation (edit and
+  prompt version), context failures and quota, size cap, cancellation,
+  spec-doc gating, the differential lens only in PR mode on the changed
+  contract; prompt snapshots; the outline, diff parser and name search.
+
 ## 2026-11-29: Solidity slug catalogue with SC labels (issue #40)
 
 - C7's 38 vulnerability classes are Solidity slugs (`sol-<class>`) with

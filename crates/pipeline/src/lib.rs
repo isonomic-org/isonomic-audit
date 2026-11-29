@@ -19,7 +19,7 @@ pub use enrich::{
     CodeOwners, EnrichOptions, EnrichOutcome, EnrichProgress, EnrichProgressKind, enrich,
     enrich_file_record, enrich_fn,
 };
-pub use files::{FileSources, ResolvedFiles, resolve_files};
+pub use files::{DiffBase, FileSources, ResolvedFiles, resolve_files};
 pub use process::{
     Budgets, ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType,
     Reinvestigate, process,

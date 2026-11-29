@@ -125,6 +125,8 @@ pub fn run(o: Options) -> Result<i32> {
     p.noise_tier = agent.noise_tier;
     p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
     p.lenses = lenses;
+    p.spec_docs = decl.as_ref().and_then(|d| d.spec_docs.clone()).unwrap_or_default();
+    p.diff_base = sources.diff_base();
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.
     p.on_progress = if o.public { None } else { Some(Arc::new(log_progress)) };
@@ -153,6 +155,12 @@ pub fn run(o: Options) -> Result<i32> {
     eprintln!("  Analyses: {}", out.analysis_count);
     if out.lens_pass_count > 0 {
         eprintln!("  Lens passes: {}", out.lens_pass_count);
+    }
+    if out.context_pass_count + out.context_cache_hits > 0 {
+        eprintln!(
+            "  Context passes: {} ({} cached)",
+            out.context_pass_count, out.context_cache_hits
+        );
     }
     eprintln!("  Findings: {}", out.finding_count);
     if out.error_batch_count > 0 {

@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::paths::normalise_relative;
+
 /// Directory holding the config in a scanned repository.
 pub const CONFIG_DIR: &str = ".isonomic-audit";
 /// The config file's name inside [`CONFIG_DIR`].
@@ -30,7 +32,15 @@ pub struct ProjectDeclaration {
     pub prompt_append: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority_paths: Option<Vec<String>>,
+    /// The documents that specify the code, relative to the codebase
+    /// root (spec 5.10): the specification-compliance lens checks the
+    /// code against them, and does not run without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec_docs: Option<Vec<String>>,
 }
+
+/// The most `specDocs` one project may list.
+pub const MAX_SPEC_DOCS: usize = 16;
 
 /// Filter on the matcher set. When `only` is set, `exclude` is ignored.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -242,8 +252,36 @@ impl LoadedConfig {
 
 impl AuditConfig {
     pub fn parse(text: &str, path: &Path) -> Result<AuditConfig, ConfigError> {
-        toml::from_str(text)
-            .map_err(|e| ConfigError::Parse { path: path.to_owned(), message: e.to_string() })
+        let config: AuditConfig = toml::from_str(text)
+            .map_err(|e| ConfigError::Parse { path: path.to_owned(), message: e.to_string() })?;
+        config.check().map_err(|message| ConfigError::Parse { path: path.to_owned(), message })?;
+        Ok(config)
+    }
+
+    /// Each project's `specDocs` are at most [`MAX_SPEC_DOCS`] relative
+    /// paths that stay inside the codebase root, lexically; reading them
+    /// goes through the root jail as well.
+    fn check(&self) -> Result<(), String> {
+        for p in &self.projects {
+            let docs = p.spec_docs.as_deref().unwrap_or_default();
+            if docs.len() > MAX_SPEC_DOCS {
+                return Err(format!(
+                    "project {}: specDocs lists {} documents; at most {MAX_SPEC_DOCS}",
+                    p.id,
+                    docs.len()
+                ));
+            }
+            for d in docs {
+                if !normalise_relative(d).is_ok_and(|n| !n.is_empty()) {
+                    return Err(format!(
+                        "project {}: specDocs entry {d:?} must be a relative path inside the \
+                         codebase root",
+                        p.id
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -344,6 +382,29 @@ mod tests {
     fn unknown_keys_are_refused() {
         assert!(AuditConfig::parse("[ai]\napiKey = \"x\"\n", Path::new("a")).is_err());
         assert!(AuditConfig::parse("provider = \"x\"\n", Path::new("a")).is_err());
+    }
+
+    #[test]
+    fn spec_docs() {
+        let one = |docs: &str| {
+            let text = format!("[[projects]]\nid = \"p\"\nroot = \".\"\nspecDocs = {docs}\n");
+            AuditConfig::parse(&text, Path::new("a"))
+        };
+        let c = one(r#"["docs/SPEC.md", "./README.md"]"#).unwrap();
+        assert_eq!(c.projects[0].spec_docs.as_deref().unwrap(), ["docs/SPEC.md", "./README.md"]);
+        assert_eq!(one("[]").unwrap().projects[0].spec_docs.as_deref(), Some(&[][..]));
+        for bad in
+            [r#"["../x.md"]"#, r#"["/etc/passwd"]"#, r#"["a/../../b"]"#, r#"["."]"#, r#"[""]"#]
+        {
+            let e = one(bad).unwrap_err().to_string();
+            assert!(e.contains("specDocs entry"), "{bad}: {e}");
+        }
+        let many: Vec<String> = (0..17).map(|i| format!("\"d{i}.md\"")).collect();
+        assert!(
+            one(&format!("[{}]", many.join(","))).unwrap_err().to_string().contains("at most 16")
+        );
+        let none = AuditConfig::parse("[[projects]]\nid = \"p\"\nroot = \".\"\n", Path::new("a"));
+        assert_eq!(none.unwrap().projects[0].spec_docs, None);
     }
 
     #[test]

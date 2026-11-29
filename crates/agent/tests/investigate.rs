@@ -357,3 +357,36 @@ async fn hostile_table_and_canary() {
     );
     assert!(results.iter().all(|r| r.len() < 40 * 1024), "every result is capped");
 }
+
+/// The context-building pass is one tool-less turn; its tokens go on the
+/// run's meter and into its meta.
+#[tokio::test]
+async fn the_context_pass_is_one_toolless_turn() {
+    use isonomic_audit_core::registry::{ContextParams, TokenMeter};
+    let p = project();
+    let s =
+        FakeServer::start(vec![Step::text("##### `Sale.buy` (L1-L3)\n- Assumes: nothing found")])
+            .await;
+    let inv = investigator(&s, &p, LoopConfig::default());
+    let tokens = TokenMeter::new();
+    let out = inv
+        .build_context(ContextParams {
+            file_path: "src/Sale.sol",
+            prompt: "Build the context.".into(),
+            config: Map::new(),
+            cancel: CancelToken::new(),
+            project_id: "p".into(),
+            tokens: tokens.clone(),
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(out.text.starts_with("##### `Sale.buy`"));
+    assert_eq!(tokens.total(), 120);
+    let usage = out.meta.usage.unwrap();
+    assert_eq!((usage.input_tokens.get(), usage.output_tokens.get()), (100.0, 20.0));
+    let reqs = s.requests();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(last_user_text(&reqs[0]), "Build the context.");
+    assert!(reqs[0].get("tools").is_none_or(|t| t.as_array().is_some_and(|a| a.is_empty())));
+}

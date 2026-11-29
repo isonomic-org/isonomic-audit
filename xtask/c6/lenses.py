@@ -35,8 +35,11 @@ changes, the first four where the text assumes C6's own orchestrator
 A cluster whose manifest gate is a capability flag (`has_unsafe` and the
 rest) runs only on files whose crate has it (`requires`, as `has-unsafe`);
 every Rust lens also requires the file's crate to be tagged `rust-chain`.
-The shared rules, the two key-material lenses and the token-integration
-lens are adapted by hand (`HAND`) and are not written here;
+The shared rules, the two key-material lenses, the token-integration
+lens, the three whole-contract Solidity lenses (units and decimals,
+specification compliance, differential review) and the context-building
+prompt are adapted by hand (`HAND`, `HAND_FILES`) and are not written
+here, except the bug patterns the units lens carries (`EXTRACTS`);
 `docs/reference.md` lists what differs from C6. The pin is checked by the
 SHA-256 of every file read, including the files the hand-adapted ones come
 from.
@@ -71,12 +74,24 @@ HAND = [
     ("sol-token-integration", "Token integration", ["solidity"], ["solidity"],
      "c6/sol-token-integration.md", ["sol-shared-rules.md", "sol-slugs.md"],
      ["external-erc20-call"]),
+    ("sol-units-decimals", "Units and decimals", ["solidity"], ["solidity"],
+     "c6/sol-units-decimals.md",
+     ["c6/sol-units-decimals-patterns.md", "sol-shared-rules.md", "sol-slugs.md"], []),
+    ("sol-spec-compliance", "Specification compliance", ["solidity"], ["solidity"],
+     "c6/sol-spec-compliance.md", ["sol-shared-rules.md", "sol-slugs.md"], ["spec-docs"]),
+    ("sol-differential-review", "Differential review", ["solidity"], ["solidity"],
+     "c6/sol-differential-review.md", ["sol-shared-rules.md", "sol-slugs.md"],
+     ["changed-contract"]),
 ]
+# Hand-adapted files that are not lenses: the context-building pass's
+# prompt (`crates/agent/src/prompt/context.rs`).
 HAND_FILES = {"rs-shared-rules.md", "rs-zeroization.md", "rs-constant-time.md",
-              "sol-token-integration.md"}
+              "sol-token-integration.md", "sol-units-decimals.md",
+              "sol-spec-compliance.md", "sol-differential-review.md", "sol-context.md"}
 
 # Parts of C6's text written as they are, after `adapt` and `NAMES`, for the
-# hand-adapted lenses: (output name, C6 file, [(first heading, the heading
+# hand-adapted lenses (`rs-` parts go ahead of the zeroization lens's shared
+# rules; the units lens lists its part in `HAND`): (output name, C6 file, [(first heading, the heading
 # it stops before, or None for the end)]). Lines starting with a prefix in
 # DROP go (they say what a C6 script cannot detect), and runs of blank lines
 # left by a dropped line close up.
@@ -84,6 +99,8 @@ EXTRACTS = [
     ("rs-zeroization-types", "zeroizationPatterns", [("## Section A", "## Section B")]),
     ("rs-zeroization-apis", "zeroizationPatterns",
      [("## Section B", "## Section C"), ("## Section D", None)]),
+    ("sol-units-decimals-patterns", "dimensionalBugPatterns",
+     [("## Critical Bugs", "## Detection Strategies"), ("## False Positive Avoidance", None)]),
 ]
 DROP = ("**Why undetectable**", "**Requires**")
 
@@ -226,7 +243,7 @@ def build(checkout):
         _, text = adapt(extract(read(pinned(found, PINS[role])), ranges), 2, False)
         out[f"{name}.md"] = close_up(rename(name, text))
     zero = next(e for e in HAND if e[0] == "rs-zeroization")
-    zero[5][:0] = [f"c6/{name}.md" for name, _, _ in EXTRACTS]
+    zero[5][:0] = [f"c6/{name}.md" for name, _, _ in EXTRACTS if name.startswith("rs-")]
     for name, title, tags, langs, file, shared, requires in HAND:
         catalog.append({"name": name, "title": title, "tags": tags, "languages": langs,
                         "file": file, "shared": shared, "requires": requires})

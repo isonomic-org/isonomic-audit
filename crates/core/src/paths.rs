@@ -8,6 +8,7 @@
 //! <data root>/<projectId>/
 //!   project.json  INFO.md  config.json
 //!   files/<source path>.json   runs/<runId>.json   reports/
+//!   context/<source path>.json
 //! ```
 
 use std::path::{Component, Path, PathBuf};
@@ -118,14 +119,21 @@ impl DataRoot {
         project_id: &str,
         file_path: &str,
     ) -> Result<PathBuf, PathError> {
-        assert_safe_file_path(file_path)?;
-        let mut p = self.files_dir(project_id)?;
-        for part in file_path.split('/') {
-            p.push(part);
-        }
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        p.set_file_name(format!("{name}.json"));
-        Ok(p)
+        mirror(self.files_dir(project_id)?, file_path)
+    }
+
+    /// The context-building pass's cache (spec 5.10), one file per source
+    /// file, laid out as the file records are.
+    pub fn context_dir(&self, project_id: &str) -> Result<PathBuf, PathError> {
+        Ok(self.data_dir(project_id)?.join("context"))
+    }
+
+    pub fn context_record_path(
+        &self,
+        project_id: &str,
+        file_path: &str,
+    ) -> Result<PathBuf, PathError> {
+        mirror(self.context_dir(project_id)?, file_path)
     }
 
     pub fn runs_dir(&self, project_id: &str) -> Result<PathBuf, PathError> {
@@ -176,6 +184,18 @@ impl DataRoot {
     pub fn debug_dir(&self, project_id: &str) -> Result<PathBuf, PathError> {
         Ok(self.data_dir(project_id)?.join("debug"))
     }
+}
+
+/// `file_path` (checked) as `<dir>/<file_path>.json`.
+fn mirror(dir: PathBuf, file_path: &str) -> Result<PathBuf, PathError> {
+    assert_safe_file_path(file_path)?;
+    let mut p = dir;
+    for part in file_path.split('/') {
+        p.push(part);
+    }
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    p.set_file_name(format!("{name}.json"));
+    Ok(p)
 }
 
 /// Lexically normalises `rel` (which may use `\` or `/`) to a relative

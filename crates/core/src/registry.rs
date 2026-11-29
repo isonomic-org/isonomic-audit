@@ -262,6 +262,25 @@ pub struct RevalidateOutput {
     pub repair_attempts: usize,
 }
 
+/// One file's context-building pass (spec 5.10): a tool-less turn whose
+/// answer records what each function assumes and guarantees.
+pub struct ContextParams<'a> {
+    pub file_path: &'a str,
+    /// The whole prompt, the file's source included.
+    pub prompt: String,
+    pub config: Map<String, Value>,
+    pub cancel: CancelToken,
+    pub project_id: String,
+    /// The run's token count; see [`TokenMeter`].
+    pub tokens: TokenMeter,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContextOutput {
+    pub text: String,
+    pub meta: BatchMeta,
+}
+
 /// Why an investigator stopped. Quota errors stop the whole run cleanly.
 #[derive(Debug, thiserror::Error)]
 pub enum InvestigateError {
@@ -286,6 +305,14 @@ pub trait Investigator: Send + Sync {
         &self,
         params: RevalidateParams<'_>,
     ) -> Result<RevalidateOutput, InvestigateError>;
+    /// The context-building pass. `None`: this investigator has none, and
+    /// lens passes run without context.
+    async fn build_context(
+        &self,
+        _params: ContextParams<'_>,
+    ) -> Result<Option<ContextOutput>, InvestigateError> {
+        Ok(None)
+    }
 }
 
 // --- Notifiers, ownership, people, executor ---

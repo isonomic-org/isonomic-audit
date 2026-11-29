@@ -155,8 +155,9 @@ async fn token_integration_only_where_an_erc20_is_called() {
     process(params(&fx, &stub, LensScope::All)).await.unwrap();
     let sale = lenses_for(&stub, "src/Sale.sol");
     let token = lenses_for(&stub, "src/Token.sol");
-    assert_eq!(sale.len(), 13);
+    // C5's twelve and units and decimals, and the token lens for Sale.
+    assert_eq!(sale.len(), 14);
     assert!(sale.iter().any(|l| l == "sol-token-integration"));
-    assert_eq!(token.len(), 12);
+    assert_eq!(token.len(), 13);
     assert!(!token.iter().any(|l| l == "sol-token-integration"));
 }
