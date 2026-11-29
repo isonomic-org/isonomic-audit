@@ -1,0 +1,94 @@
+{
+ "rs-class-cargo-lint-config": [
+  [
+   "9dbaf851f6246f5f0055695f9c24a6a7cc0acdc2d020baf5412dbb8155cc9c5a",
+   "**Patch:** suggest a `[lints.rust]` / `[lints.clippy]` block that **escalates the applicable** lints to `deny` — only those whose code condition holds (e.g. `unsafe_code` only for unsafe-free crates) — (see the `[lints]` section of the Cargo manifest reference and the lint list of the Rust toolchain's linter)."
+  ]
+ ],
+ "rs-class-foreign-drop": [
+  [
+   "f83028754d147bce9c63046f1ffc9fee825fabb32d18dfd692ed6e7abc436e23",
+   "**Bug shape:** A Rust struct wraps a pointer allocated by a foreign allocator — `libc::malloc`, `g_malloc`, `CFAllocator`, `LocalAlloc`, `CoTaskMemAlloc`, a GPU runtime's allocator, language-VM allocators (the handles of Python, JavaScript and Java bindings), or a C library's bespoke allocator. Its `Drop` impl (or auto-derived `Box`/`Vec` ownership) routes the free through the Rust global allocator (`Box::from_raw`, `Vec::from_raw_parts`, `dealloc`, `mem::drop`) instead of the matching foreign deallocator. This is an invalid-free at the allocator level: the Rust allocator hands the pointer to a heap it does not own."
+  ]
+ ],
+ "rs-class-serialize-struct-mismatch": [
+  [
+   "e98429966acd53d2c8f7ed29d78a12cc80c75d8e3f74901fed5aba91722af8d7",
+   "A published lint for this bug class catches this pattern."
+  ]
+ ],
+ "rs-class-closure-ffi": [
+  [
+   "22a8b521c4cb468d003fc8b286995a71994331c146f1cebd28acfb7ab5c0cf21",
+   "The first pattern matches only the `extern \"C\" {` block opener — the `search` tool is line-oriented, so a body-spanning `extern \"C\" \\{[^}]*fn...fn...\\)` cannot match a multi-line block; read the located block to enumerate its function-pointer callback params instead."
+  ]
+ ],
+ "rs-class-dyn-trait-ffi": [
+  [
+   "881ce136c176fd3d3dff3bcd8a1e9b4c53a609f98bdf52131898647341766eec",
+   "The `search` tool is line-oriented, so a body-spanning `extern\\s+\"C\"\\s*\\{[^}]*\\bdyn\\b` or `#\\[repr\\(C\\)\\][\\s\\S]{0,200}\\bdyn\\b` does **not** match across a multi-line `extern` block or struct definition (the `{` / attribute and the `dyn` land on different lines). Match the `extern \"C\" {` / `#[repr(C)]` opener and **read** the block to enumerate its `dyn`-typed parameters, returns, and fields."
+  ]
+ ],
+ "rs-concurrency-locking": [
+  [
+   "c976aa73a334112fc2a24b905cc8b4350f4ce948e787ea1bc5a578300f2a422d",
+   "For each lock acquisition `g = m.lock()`: find every subsequent lock on the same `m` (via `search` + flow analysis) within `g`'s lexical scope. If any exists on a reachable path, file `DLOCK`."
+  ]
+ ],
+ "rs-unsafe-boundary": [
+  [
+   "e032c3de1deae7a62e41d99b25e77e15d3d6c36d4dba67c4d3ee41f562eb32e8",
+   "For each unsafe block, identify its **Unsafe Encapsulating Function (UEF)** — the smallest `fn` (safe or unsafe) lexically containing it. Then walk callers via `search` for the UEF name to find every **Unsafe Reaching API (URAPI)** — a `pub fn` whose body, directly or transitively, dispatches into the UEF. Record `unsafe_map[UB] = { uef, urapis[], inputs_flowing_in }`."
+  ]
+ ],
+ "rs-memory-safety": [
+  [
+   "91035e728ee2c3fff881e111ffa4426d53f733c2aa65b82538e35afa87e52a6f",
+   "Cluster gate `has_unsafe` — this lens runs only on crates that contain `unsafe` code (the gate covers the whole cluster, not each pass)."
+  ]
+ ],
+ "rs-panic-dos": [
+  [
+   "599344096c77de111a7a17531e49fcea32d83870c8db73f6069c8d5e85e789ae",
+   "- If `overflow-checks = true` on the relevant profile (often `[profile.release]` in security-sensitive crates — on-chain programs, blockchain runtimes, etc.): plain `+ - * << >>` and unary `-` are panic candidates."
+  ]
+ ],
+ "rs-zeroization-types": [
+  [
+   "22c7930c42cc14e53f5c51131fd32792002d8c032fa2fe28ea494d24fddc9864",
+   "#### Section A — Type-level patterns"
+  ],
+  [
+   "9c389ec8a7b447063c5edb88d22859e024c7b29439ebbc8be4da9da9780ce47b",
+   "These patterns are visible in type definitions, trait impls, derives, and field types."
+  ]
+ ],
+ "rs-zeroization-apis": [
+  [
+   "952a43a4c5b8b0adcfbfea5b22a1431bd65fe261fe88f31fea137b9713926c19",
+   "#### Section B — Dangerous API patterns"
+  ],
+  [
+   "22fb0f3678212fbe68dabee90f4c91ed191a1536abbbd652ac15da19e26d62b9",
+   "These patterns are calls to APIs that prevent or bypass zeroization. A call within about 15 lines of a sensitive name is likely a finding; elsewhere it needs review."
+  ],
+  [
+   "957872bda8b46d21fe0855f21ae90658704d6451710cdca9584e13d9c89576e2",
+   "#### Section D — Patterns no automated check covers"
+  ],
+  [
+   "cc178b79dd0443a70715e0750a4144cf078e20356df4a6a28d5155acdfc51783",
+   "No automated check detects these patterns, so read for them. Each entry explains the hazard."
+  ],
+  [
+   "70416334efa6633a6c6113ed4b62d5628dc994492f5c453a6eb6197a147a626e",
+   "**Why it's dangerous**: B10 covers secret locals live across `.await` / yield points. The remaining gap is *cancellation safety*: when a `Future` is dropped mid-poll (e.g., by `tokio::select!` dropping the losing branch), any secrets stored in the compiler-generated state-machine struct are freed without zeroing. The generated struct type is anonymous — not written in source."
+  ]
+ ],
+ "rs-class-result-discarded": [
+  [
+   "2e075d1bbe50f5ea0e4df1f42505789645a7d43b03dc03a410c308db941bc5c1",
+   "1. `let _ = expr;` OR a `Result`-returning expression in statement position without `?`, `match`, `if let`, or `unwrap`/`expect` (the compiler's built-in `unused_must_use` lint — on by default, not one of the separate linter's lints — warns on the bare-statement form, but it does **not** fire on `let _ = expr`, which is the more common silent discard)."
+  ]
+ ]
+}

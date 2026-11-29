@@ -25,15 +25,15 @@ fn is_chain_crate(name: &str) -> bool {
         || name.split_once('-').is_some_and(|(family, _)| CHAIN_FAMILIES.contains(&family))
 }
 
-/// Every dependency table of a manifest: its own, its workspace's and the
-/// per-target ones.
-fn depends_on_chain(manifest: &toml::Table) -> bool {
+/// Whether any dependency of a manifest passes `pred`: its own dependency
+/// tables, its workspace's and the per-target ones, by name or by the
+/// `package` a renamed dependency points at.
+fn any_dependency(manifest: &toml::Table, pred: &dyn Fn(&str) -> bool) -> bool {
     const TABLES: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
     let direct = |t: &toml::Table| {
         TABLES.iter().filter_map(|k| t.get(*k)?.as_table()).any(|deps| {
             deps.iter().any(|(name, spec)| {
-                is_chain_crate(name)
-                    || spec.get("package").and_then(toml::Value::as_str).is_some_and(is_chain_crate)
+                pred(name) || spec.get("package").and_then(toml::Value::as_str).is_some_and(pred)
             })
         })
     };
@@ -42,6 +42,18 @@ fn depends_on_chain(manifest: &toml::Table) -> bool {
         || nested("workspace").is_some_and(direct)
         || nested("target")
             .is_some_and(|targets| targets.values().filter_map(toml::Value::as_table).any(direct))
+}
+
+/// The `rust-chain` test on one manifest.
+pub(crate) fn depends_on_chain(manifest: &toml::Table) -> bool {
+    any_dependency(manifest, &is_chain_crate)
+}
+
+/// Whether a manifest depends on the crate `name` (`-` and `_` alike).
+pub(crate) fn depends_on(manifest: &toml::Table, name: &str) -> bool {
+    let norm = |n: &str| n.to_lowercase().replace('_', "-");
+    let want = norm(name);
+    any_dependency(manifest, &|n| norm(n) == want)
 }
 
 pub(crate) fn tags(root: &Path) -> Vec<&'static str> {

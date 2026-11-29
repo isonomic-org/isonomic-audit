@@ -20,7 +20,8 @@
 //! A file another run takes over while a pass runs is finished at once,
 //! as without lenses, and gets no further pass.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use isonomic_audit_agent::prompt::{Lens, lens_prompt};
 use isonomic_audit_core::Num;
@@ -33,29 +34,78 @@ use isonomic_audit_core::types::{AnalysisEntry, AnalysisPhase, FileRecord, FileS
 use serde_json::{Map, Value};
 
 use super::super::{ProcessProgress, ProgressType, Reinvestigate, emit};
+use super::facts::Facts;
 use super::{BatchError, Shared, lock};
 
 impl Shared<'_> {
-    /// The lenses that run on this batch, each with the files it runs on.
-    fn lens_plan(&self, batch: &[FileRecord]) -> Vec<(&Lens, HashSet<String>)> {
-        let in_scope = |path: &str| match self.p.lenses {
+    /// Whether `lens` applies to `r` by scope, tech and language.
+    fn lens_applies(&self, lens: &Lens, r: &FileRecord) -> bool {
+        let in_scope = match self.p.lenses {
             LensScope::None => false,
             LensScope::All => true,
-            LensScope::Changed => self.changed.as_ref().is_some_and(|c| c.contains(path)),
+            LensScope::Changed => self.changed.as_ref().is_some_and(|c| c.contains(&r.file_path)),
         };
-        self.p
-            .lens_catalog
+        in_scope && lens.applies(&self.prompts.detected_tags, &r.file_path)
+    }
+
+    /// The facts of the batch's files that some lens requires something
+    /// of. Reading sources is blocking work, so it runs off the async
+    /// workers and stops early once the run is cancelled.
+    async fn batch_facts(&self, batch: &[FileRecord]) -> HashMap<String, Facts> {
+        let files: Vec<String> = batch
             .iter()
-            .filter_map(|lens| {
-                let files: HashSet<String> = batch
+            .filter(|r| {
+                self.p
+                    .lens_catalog
                     .iter()
-                    .filter(|r| in_scope(&r.file_path))
-                    .filter(|r| lens.applies(&self.prompts.detected_tags, &r.file_path))
-                    .map(|r| r.file_path.clone())
-                    .collect();
-                (!files.is_empty()).then_some((lens, files))
+                    .any(|l| !l.requires.is_empty() && self.lens_applies(l, r))
             })
-            .collect()
+            .map(|r| r.file_path.clone())
+            .collect();
+        if files.is_empty() {
+            return HashMap::new();
+        }
+        let (cache, root, cancel) =
+            (Arc::clone(&self.facts), self.root.to_owned(), self.cancel.clone());
+        tokio::task::spawn_blocking(move || {
+            files
+                .into_iter()
+                .take_while(|_| !cancel.is_cancelled())
+                .map(|f| {
+                    let facts = cache.of(&root, &f);
+                    (f, facts)
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// The lenses that run on this batch, each with the files it runs on:
+    /// in scope, of the lens's tech and language, with what it requires.
+    fn lens_plan(
+        &self,
+        batch: &[FileRecord],
+        facts: &HashMap<String, Facts>,
+    ) -> Vec<(&Lens, HashSet<String>)> {
+        let mut plan: Vec<(&Lens, HashSet<String>)> = Vec::new();
+        for lens in &self.p.lens_catalog {
+            let files: HashSet<String> = batch
+                .iter()
+                .filter(|r| self.lens_applies(lens, r))
+                .filter(|r| {
+                    lens.requires.is_empty()
+                        || facts
+                            .get(&r.file_path)
+                            .is_some_and(|f| lens.requirements_met(|req| f.contains(req)))
+                })
+                .map(|r| r.file_path.clone())
+                .collect();
+            if !files.is_empty() {
+                plan.push((lens, files));
+            }
+        }
+        plan
     }
 
     async fn call(
@@ -211,7 +261,8 @@ impl Shared<'_> {
         batch: &mut [FileRecord],
         i: usize,
     ) -> Result<(usize, usize), BatchError> {
-        let plan = self.lens_plan(batch);
+        let facts = self.batch_facts(batch).await;
+        let plan = self.lens_plan(batch, &facts);
         let open: HashSet<String> = plan.iter().flat_map(|(_, f)| f.iter().cloned()).collect();
         let out = self.call(batch, self.prompts.build(batch), self.config.clone(), i).await?;
         let all: HashSet<String> = batch.iter().map(|r| r.file_path.clone()).collect();

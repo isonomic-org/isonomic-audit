@@ -147,3 +147,32 @@ fn solidity_batches_get_the_four_gates() {
     let without = build_revalidate_prompt(&batch[1..], None, "", true, None).prompt;
     assert!(!without.contains("four gates"));
 }
+
+/// C6's judges (spec 5.10): a batch with findings in a Rust file gets the
+/// dedup and false-positive judges ahead of the output format, once, and
+/// after the Solidity gates when both languages are in the batch.
+#[test]
+fn rust_batches_get_the_judges() {
+    const GATES: &str = include_str!("../prompts/revalidate/solidity-gates.md");
+    const JUDGES: &str = include_str!("../prompts/revalidate/rust-judges.md");
+    let c = &cases()[0];
+    let mut batch: Vec<FileRecord> = serde_json::from_value(c["batch"].clone()).unwrap();
+    let ts = batch[0].file_path.clone();
+    batch[0].file_path = "src/keys.rs".to_owned();
+    let got = build_revalidate_prompt(&batch, None, &s(c, "projectInfo"), false, None).prompt;
+    let r1 = s(c, "prompt").replace(&format!("## File: {ts}\n"), "## File: src/keys.rs\n");
+    let want = r1.replacen("## Output Format", &format!("{JUDGES}## Output Format"), 1);
+    assert_eq!(got, want);
+    assert!(JUDGES.starts_with("## Rust findings: deduplication") && JUDGES.ends_with(".\n\n"));
+    assert!(!got.contains("four gates"));
+
+    let mut sol = batch[0].clone();
+    sol.file_path = "contracts/Sale.sol".to_owned();
+    batch.push(sol);
+    let both = build_revalidate_prompt(&batch, None, "", true, None).prompt;
+    assert_eq!(both.matches("### Tier 1").count(), 0, "the tiers are bullets");
+    assert_eq!(both.matches("## Rust findings: deduplication").count(), 1);
+    let (gates, judges) = (both.find("four gates").unwrap(), both.find("Rust findings").unwrap());
+    assert!(gates < judges && judges < both.find("## Output Format").unwrap());
+    assert!(both.contains(&format!("{GATES}{JUDGES}## Output Format")));
+}

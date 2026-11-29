@@ -10,6 +10,7 @@ pub mod gate;
 pub mod glob;
 pub mod jsre;
 pub mod matchers;
+pub mod rust_crate;
 pub mod scan;
 pub mod tech;
 pub mod util;
