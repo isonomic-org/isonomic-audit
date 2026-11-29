@@ -98,9 +98,9 @@ impl<'gcx> ContractGraph<'gcx> {
         graph
     }
 
-    /// Whether `fid` is a node of the graph.
-    pub(crate) fn contains(&self, fid: FunctionId) -> bool {
-        self.edges.contains_key(&fid)
+    /// The functions and modifiers of the graph.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = FunctionId> + '_ {
+        self.edges.keys().copied()
     }
 
     /// What C3 visits from `entry`: the entry itself, then every node its

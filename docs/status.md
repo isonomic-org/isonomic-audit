@@ -10,9 +10,11 @@ Newest first.
   centralization-risk. All six match C3 on its test contracts.
 - `crates/sol/src/c3/graph.rs` holds C3's legacy call graph, moved from
   `c3/mod.rs`, and its per-contract one, which resolves calls and
-  modifiers for each deployable contract (out-of-order-retryable).
+  modifiers for each deployable contract. out-of-order-retryable is a
+  project pass that builds each deployable contract's graph once per run.
 - `xtask/c3/vendor.py` adds back an instance C3's report leaves out
-  because of C3's own suppression comment, which its unit test counts.
+  because of C3's own suppression comment for that line and detector,
+  which its unit test counts, and takes a contract path as a glob.
 - Lint IDs may contain digits (unsafe-erc20-operation).
 
 ## 2026-11-29: Track B2, second ports

@@ -13,15 +13,17 @@
 //! test. C3 reports the member access.
 //!
 //! C3's test contract imports a token library C1 cannot resolve here, so
-//! the port reads the syntax tree and takes the base's type from what it
-//! starts from (`erc20_typed`); `docs/sol-c3-gap.md` lists the difference.
+//! the port reads the syntax tree and guesses the base's type from the
+//! declarations it can see (`Finder::guess`); `docs/sol-c3-gap.md` lists
+//! the difference.
 
 use super::{Severity, SolLint, UnsafeErc20Operation};
 use crate::linter::{EarlyLintPass, LintContext};
 use solar::{
     ast::{
-        Expr, ExprKind, Item, ItemContract, ItemFunction, ItemKind, SourceUnit, Type, TypeKind,
-        VariableDefinition, Visibility, visit::Visit,
+        Block, Expr, ExprKind, ImportItems, Item, ItemContract, ItemFunction, ItemKind, SourceUnit,
+        Stmt, StmtKind, TryCatchClause, Type, TypeKind, VariableDefinition, Visibility,
+        visit::Visit,
     },
     interface::{SpannedOption, Symbol},
 };
@@ -59,10 +61,17 @@ impl<'ast> EarlyLintPass<'ast> for UnsafeErc20Operation {
             contracts,
             contract: None,
             state: HashMap::new(),
-            locals: HashMap::new(),
+            scopes: Vec::new(),
         };
         let _ = finder.visit_source_unit(unit);
     }
+}
+
+/// What the syntax tells of an expression's type: a type name, or only
+/// whether the compiler's type string would contain `ERC20`.
+enum Guess<'ast> {
+    Decl(&'ast Type<'ast>),
+    Text(bool),
 }
 
 struct Finder<'ast, 'c, 's> {
@@ -74,57 +83,91 @@ struct Finder<'ast, 'c, 's> {
     /// The state variables of that contract and of its bases in this file
     /// (by name, a base in another file is not seen).
     state: HashMap<Symbol, &'ast Type<'ast>>,
-    /// The parameters, returns and locals of the function being walked,
-    /// the first declaration of a name winning.
-    locals: HashMap<Symbol, &'ast Type<'ast>>,
+    /// The parameters and locals in scope, innermost block last; a local
+    /// is in scope from the end of its declaration to the end of its block.
+    scopes: Vec<HashMap<Symbol, &'ast Type<'ast>>>,
 }
 
 impl<'ast> Finder<'ast, '_, '_> {
-    /// Whether the compiler's type string for `expr` would contain `ERC20`,
-    /// as far as the syntax tells: a name takes the declared type of the
-    /// local, parameter or state variable it names, `this` and `super` the
+    fn variable(&self, name: Symbol) -> Option<&'ast Type<'ast>> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(&name).copied())
+            .or_else(|| self.state.get(&name).copied())
+    }
+
+    fn declare(&mut self, var: &'ast VariableDefinition<'ast>) {
+        if let (Some(name), Some(scope)) = (var.name, self.scopes.last_mut()) {
+            scope.insert(name.name, &var.ty);
+        }
+    }
+
+    /// The type of `expr`, as far as the syntax tells: a name takes the
+    /// declaration in scope (a parameter, a local, or a state variable of
+    /// the contract or its bases in this file), `this` and `super` the
     /// enclosing contract, and any other name (a contract, through
     /// `IERC20.transferFrom.selector`) its own text; a member `x.f` the
     /// type of a struct field named `f` in this file; a call `f(...)` or
-    /// `x.f(...)` the first return type of a function, or the type of a
-    /// public state variable (its getter), named `f` in this file, and
+    /// `x.f(...)` the first return type of a function, or what the getter
+    /// of a public state variable named `f` in this file returns, and
     /// otherwise, for a name that is not a variable, the name's text (a
-    /// conversion `IERC20(a)`); an index takes its base's type, and
-    /// parentheses and a conditional's first branch are looked through.
-    fn erc20_typed(&self, expr: &Expr<'_>) -> bool {
+    /// conversion `IERC20(a)`); an index the element type of an array or
+    /// the value type of a mapping; parentheses and a conditional's first
+    /// branch are looked through. Names imported under an alias stand for
+    /// the name imported.
+    fn guess(&self, expr: &Expr<'_>) -> Option<Guess<'ast>> {
         match &expr.kind {
-            ExprKind::Ident(id) => match self.locals.get(&id.name).or(self.state.get(&id.name)) {
-                Some(ty) => mentions_erc20(ty),
+            ExprKind::Ident(id) => Some(match self.variable(id.name) {
+                Some(ty) => Guess::Decl(ty),
                 None if matches!(id.as_str(), "this" | "super") => {
-                    self.contract.is_some_and(|c| c.name.as_str().contains("ERC20"))
+                    Guess::Text(self.contract.is_some_and(|c| c.name.as_str().contains("ERC20")))
                 }
-                None => id.as_str().contains("ERC20"),
-            },
-            ExprKind::Member(_, field) => self.file.fields.get(&field.name).is_some_and(any_erc20),
+                None => Guess::Text(self.file.names_erc20(id.name)),
+            }),
+            ExprKind::Member(_, field) => one_of(self.file.fields.get(&field.name)?, &self.file),
             ExprKind::Call(callee, _) => {
                 let name = match &callee.kind {
                     ExprKind::Ident(id) => *id,
                     ExprKind::Member(_, id) => *id,
-                    _ => return false,
+                    _ => return None,
                 };
                 if let Some(types) = self.file.returns.get(&name.name) {
-                    return any_erc20(types);
+                    return one_of(types, &self.file);
                 }
                 if let (ExprKind::Member(..), Some(types)) =
                     (&callee.kind, self.file.getters.get(&name.name))
                 {
-                    return any_erc20(types);
+                    let returned: Vec<_> = types.iter().map(|ty| getter_returns(ty)).collect();
+                    return one_of(&returned, &self.file);
                 }
-                !self.locals.contains_key(&name.name)
-                    && !self.state.contains_key(&name.name)
-                    && name.as_str().contains("ERC20")
+                if self.variable(name.name).is_some() {
+                    return None;
+                }
+                Some(Guess::Text(self.file.names_erc20(name.name)))
             }
-            ExprKind::Index(base, _) => self.erc20_typed(base),
-            ExprKind::Tuple(elems) if elems.len() == 1 => {
-                matches!(&elems[0], SpannedOption::Some(e) if self.erc20_typed(e))
-            }
-            ExprKind::Ternary(_, first, _) => self.erc20_typed(first),
-            _ => false,
+            ExprKind::Index(base, _) => match self.guess(base)? {
+                Guess::Decl(ty) => match &ty.kind {
+                    TypeKind::Array(array) => Some(Guess::Decl(&array.element)),
+                    TypeKind::Mapping(map) => Some(Guess::Decl(&map.value)),
+                    _ => None,
+                },
+                Guess::Text(_) => None,
+            },
+            ExprKind::Tuple(elems) if elems.len() == 1 => match &elems[0] {
+                SpannedOption::Some(e) => self.guess(e),
+                SpannedOption::None(_) => None,
+            },
+            ExprKind::Ternary(_, first, _) => self.guess(first),
+            _ => None,
+        }
+    }
+
+    fn erc20_typed(&self, expr: &Expr<'_>) -> bool {
+        match self.guess(expr) {
+            Some(Guess::Decl(ty)) => self.file.mentions_erc20(ty),
+            Some(Guess::Text(found)) => found,
+            None => false,
         }
     }
 
@@ -148,29 +191,61 @@ impl<'ast> Finder<'ast, '_, '_> {
     }
 }
 
-/// Whether a type name mentions `ERC20` in a contract, struct or other
-/// user-defined name, in an array element or a mapping key or value too.
-fn mentions_erc20(ty: &Type<'_>) -> bool {
-    match &ty.kind {
-        TypeKind::Custom(path) => path.segments().iter().any(|s| s.as_str().contains("ERC20")),
-        TypeKind::Array(array) => mentions_erc20(&array.element),
-        TypeKind::Mapping(map) => mentions_erc20(&map.key) || mentions_erc20(&map.value),
-        TypeKind::Elementary(_) | TypeKind::Function(_) => false,
+/// The type a getter returns: a public variable's type past its mapping
+/// keys and array indices.
+fn getter_returns<'a, 'ast>(mut ty: &'a Type<'ast>) -> &'a Type<'ast> {
+    loop {
+        match &ty.kind {
+            TypeKind::Mapping(map) => ty = &map.value,
+            TypeKind::Array(array) => ty = &array.element,
+            _ => return ty,
+        }
     }
 }
 
-fn any_erc20(types: &Vec<&Type<'_>>) -> bool {
-    types.iter().any(|ty| mentions_erc20(ty))
+/// One candidate is the type; several of the same name only tell whether
+/// any of them mentions `ERC20`.
+fn one_of<'ast>(types: &[&'ast Type<'ast>], file: &FileTypes<'ast>) -> Option<Guess<'ast>> {
+    match types {
+        [] => None,
+        [ty] => Some(Guess::Decl(ty)),
+        _ => Some(Guess::Text(types.iter().any(|ty| file.mentions_erc20(ty)))),
+    }
 }
 
 /// The declarations of a file that give a member or a call its type, by
 /// name: struct fields, the first return of each function, and public
-/// state variables.
+/// state variables; and the file's import aliases.
 #[derive(Default)]
 struct FileTypes<'ast> {
     fields: HashMap<Symbol, Vec<&'ast Type<'ast>>>,
     returns: HashMap<Symbol, Vec<&'ast Type<'ast>>>,
     getters: HashMap<Symbol, Vec<&'ast Type<'ast>>>,
+    /// `import {A as B}`: B -> A.
+    aliases: HashMap<Symbol, Symbol>,
+}
+
+impl FileTypes<'_> {
+    /// Whether a name, or the name it is an import alias of, contains
+    /// `ERC20`.
+    fn names_erc20(&self, name: Symbol) -> bool {
+        name.as_str().contains("ERC20")
+            || self.aliases.get(&name).is_some_and(|n| n.as_str().contains("ERC20"))
+    }
+
+    /// Whether the compiler's type string for a type name would contain
+    /// `ERC20`: a user-defined name (through an alias too), in an array
+    /// element or a mapping key or value.
+    fn mentions_erc20(&self, ty: &Type<'_>) -> bool {
+        match &ty.kind {
+            TypeKind::Custom(path) => path.segments().iter().any(|s| self.names_erc20(s.name)),
+            TypeKind::Array(array) => self.mentions_erc20(&array.element),
+            TypeKind::Mapping(map) => {
+                self.mentions_erc20(&map.key) || self.mentions_erc20(&map.value)
+            }
+            TypeKind::Elementary(_) | TypeKind::Function(_) => false,
+        }
+    }
 }
 
 impl<'ast> Visit<'ast> for FileTypes<'ast> {
@@ -178,6 +253,15 @@ impl<'ast> Visit<'ast> for FileTypes<'ast> {
 
     fn visit_item(&mut self, item: &'ast Item<'ast>) -> ControlFlow<()> {
         match &item.kind {
+            ItemKind::Import(import) => {
+                if let ImportItems::Aliases(aliases) = &import.items {
+                    for (name, alias) in aliases.iter() {
+                        if let Some(alias) = alias {
+                            self.aliases.insert(alias.name, name.name);
+                        }
+                    }
+                }
+            }
             ItemKind::Struct(s) => {
                 for field in s.fields.iter() {
                     if let Some(name) = field.name {
@@ -186,9 +270,7 @@ impl<'ast> Visit<'ast> for FileTypes<'ast> {
                 }
             }
             ItemKind::Function(f) => {
-                if let (Some(name), Some(ret)) =
-                    (f.header.name, f.header.returns().first())
-                {
+                if let (Some(name), Some(ret)) = (f.header.name, f.header.returns().first()) {
                     self.returns.entry(name.name).or_default().push(&ret.ty);
                 }
             }
@@ -200,33 +282,6 @@ impl<'ast> Visit<'ast> for FileTypes<'ast> {
             _ => {}
         }
         self.walk_item(item)
-    }
-}
-
-/// Collects a function's parameters, returns and locals.
-struct Locals<'ast> {
-    found: HashMap<Symbol, &'ast Type<'ast>>,
-}
-
-impl<'ast> Visit<'ast> for Locals<'ast> {
-    type BreakValue = ();
-
-    fn visit_variable_definition(
-        &mut self,
-        var: &'ast VariableDefinition<'ast>,
-    ) -> ControlFlow<()> {
-        if let Some(name) = var.name {
-            self.found.entry(name.name).or_insert(&var.ty);
-        }
-        self.walk_variable_definition(var)
-    }
-
-    /// The parameter names of a function type declare nothing.
-    fn visit_ty(&mut self, ty: &'ast Type<'ast>) -> ControlFlow<()> {
-        if matches!(ty.kind, TypeKind::Function(_)) {
-            return ControlFlow::Continue(());
-        }
-        self.walk_ty(ty)
     }
 }
 
@@ -243,11 +298,56 @@ impl<'ast> Visit<'ast> for Finder<'ast, '_, '_> {
     }
 
     fn visit_item_function(&mut self, func: &'ast ItemFunction<'ast>) -> ControlFlow<()> {
-        let mut locals = Locals { found: HashMap::new() };
-        let _ = locals.walk_item_function(func);
-        self.locals = locals.found;
+        self.scopes.push(HashMap::new());
+        for param in func.header.parameters.iter().chain(func.header.returns()) {
+            self.declare(param);
+        }
         let flow = self.walk_item_function(func);
-        self.locals.clear();
+        self.scopes.pop();
+        flow
+    }
+
+    fn visit_block(&mut self, block: &'ast Block<'ast>) -> ControlFlow<()> {
+        self.scopes.push(HashMap::new());
+        let flow = self.walk_block(block);
+        self.scopes.pop();
+        flow
+    }
+
+    fn visit_stmt(&mut self, stmt: &'ast Stmt<'ast>) -> ControlFlow<()> {
+        match &stmt.kind {
+            StmtKind::DeclSingle(var) => {
+                let flow = self.walk_stmt(stmt);
+                self.declare(var);
+                flow
+            }
+            StmtKind::DeclMulti(vars, _) => {
+                let flow = self.walk_stmt(stmt);
+                for var in vars.iter() {
+                    if let SpannedOption::Some(var) = var {
+                        self.declare(var);
+                    }
+                }
+                flow
+            }
+            // The loop's own declaration is scoped to the loop.
+            StmtKind::For { .. } => {
+                self.scopes.push(HashMap::new());
+                let flow = self.walk_stmt(stmt);
+                self.scopes.pop();
+                flow
+            }
+            _ => self.walk_stmt(stmt),
+        }
+    }
+
+    fn visit_try_catch_clause(&mut self, clause: &'ast TryCatchClause<'ast>) -> ControlFlow<()> {
+        self.scopes.push(HashMap::new());
+        for param in clause.args.iter() {
+            self.declare(param);
+        }
+        let flow = self.walk_try_catch_clause(clause);
+        self.scopes.pop();
         flow
     }
 

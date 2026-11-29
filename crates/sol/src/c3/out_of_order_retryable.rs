@@ -12,16 +12,23 @@
 //! function and in what C3's per-contract call graph visits from it
 //! (`ContractGraph`), for each deployable contract whose graph holds the
 //! function; it reports the function once if any count reaches two.
+//!
+//! The port is a project pass, so each deployable contract's graph is
+//! built once per run, as in C3, and the count of each function's own
+//! ticket calls is taken once; only functions in the project's own files
+//! are emitted.
 
 use super::{ContractGraph, OutOfOrderRetryable, Severity, SolLint, calls_in};
-use crate::linter::{LateLintPass, LintContext};
+use crate::linter::{Lint, ProjectLintEmitter, ProjectLintPass, ProjectSource};
 use solar::{
-    ast::{ContractKind, Visibility},
+    ast::Visibility,
+    interface::source_map::FileName,
     sema::{
         Gcx,
         hir::{self, ExprKind},
     },
 };
+use std::collections::{BTreeSet, HashMap};
 
 declare_c3_lint!(
     OUT_OF_ORDER_RETRYABLE,
@@ -33,47 +40,69 @@ declare_c3_lint!(
 const TICKETS: &[&str] =
     &["createRetryableTicket", "outboundTransferCustomRefund", "unsafeCreateRetryableTicket"];
 
-fn tickets(gcx: Gcx<'_>, fid: hir::FunctionId) -> usize {
-    calls_in(gcx, fid)
-        .into_iter()
-        .filter(|callee| {
-            matches!(&callee.kind, ExprKind::Member(_, name) if TICKETS.contains(&name.as_str()))
-        })
-        .count()
+/// The ticket calls a function or modifier makes itself, counted once.
+struct Tickets<'gcx> {
+    gcx: Gcx<'gcx>,
+    counted: HashMap<hir::FunctionId, usize>,
 }
 
-impl<'gcx> LateLintPass<'gcx> for OutOfOrderRetryable {
-    fn check_nested_function(&mut self, ctx: &LintContext, gcx: Gcx<'gcx>, fid: hir::FunctionId) {
-        let func = gcx.hir.function(fid);
-        if func.body.is_none()
-            || func.is_yul
-            || !matches!(func.visibility, Visibility::Public | Visibility::External)
-        {
+impl Tickets<'_> {
+    fn of(&mut self, fid: hir::FunctionId) -> usize {
+        let gcx = self.gcx;
+        *self.counted.entry(fid).or_insert_with(|| {
+            calls_in(gcx, fid)
+                .into_iter()
+                .filter(|callee| {
+                    matches!(&callee.kind,
+                        ExprKind::Member(_, name) if TICKETS.contains(&name.as_str()))
+                })
+                .count()
+        })
+    }
+}
+
+/// An implemented public or external function, as C3 lists them.
+fn entry_candidate(gcx: Gcx<'_>, fid: hir::FunctionId) -> bool {
+    let func = gcx.hir.function(fid);
+    func.body.is_some()
+        && !func.is_yul
+        && matches!(func.visibility, Visibility::Public | Visibility::External)
+}
+
+impl<'ast> ProjectLintPass<'ast> for OutOfOrderRetryable {
+    fn check_project(&mut self, ctx: &ProjectLintEmitter<'_, '_>, sources: &[ProjectSource<'ast>]) {
+        if !ctx.is_lint_enabled(OUT_OF_ORDER_RETRYABLE.id()) {
             return;
         }
-        // A graph holds a contract's function only when the contract is in
-        // the deployable one's inheritance; a library's public function can
-        // be reached from any.
-        let Some(owner) = func.contract else { return };
-        let in_library = gcx.hir.contract(owner).kind == ContractKind::Library;
-        let reported = ContractGraph::deployable(gcx)
-            .filter(|&d| in_library || gcx.hir.contract(d).linearized_bases.contains(&owner))
-            .any(|d| {
-                let graph = ContractGraph::new(gcx, d);
-                if !graph.contains(fid) {
-                    return false;
+        let gcx = ctx.gcx();
+        let mut tickets = Tickets { gcx, counted: HashMap::new() };
+        let mut reported = BTreeSet::new();
+        for deployable in ContractGraph::deployable(gcx) {
+            let graph = ContractGraph::new(gcx, deployable);
+            // Fewer than two ticket calls in the whole graph cannot add up.
+            if graph.nodes().map(|f| tickets.of(f)).sum::<usize>() < 2 {
+                continue;
+            }
+            for fid in graph.nodes() {
+                if reported.contains(&fid) || !entry_candidate(gcx, fid) {
+                    continue;
                 }
                 let mut count = 0;
                 for f in graph.visits(fid) {
-                    count += tickets(gcx, f);
+                    count += tickets.of(f);
                     if count >= 2 {
-                        return true;
+                        reported.insert(fid);
+                        break;
                     }
                 }
-                false
-            });
-        if reported {
-            ctx.emit(&OUT_OF_ORDER_RETRYABLE, func.span);
+            }
+        }
+        for fid in reported {
+            let func = gcx.hir.function(fid);
+            let FileName::Real(path) = &gcx.hir.source(func.source).file.name else { continue };
+            if let Some(source) = sources.iter().find(|s| &s.path == path) {
+                ctx.emit(source, &OUT_OF_ORDER_RETRYABLE, func.span);
+            }
         }
     }
 }

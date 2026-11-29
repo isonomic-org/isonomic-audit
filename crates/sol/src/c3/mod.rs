@@ -80,7 +80,7 @@ register_lints!(
     local_variable_shadowing: (LocalVariableShadowing, late, (LOCAL_VARIABLE_SHADOWING));
     multiple_constructors: (MultipleConstructors, early, (MULTIPLE_CONSTRUCTORS));
     nested_struct_in_mapping: (NestedStructInMapping, late, (NESTED_STRUCT_IN_MAPPING));
-    out_of_order_retryable: (OutOfOrderRetryable, late, (OUT_OF_ORDER_RETRYABLE));
+    out_of_order_retryable: (OutOfOrderRetryable, project, (OUT_OF_ORDER_RETRYABLE));
     pre_declared_local_variable_usage:
         (PreDeclaredLocalVariableUsage, early, (PRE_DECLARED_LOCAL_VARIABLE_USAGE));
     push_zero_opcode: (PushZeroOpcode, early, (PUSH_ZERO_OPCODE));
