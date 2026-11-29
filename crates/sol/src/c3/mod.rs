@@ -44,6 +44,7 @@ mod constant_function_changes_state;
 mod constant_function_contains_assembly;
 mod dead_code;
 mod dynamic_array_length_assignment;
+mod empty_block_in_function;
 mod empty_require_revert;
 mod eth_send_unchecked_address;
 mod experimental_encoder;
@@ -52,6 +53,7 @@ mod graph;
 mod incorrect_caret_operator;
 mod large_numeric_literal;
 mod local_variable_shadowing;
+mod loop_reaches_storage_write;
 mod misused_boolean;
 mod multiple_constructors;
 mod multiple_placeholders;
@@ -92,6 +94,7 @@ register_lints!(
     dead_code: (DeadCode, project, (DEAD_CODE));
     dynamic_array_length_assignment:
         (DynamicArrayLengthAssignment, late, (DYNAMIC_ARRAY_LENGTH_ASSIGNMENT));
+    empty_block_in_function: (EmptyBlockInFunction, early, (EMPTY_BLOCK_IN_FUNCTION));
     empty_require_revert: (EmptyRequireRevert, early, (EMPTY_REQUIRE_REVERT));
     eth_send_unchecked_address:
         (EthSendUncheckedAddress, project, (ETH_SEND_UNCHECKED_ADDRESS));
@@ -101,6 +104,8 @@ register_lints!(
     incorrect_caret_operator: (IncorrectCaretOperator, late, (INCORRECT_CARET_OPERATOR));
     large_numeric_literal: (LargeNumericLiteral, early, (LARGE_NUMERIC_LITERAL));
     local_variable_shadowing: (LocalVariableShadowing, late, (LOCAL_VARIABLE_SHADOWING));
+    loop_reaches_storage_write:
+        (LoopReachesStorageWrite, project, (LOOP_REACHES_STORAGE_WRITE));
     misused_boolean: (MisusedBoolean, late, (MISUSED_BOOLEAN));
     multiple_constructors: (MultipleConstructors, early, (MULTIPLE_CONSTRUCTORS));
     multiple_placeholders: (MultiplePlaceholders, early, (MULTIPLE_PLACEHOLDERS));
@@ -144,6 +149,7 @@ pub const SYNTAX_LINTS: &[&str] = &[
     "block-timestamp-deadline",
     "builtin-symbol-shadowing",
     "centralization-risk",
+    "empty-block-in-function",
     "empty-require-revert",
     "experimental-encoder",
     "function-pointer-in-constructor",

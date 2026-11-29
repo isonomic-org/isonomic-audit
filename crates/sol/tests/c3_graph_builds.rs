@@ -20,6 +20,7 @@ const GRAPH_PASSES: &[(&str, usize)] = &[
     ("out-of-order-retryable", 300),
     ("state-change-without-event", 300),
     ("eth-send-unchecked-address", 300),
+    ("loop-reaches-storage-write", 300),
 ];
 
 /// Contracts in the project below that C3 builds a graph for: `Base` and
@@ -35,7 +36,7 @@ fn call_graphs_are_built_once_per_run() {
     );
     for f in 0..300 {
         source.push_str(&format!(
-            "    function f{f}(address a) external {{ x = {f}; i.createRetryableTicket(); g{f}(a); }}\n    function g{f}(address a) internal {{ x = {f}; i.createRetryableTicket(); payable(a).transfer(1); }}\n"
+            "    function f{f}(address a) external {{ x = {f}; i.createRetryableTicket(); g{f}(a); for (uint k; k < 1; k++) {{ x = k; }} }}\n    function g{f}(address a) internal {{ x = {f}; i.createRetryableTicket(); payable(a).transfer(1); }}\n"
         ));
     }
     source.push_str("}\n");

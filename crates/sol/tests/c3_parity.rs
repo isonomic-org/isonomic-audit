@@ -8,7 +8,8 @@
 //! linted as a scan lints it, with every lint of every severity on, and a
 //! run that fails (an import that does not resolve, an error in the
 //! analysis) falls back to the syntax-level lints; then the detector's own
-//! instances are compared.
+//! instances are compared, under the port's own ID where the case names
+//! one.
 
 use std::path::PathBuf;
 
@@ -30,7 +31,8 @@ fn ports_report_what_c3_reports() {
 
     let mut failures = Vec::new();
     for case in cases {
-        let id = case["detector"].as_str().unwrap();
+        // A port whose C3 ID is also a C2 lint's goes by its own `id`.
+        let id = case.get("id").unwrap_or(&case["detector"]).as_str().unwrap();
         let files: Vec<PathBuf> = case["contracts"]
             .as_array()
             .unwrap()

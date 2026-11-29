@@ -354,6 +354,17 @@ pub(crate) fn calls_in<'gcx>(gcx: Gcx<'gcx>, fid: FunctionId) -> Vec<&'gcx hir::
     calls.found
 }
 
+/// The callee of every call in one statement, outside inline assembly:
+/// C3's `ExtractFunctionCalls` on a node that is not a function.
+pub(crate) fn calls_in_stmt<'gcx>(
+    gcx: Gcx<'gcx>,
+    stmt: &'gcx hir::Stmt<'gcx>,
+) -> Vec<&'gcx hir::Expr<'gcx>> {
+    let mut calls = Calls { gcx, found: Vec::new() };
+    let _ = calls.visit_stmt(stmt);
+    calls.found
+}
+
 /// An implemented Solidity function or modifier (not a Yul function).
 fn implemented(gcx: Gcx<'_>, fid: FunctionId) -> bool {
     let func = gcx.hir.function(fid);

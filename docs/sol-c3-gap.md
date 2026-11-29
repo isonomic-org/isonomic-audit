@@ -90,9 +90,13 @@ detector under its own ID, in PR 5. Where both fire on one line the finding
 appears under both slugs and revalidation marks one a duplicate.
 
 Two of them, costly-loop and empty-block, have the same ID as their C2
-lint, and lint IDs must be unique (`c3::tests`), so they cannot be ported
-under C3's ID. They are left out of PR 5 until a new ID is chosen for each;
-the other nine are ported.
+lint, and lint IDs must be unique (`c3::tests`), so they are ported under
+IDs of their own that name what C3 checks: costly-loop as
+`loop-reaches-storage-write` (a loop that writes state itself or in a
+function its calls reach) and empty-block as `empty-block-in-function`
+(any empty block in a function, nested ones included). The other nine
+keep C3's ID. `xtask/c3/vendor.py` (`RENAMED`) keeps C3's ID for each case
+and names the port's.
 
 | C3 detector | C2 lint | What C2 does not report |
 |---|---|---|
@@ -108,7 +112,7 @@ the other nine are ported.
 | unchecked-return | unused-return | C2 excludes internal calls; C3 includes them |
 | unused-public-function | external-function | C2 needs a `memory` reference parameter; C3 reports every public function not used internally, not virtual and not an override |
 
-## Gap: ported in B2 (31, plus 9 of the 11 above)
+## Gap: ported in B2 (31, plus the 11 above)
 
 Each port keeps C3's detector ID as its lint ID (candidate slug `sol-` plus
 the ID). "C3" is the severity C3 gives it; "Ours" is the one it gets on
@@ -180,17 +184,17 @@ test project; "Unit" is the count its own unit test expects.
 | uninitialized-local-variable | Low | Low | 15 | 12 |
 | unused-public-function | Low | Info | 72 | 1, 0 and 0 |
 | large-numeric-literal | Low | Info | 27 | 22 |
-| costly-loop | Low | Low | 19 | 1 (not ported: ID clash) |
-| empty-block | Low | Info | 56 | 7 (not ported: ID clash) |
+| costly-loop (as loop-reaches-storage-write) | Low | Low | 19 | 1 |
+| empty-block (as empty-block-in-function) | Low | Info | 56 | 7 |
 
 Restricted to the unit tests' contracts the report gives the tests' counts
-for all nine ported. C3's test of eth-send-unchecked-address that expects
+for all eleven. C3's test of empty-block imports a library contract that
+does not resolve here; the port reads the syntax tree, so it runs on it. C3's test of eth-send-unchecked-address that expects
 none imports two library contracts that do not resolve here, so only the
 syntax-level ports run on it; the modifier names it tests are checked by a
 review case (`tests/c3_review_partial.rs`).
 
-B2 is complete apart from costly-loop and empty-block: 40 of the 42
-detectors are ported.
+B2 is complete: all 42 detectors are ported.
 
 ## Severity
 

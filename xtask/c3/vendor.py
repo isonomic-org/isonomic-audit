@@ -116,6 +116,15 @@ CASES = {
         (["PublicFunction.sol"], 0),
     ],
     "large-numeric-literal": [(["HugeConstants.sol"], 22)],
+    "costly-loop": [(["CostlyOperationsInsideLoops.sol"], 1)],
+    "empty-block": [(["EmptyBlocks.sol"], 7)],
+}
+
+# C3 detector -> the ID its port goes by, where C3's ID is also a C2 lint's
+# ID. A case for one of these names the port's ID as `id`.
+RENAMED = {
+    "costly-loop": "loop-reaches-storage-write",
+    "empty-block": "empty-block-in-function",
 }
 
 # (detector, contract as in CASES) -> lines that C3's unit test counts and
@@ -204,7 +213,10 @@ def build(checkout):
                     f"{detector} on {contracts}: C3's report has {len(expect)}, its test {count}"
                 )
             contracts = [prefix + c for c in contracts]
-            cases.append({"detector": detector, "contracts": contracts, "expect": expect})
+            case = {"detector": detector, "contracts": contracts, "expect": expect}
+            if detector in RENAMED:
+                case["id"] = RENAMED[detector]
+            cases.append(case)
             for c in contracts:
                 files[Path(c)] = (src / c.removeprefix(prefix)).read_bytes()
     body = "[\n" + ",\n".join(json.dumps(c) for c in cases) + "\n]\n"
