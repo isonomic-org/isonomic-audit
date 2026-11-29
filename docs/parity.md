@@ -176,3 +176,81 @@ metrics tables with their colour codes. `crates/report/tests/parity.rs`
 reproduces each of them exactly; JSON is compared as text as well as by
 value. SARIF has no R1 counterpart and is checked for the 2.1.0 schema's
 required members in `crates/report/tests/sarif.rs`.
+
+## Solidity (track B)
+
+Three checks, each with its references' output committed, so that none of
+them needs a reference, a compiler or the network:
+
+1. **C2's test contracts** (`crates/sol/tests/reference_output.rs`): each of
+   its 115 contracts reproduces C2's expected output (`docs/solidity.md`).
+2. **C3's test contracts** (`crates/sol/tests/c3_parity.rs`): each port
+   reports the instances C3's committed report gives on them
+   (`docs/sol-c3-gap.md`).
+3. **The parity run** (`crates/sol/tests/parity_sol.rs`): the references
+   themselves, at their pins, over the fixture corpus.
+
+The corpus, `fixtures/sol/`, is a project of its own: contracts written for
+this run (a token, a vault, a sale paid in a 6-decimal stablecoin, a member
+registry, a proxy and its implementation, a two-message bridge, a file of
+hygiene and naming patterns, and a test), with a library under `lib/`
+reached through `remappings.txt` and one suppression comment. Our side
+scans it as `scan` does, every severity on; the test also checks that every
+file got the lints that need the whole program.
+
+```
+cargo xtask parity-sol --c2=<C2 checkout> --c3=<C3 checkout> [--toolchain=<name>]
+cargo xtask parity-sol --c2=<C2 checkout> --check    # compare, do not write
+```
+
+For each reference named, the command refuses a checkout not at the pin
+or with local changes (untracked files included), builds the reference's own binary with its lock file into
+`target/parity-sol/` (the checkout is not written to), runs it over a copy
+of the corpus with every severity on, and writes what it reports, file and
+line per detector, to `crates/sol/testdata-parity/<reference>.json`. It is
+a local command, run by hand when the corpus or a pin changes; CI runs the
+test, not the command. A C2 checkout must be a whole one: the copy's
+directory alone does not build. C3 compiles the corpus first, so it needs a
+compiler release for the corpus's pragmas, which it installs itself when
+the network allows. C3's checkout names a nightly toolchain in its
+toolchain file, so without `--toolchain` the run may download that
+toolchain. C2's lint command never installs a compiler: it picks among
+the installed releases and those on the list built into it. C2 is built
+with a stand-in list (every 0.8 release, with no download and no
+checksum), so it builds offline and the list holds no download. It runs
+with an empty environment apart from `PATH`, `NO_COLOR` and a home
+directory of its own, so nothing installed or configured for the user is
+read. Each build keeps only the locations cargo needs (`PATH`, `HOME`,
+`CARGO_HOME`, `RUSTUP_HOME`) and the proxy and certificate variables, and
+the command refuses to build while a cargo configuration file (`config` or
+`config.toml`) exists in `CARGO_HOME`, in `~/.cargo` or in `.cargo/` of a
+directory above the checkout, naming the file; the checkout's own is
+allowed. The C3 run inherits the whole environment, since it needs the
+network to install its compiler.
+C2's own offline option is not used: with it, C2 resolves pragmas against
+installed compilers only and refuses the corpus.
+
+The test compares per detector: C2's lints with C2's output, the C3 ports
+with C3's (under the port's ID where it has its own). Every detector in a
+reference's output is compared, or listed under `notCompared` in
+`crates/sol/testdata-parity/allowed.json` with its reason (for C3, the
+detectors C2's lints cover); a lint of ours that the reference does not
+report is compared with nothing. Every difference, in either direction, is
+listed under `differences` with its reason and the number of instances at
+that file and line, and must occur exactly that many times; an entry that
+no longer applies fails the test. A test of the comparison itself checks
+that an unknown detector, a repeat beyond its count and a stale entry fail.
+
+Where it stands (29 Nov 2026):
+
+- **C2** was run at its pin over the corpus: 137 instances of 57 lints.
+  Ours match all but two, both listed: two literals on one line are two
+  diagnostics with one message, and a scan keeps one candidate per lint,
+  message and lines. C2 has no toolchain file and needs Rust 1.100, so it
+  was built with `--toolchain=1.100.1`.
+- **C3** has not been run: its build fetches the list of compiler releases
+  and its run downloads a compiler, and neither was possible where this was
+  written. Its output file is absent and the test lists it as pending; the
+  first run writes it, and the test then fails until it is taken off the
+  pending list and every difference is listed.
+- **C4** waits for track B3: there is no port to compare its output with.

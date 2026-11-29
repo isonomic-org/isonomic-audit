@@ -2,6 +2,22 @@
 
 Newest first.
 
+## 2026-11-29: Solidity parity run (issue #35)
+
+- `fixtures/sol/`: the Solidity fixture corpus, a project with a library
+  reached through `remappings.txt`; seven contracts and a test written for
+  the parity run.
+- `cargo xtask parity-sol`: builds C2 and C3 from their checkouts at their
+  pins, runs them over the corpus and commits what they report per
+  detector (`crates/sol/testdata-parity/`). Local only; CI runs the test.
+- `crates/sol/tests/parity_sol.rs`: scans the corpus as `scan` does and
+  compares per detector with each reference's output; every difference is
+  listed with its reason in `testdata-parity/allowed.json`.
+- C2 run at its pin: 137 instances of 57 lints, all matched apart from two
+  listed repeats on one line. C3 not yet run (it needs the compiler release
+  server, not reachable here) and C4 waits for track B3; both are recorded
+  in `docs/parity.md`.
+
 ## 2026-11-29: Track B4, supply-chain analyzer (issue #45)
 
 - `crates/supply`: a project analyzer, `supply`, over `Cargo.lock`,

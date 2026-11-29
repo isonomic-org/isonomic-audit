@@ -11,8 +11,12 @@
 //! - `prompts <R1 checkout>`: re-extracts R1's prompt data and the prompt
 //!   samples (docs/parity.md).
 //! - `repair-vectors <R1 checkout>`: rebuilds the JSON repair parity vectors.
+//! - `parity-sol [--c2=<C2 checkout>] [--c3=<C3 checkout>] [--toolchain=<name>]
+//!   [--check]`: runs the Solidity references over the fixture corpus
+//!   (docs/parity.md). Local only.
 
 mod checks;
+mod paritysol;
 mod prompts;
 mod r1data;
 mod scanvec;
@@ -30,7 +34,8 @@ fn main() -> ExitCode {
         Some("prompts") => prompts::run(&args[1..]),
         Some("repair-vectors") => prompts::repair_vectors(&args[1..]),
         Some("report-samples") => prompts::report_samples(&args[1..]),
-        _ => Err("usage: cargo xtask <deps|sizes|ci|r1-data|scan-vectors|prompts|repair-vectors|report-samples>"
+        Some("parity-sol") => paritysol::run(&args[1..]),
+        _ => Err("usage: cargo xtask <deps|sizes|ci|r1-data|scan-vectors|prompts|repair-vectors|report-samples|parity-sol>"
             .to_owned()),
     };
     match result {
