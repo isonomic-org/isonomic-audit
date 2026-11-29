@@ -2,6 +2,39 @@
 
 Newest first.
 
+## 2026-11-29: Track B2, fifth ports
+
+- `crates/sol/src/c3/`: nine of the eleven C3 detectors that C2 covers in
+  part, each whole under C3's ID: eth-send-unchecked-address,
+  misused-boolean, weak-randomness, reentrancy-state-change,
+  unchecked-return, state-no-address-check, uninitialized-local-variable,
+  unused-public-function and large-numeric-literal. All nine match C3 on
+  its test contracts.
+- costly-loop and empty-block, whose C3 IDs are also C2's, are ported
+  under IDs of their own: `loop-reaches-storage-write` (a loop that writes
+  state, itself or in a function its calls reach through the per-contract
+  graph, built once per run) and `empty-block-in-function` (any empty
+  block in a function, nested ones included, read from the syntax tree).
+  Both match C3 on its test contracts. All 42 gap detectors are now
+  ported, and B2 is complete.
+- reentrancy-state-change runs on a port of C3's control flow graph of a
+  function body (`c3/cfg.rs`), rebuilt from C1's lowered loops.
+  eth-send-unchecked-address walks the per-contract call graph, built once
+  per run. C3's write finder moves to `c3/storage_writes.rs` and also
+  takes one statement or expression.
+- The graph-build guard counts the graphs built (`GRAPH_BUILDS`) instead of
+  timing the run, in a test file of its own (`tests/c3_graph_builds.rs`).
+- From review: reentrancy-state-change takes call sites only among the
+  nodes the start of the body reaches (`Cfg::entry`), as C3 does, and
+  uninitialized-local-variable reads Yul assignments only in files whose
+  pragma allows a 0.6 or later compiler, with yul-return's test. C3's
+  report on `ConstantFuncsAssembly.sol` is a parity case for it.
+- yul-return's version test has no upper limit: a pragma that allows only
+  releases after 0.20, or 1.x ones, is checked too.
+- C2's expected-output test leaves out misused-boolean,
+  unused-public-function and empty-block-in-function, which fire on seven
+  of C2's test contracts with the instances C3 reports there.
+
 ## 2026-11-29: Track B2, fourth ports
 
 - `crates/sol/src/c3/`: six more of C3's detectors (control flow and

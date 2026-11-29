@@ -89,6 +89,15 @@ changed (re-pinning stays a diff), so each of these is ported as C3's whole
 detector under its own ID, in PR 5. Where both fire on one line the finding
 appears under both slugs and revalidation marks one a duplicate.
 
+Two of them, costly-loop and empty-block, have the same ID as their C2
+lint, and lint IDs must be unique (`c3::tests`), so they are ported under
+IDs of their own that name what C3 checks: costly-loop as
+`loop-reaches-storage-write` (a loop that writes state itself or in a
+function its calls reach) and empty-block as `empty-block-in-function`
+(any empty block in a function, nested ones included). The other nine
+keep C3's ID. `xtask/c3/vendor.py` (`RENAMED`) keeps C3's ID for each case
+and names the port's.
+
 | C3 detector | C2 lint | What C2 does not report |
 |---|---|---|
 | eth-send-unchecked-address | arbitrary-send-eth | C2 reports caller-controlled destinations only; C3 any ETH-sending entry point without an address check or owner modifier |
@@ -164,11 +173,28 @@ test project; "Unit" is the count its own unit test expects.
 
 ### PR 5: C3's whole detector where C2 covers part
 
-The eleven detectors in "Partly covered" above, on C2's scale:
-eth-send-unchecked-address, misused-boolean, weak-randomness and
-reentrancy-state-change Med; unchecked-return, state-no-address-check,
-uninitialized-local-variable and costly-loop Low; unused-public-function,
-empty-block and large-numeric-literal Info.
+| Detector | C3 | Ours | Report | Unit |
+|---|---|---|---|---|
+| eth-send-unchecked-address | High | Med | 27 | 3 and 0 |
+| misused-boolean | High | Med | 10 | 10 |
+| weak-randomness | High | Med | 9 | 9 |
+| reentrancy-state-change | High | Med | 7 | 4 |
+| unchecked-return | Low | Low | 35 | 2 |
+| state-no-address-check | Low | Low | 12 | 3 and 0 |
+| uninitialized-local-variable | Low | Low | 15 | 12 |
+| unused-public-function | Low | Info | 72 | 1, 0 and 0 |
+| large-numeric-literal | Low | Info | 27 | 22 |
+| costly-loop (as loop-reaches-storage-write) | Low | Low | 19 | 1 |
+| empty-block (as empty-block-in-function) | Low | Info | 56 | 7 |
+
+Restricted to the unit tests' contracts the report gives the tests' counts
+for all eleven. C3's test of empty-block imports a library contract that
+does not resolve here; the port reads the syntax tree, so it runs on it. C3's test of eth-send-unchecked-address that expects
+none imports two library contracts that do not resolve here, so only the
+syntax-level ports run on it; the modifier names it tests are checked by a
+review case (`tests/c3_review_partial.rs`).
+
+B2 is complete: all 42 detectors are ported.
 
 ## Severity
 
@@ -249,22 +275,6 @@ These C3 detectors are listed as gaps although a C2 lint looks related:
 
 ## Differences from C3
 
-| Detector | Difference |
-|---|---|
-| multiple-constructors | C1's syntax tree keeps a pre-0.5 constructor (a function named after its contract) a function; the port counts it as a constructor, as the compiler C3 reads does |
-| pre-declared-local-variable-usage | C1 resolves names with today's block scoping, so the port works on the syntax tree and only in files whose first pragma allows a compiler before 0.5, the only ones where such a use compiles |
-| pre-declared-local-variable-usage (scope) | The version gate is the port's own: C3 has none, but on 0.5 and later its resolver binds such a name to an outer declaration, so C3 reports nothing there. With a wide pragma such as `>=0.4.0 <0.9.0` the port reports the use, since some allowed compiler accepts it |
-| Ports with a version test | The version test reads the first `pragma solidity`. C3 reads the first pragma of any kind, so a file that opens with `pragma experimental` fails its version parse and is skipped; the port checks it |
-| state-variable-shadowing | C1 rejects such a file in semantic analysis, so the port resolves bases by name among the contracts of the same file; a base in another file is not seen |
-| Late ports on old files | storage-array-memory-edit, incorrect-caret-operator, signed-integer-storage-array, nested-struct-in-mapping, dynamic-array-length-assignment, constant-function-changes-state, constant-function-contains-assembly, state-variable-init-order, unchecked-send, out-of-order-retryable, state-change-without-event and dead-code read types or resolved names, so they run on C1's semantic model. C3's test contracts for them all pass C1's analysis; a pre-0.5 file that does not (an old-style constructor, for one) gets the syntax-level ports only |
-| constant-function-changes-state, constant-function-contains-assembly | C1 does not parse the pre-0.5 `constant` function keyword, so a file that marks a function `constant` is not analysed at all; a function marked `view` or `pure` is. C3's test contracts use `view` and `pure` |
-| storage-array-memory-edit | Named arguments are matched to parameters by name; C3 pairs the argument types with the parameters by position |
-| push-zero-opcode | C3 reports only when the build targets Shanghai or later. The lints are given no build settings (the project's `evm_version` is not passed to them), so the port applies C3's pragma test alone, as C3 writes it. With one comparator it reports `^` or `~` on 0.8 or later, any `>` or `>=`, and exactly `0.8.20`, so `0.8.24` is not reported. With two it reports a second bound `<` or `<=` above 0.8.19, whatever the first, so `>=0.8.0 <0.8.20` is reported. A `\|\|` or a hyphen range is not |
-| push-zero-opcode (other pragmas) | The port reads each `pragma solidity` and no other pragma. C3 parses every pragma as a version, so a `pragma experimental` or `pragma abicoder` fails the parse and stops the detector for the whole compilation unit |
-| C3's suppression comment | C3 drops an instance on a line that carries its own inline suppression comment. The ports do not read that comment; C2's suppression comments apply to them as to C2's lints |
-| unsafe-erc20-operation | C3's test contract imports a token library that does not resolve here, so the port reads the syntax tree. `approve` and `transfer` need no type (C3 reports every member access so named, an `address`'s `transfer` too). For `transferFrom`, whose base's type C3 reads from the compiler, the port guesses the type from the declarations it can see: for a name, the parameter or local declared in scope at the use (innermost block, nearest earlier declaration) or else a state variable of the contract or of its bases in the same file; the enclosing contract for `this` and `super`; for a member or a call, a struct field, the first return of a function or the getter of a public variable of that name in the same file; for an index, the array's element type or the mapping's value type; and the text of any other name (`IERC20(a)`, `IERC20.transferFrom.selector`), an import alias standing for the name it imports. Fields, functions and public variables are matched by name across the file, so one of the same name elsewhere in the file can stand in for the right one; a declaration in another file is not seen; and a pre-0.5 file, where a local is in scope in its whole function, is read with today's block scoping |
-| block-timestamp-deadline | C3's test contract for the second router version imports interfaces that do not resolve here, so the port reads the syntax tree. For the four parameter structs C3 checks that the call is a struct constructor; the port goes by the name, so a function or error called `ExactInputParams` and so on would be reported too |
-| out-of-order-retryable, state-change-without-event | C3 resolves a modifier invocation only when the compiler's syntax tree names it by a path, which the 0.8 compilers do; with a compiler that names it by a plain identifier C3 follows no modifier in its per-contract graph, so a write or an `emit` in a modifier is not seen. The port follows modifiers whatever the pragma |
-| yul-return | C3 reads Yul from the compiler's AST, which compilers before 0.6 do not give (they export an assembly block as a string). The port reports in a file whose first `pragma solidity` allows a 0.6 or later release, or that has none; with a pragma that also allows older releases, such as `>=0.5.0 <0.7.0`, C3 reports only if it built the file with 0.6 or later |
-| empty-require-revert | C3's test contract imports a library that does not resolve here, so the port reads the syntax tree: a call whose callee is the bare name `require` with one argument or `revert` with none. C3 reads the argument types the compiler records on the identifier, which it records for a callee; a `require` or `revert` named without being called stops C3, which expects them, and is not reported by the port |
-| state-variable-init-order | C3 runs it only on a project built through the IR pipeline. The lints are given no build settings (the project's `via_ir` is not passed to them), so the port runs on every project; the difference it reports matters once the code is built that way |
+Where a port does or reads something other than C3 does, on purpose, the
+difference is recorded in `docs/sol-c3-differences.md`, one row per
+detector or group of detectors.

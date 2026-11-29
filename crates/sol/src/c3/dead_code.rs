@@ -29,9 +29,21 @@ use std::{collections::HashSet, ops::ControlFlow};
 declare_c3_lint!(DEAD_CODE, Severity::Info, "dead-code", "internal function is never used");
 
 /// The functions a bare name in the HIR resolves to.
-struct Used<'gcx> {
+pub(crate) struct Used<'gcx> {
     gcx: Gcx<'gcx>,
     found: HashSet<FunctionId>,
+}
+
+impl<'gcx> Used<'gcx> {
+    /// The functions a bare name resolves to, over every source of the
+    /// compilation: C3's count of the identifiers that refer to one.
+    pub(crate) fn in_project(gcx: Gcx<'gcx>) -> HashSet<FunctionId> {
+        let mut used = Used { gcx, found: HashSet::new() };
+        for source in gcx.hir.source_ids() {
+            let _ = used.visit_nested_source(source);
+        }
+        used.found
+    }
 }
 
 impl<'gcx> Visit<'gcx> for Used<'gcx> {
@@ -68,12 +80,9 @@ impl<'ast> ProjectLintPass<'ast> for DeadCode {
             return;
         }
         let gcx = ctx.gcx();
-        let mut used = Used { gcx, found: HashSet::new() };
-        for source in gcx.hir.source_ids() {
-            let _ = used.visit_nested_source(source);
-        }
+        let used = Used::in_project(gcx);
         for fid in gcx.hir.function_ids() {
-            if !candidate(gcx, fid) || used.found.contains(&fid) {
+            if !candidate(gcx, fid) || used.contains(&fid) {
                 continue;
             }
             let func = gcx.hir.function(fid);
