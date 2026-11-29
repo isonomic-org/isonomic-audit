@@ -21,6 +21,8 @@ executed.
 # .isonomic-audit/audit.toml
 [sol]
 severities = ["high", "med", "low"]   # also: "info", "gas", "code-size"
+timeBudgetSeconds = 600               # the whole Solidity analysis of one scan; at least 1
+memoryLimitMib = 4096                 # one lint run, on Linux; 0 for none
 ```
 
 `matchers.only` and `matchers.exclude` take the analyzer by its ID, `sol`.
@@ -46,13 +48,19 @@ keeps for them.
 
 ## When something does not resolve
 
-A scan never fails on a contract.
+A scan never fails on a contract. It fails when no lint run can be started
+at all (the scan's own executable is gone, or no process is available):
+that is a scan error with its reason, recorded as such with the run under
+`stats.analyzerErrors`, and not a list of files that could not be linted.
 
 | Case | What happens |
 |---|---|
 | An import cannot be resolved | The file gets the lints C2 runs on the syntax tree alone (`crates/sol/src/syntax_lints.rs`, 25 at the pin); the scan output names the file and says the semantic lints were skipped |
 | The file does not parse | No lints; the scan output names the file |
 | A lint stops unexpectedly | That run is dropped; the scan goes on |
+| A file takes a run's whole time limit | Not linted; the scan output names it |
+| A file takes more than a run's memory limit | Not linted; the scan output names it and the limit |
+| The time budget runs out | Files not yet linted are not; the scan output names them |
 
 The same lines are kept with the run, under `stats.analyzerNotes` in
 `runs/<runId>.json`.
@@ -87,11 +95,31 @@ as missing. Nothing from the repository is built or run.
 `foundry.toml` and `remappings.txt` are read the same way, up to 1 MiB.
 
 Each lint run is a process of its own: the scan starts a copy of its own
-executable for it, with a limit of 120 seconds. C1 walks a syntax tree by
-recursion and keeps every diagnostic in memory, so a file can be written
-to end the process that parses it. Such a run costs its own files, which
-the notes name as not linted, and the scan goes on. Sources nested more
-than 256 levels deep are refused before parsing as a cheaper first check.
+executable for it, with a limit of 120 seconds and 64 MiB of output. C1
+walks a syntax tree by recursion and keeps every diagnostic in memory, so
+a file can be written to end the process that parses it. Such a run costs
+its own files, which the notes name as not linted, and the scan goes on.
+Sources nested more than 256 levels deep are refused before parsing as a
+cheaper first check.
+
+A run that times out or goes over its memory limit is halved like one
+that fails, since the cause may be the size of the group and not one
+file. A single file that times out or goes over is not run again, not
+even for the syntax-level lints, so no file is timed out on its own
+twice; a slow file costs at most log2 N + 1 runs at the limit for a
+project of N files. All runs of a scan share one time budget, 600 seconds
+by default (`timeBudgetSeconds`, at least 1; to skip the linting, exclude
+the `sol` analyzer): five runs at the limit, far more than linting a
+large project takes, and the bound on the worst case. On Unix a run ends
+when the scan that started it is gone. On Linux it also ends when it
+holds more than its memory limit resident, 4 GiB by default
+(`memoryLimitMib`): far above what linting takes, below a CI runner's
+memory. Both are checked by the run itself every 10 ms, with the standard
+library only, so a run can pass the memory limit by what it allocates in
+that time; the kernel's own limits still apply. The parent is the one
+the run saw when it started, so a scan that dies before that is not
+noticed (a known gap, left for a follow-up): the run ends when it
+finishes, or at once when its request was cut short.
 
 The repository's own files still decide what is linted: its library
 directories, its `[sol] severities`, its suppression comments. The gate is

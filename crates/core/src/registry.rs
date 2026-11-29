@@ -93,6 +93,12 @@ pub trait ProjectAnalyzer: Send + Sync {
     fn notes(&self) -> Vec<String> {
         Vec::new()
     }
+    /// Why the last `analyze` call could not do its work at all, such as
+    /// a worker process that cannot be started. Unlike a note, this fails
+    /// the scan.
+    fn error(&self) -> Option<String> {
+        None
+    }
 }
 
 // --- Investigation ---

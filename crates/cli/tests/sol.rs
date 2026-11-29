@@ -220,3 +220,12 @@ fn a_file_that_ends_its_lint_run_costs_only_itself() {
         .collect();
     assert!(slugs.contains(&"sol-arbitrary-send-eth"), "{slugs:?}");
 }
+
+#[test]
+fn a_zero_time_budget_is_refused() {
+    let (_d, repo) = make_repo(VAULT);
+    write(&repo, ".isonomic-audit/audit.toml", "[sol]\ntimeBudgetSeconds = 0\n");
+    let (code, s) = run(bin(&repo).args(["scan", "--project-id", "hub", "--root", "."]));
+    assert_ne!(code, 0, "{s}");
+    assert!(s.contains("timeBudgetSeconds must be at least 1"), "{s}");
+}
