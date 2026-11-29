@@ -18,7 +18,7 @@ C2 already covers and which ones B2 ports onto C2's framework.
   which gives file and line for every instance, and from each detector's
   unit test, which gives the count on its own test contract.
 
-## Covered by C2 (48)
+## Covered by C2 (46)
 
 | C3 detector | C2 lint |
 |---|---|
@@ -34,7 +34,6 @@ C2 already covers and which ones B2 ports onto C2's framework.
 | incorrect-erc721-interface | incorrect-erc721-interface |
 | incorrect-shift-order | incorrect-shift |
 | msg-value-in-loop | msg-value-loop |
-| reentrancy-state-change | reentrancy-eth, reentrancy-no-eth |
 | rtlo | rtlo |
 | strict-equality-contract-balance | incorrect-strict-equality |
 | tautological-compare | tautological-compare |
@@ -65,13 +64,12 @@ C2 already covers and which ones B2 ports onto C2's framework.
 | state-variable-read-external | var-read-using-this |
 | storage-array-length-not-cached | cache-array-length |
 | todo | todo-comment |
-| uninitialized-local-variable | uninitialized-local |
 | unsafe-oz-erc721-mint | unsafe-oz-erc721-mint |
 | unused-error | unused-error |
 | unused-import | unused-import |
 | unused-state-variable | unused-state-variables |
 
-## Partly covered by C2 (10)
+## Partly covered by C2 (11)
 
 The C2 lint reports part of what the C3 detector reports. C2's copy is not
 changed (re-pinning stays a diff), so each of these is ported as C3's whole
@@ -81,9 +79,10 @@ appears under both slugs and revalidation marks one a duplicate.
 | C3 detector | C2 lint | What C2 does not report |
 |---|---|---|
 | eth-send-unchecked-address | arbitrary-send-eth | C2 reports caller-controlled destinations only; C3 any ETH-sending entry point without an address check or owner modifier |
-| incorrect-caret-operator | incorrect-exp | Not covered: C2 needs both operands to be literals and the base 2 or 10; C3 reports `^` with any decimal literal or constant operand (0 of C3's 5 test instances) |
 | misused-boolean | boolean-cst | C2 handles boolean literals only; C3 also `constant bool` variables |
 | weak-randomness | weak-prng | C2 reports direct use in a modulo or hash; C3 any `block.prevrandao` read and use through a local variable |
+| reentrancy-state-change | reentrancy-eth, reentrancy-no-eth | C2 reports a variable read before the external call and written after it; C3 any state write after an external call in a public or external function |
+| uninitialized-local-variable | uninitialized-local | C2 reports a local read before it is assigned; C3 also one declared without a value and never assigned, read or not |
 | costly-loop | costly-loop | C2 counts direct state writes in the loop body; C3 follows calls inward |
 | empty-block | empty-block | C2 reports a whole empty body only and exempts virtual, modified and payable functions; C3 reports nested empty blocks too, and in constructors, `receive` and `fallback` |
 | large-numeric-literal | too-many-digits | C2 needs five trailing zeros; C3 four |
@@ -91,7 +90,7 @@ appears under both slugs and revalidation marks one a duplicate.
 | unchecked-return | unused-return | C2 excludes internal calls; C3 includes them |
 | unused-public-function | external-function | C2 needs a `memory` reference parameter; C3 reports every public function not used internally, not virtual and not an override |
 
-## Gap: ported in B2 (30, plus the 10 above)
+## Gap: ported in B2 (31, plus the 11 above)
 
 Each port keeps C3's detector ID as its lint ID (candidate slug `sol-` plus
 the ID). "C3" is the severity C3 gives it; "Ours" is the one it gets on
@@ -118,6 +117,7 @@ test project; "Unit" is the count its own unit test expects.
 | Detector | C3 | Ours | Report | Unit |
 |---|---|---|---|---|
 | storage-array-memory-edit | High | High | 1 | 1 |
+| incorrect-caret-operator | High | High | 5 | 5 |
 | signed-integer-storage-array | High | Med | 1 | 1 |
 | nested-struct-in-mapping | High | Med | 1 | 1 and 0 |
 | dynamic-array-length-assignment | High | Med | 5 | 5 |
@@ -142,7 +142,7 @@ test project; "Unit" is the count its own unit test expects.
 
 | Detector | C3 | Ours | Report | Unit |
 |---|---|---|---|---|
-| yul-return | High | Med | 1 | 1 |
+| yul-return | High | High | 1 | 1 |
 | multiple-placeholders | Low | Low | 3 | 3 |
 | state-change-without-event | Low | Low | 115 | 8 |
 | empty-require-revert | Low | Info | 31 | 2 and 0 |
@@ -151,10 +151,10 @@ test project; "Unit" is the count its own unit test expects.
 
 ### PR 5: C3's whole detector where C2 covers part
 
-The ten detectors in "Partly covered" above, at C3's severity on C2's
-scale: incorrect-caret-operator, eth-send-unchecked-address,
-misused-boolean and weak-randomness Med; unchecked-return,
-state-no-address-check and costly-loop Low; unused-public-function,
+The eleven detectors in "Partly covered" above, on C2's scale:
+eth-send-unchecked-address, misused-boolean, weak-randomness and
+reentrancy-state-change Med; unchecked-return, state-no-address-check,
+uninitialized-local-variable and costly-loop Low; unused-public-function,
 empty-block and large-numeric-literal Info.
 
 ## Severity
@@ -164,13 +164,20 @@ fails the scan job. C3's high level holds both live bugs and checks that
 only matter on compilers older than 0.5 or 0.6, or on one other chain. The
 rule used above:
 
-- High only for a bug that still compiles on current compilers and that C3
-  rates high: unchecked-send (the class of C2's high unchecked-call) and
-  storage-array-memory-edit (a write that compiles and silently does
-  nothing).
-- Med for C3's other highs: checks that only matter on older compilers
-  (state variable shadowing has been a compile error since 0.6), a reused
-  name, an instruction that is deprecated rather than broken.
+- High for a bug that still compiles on current compilers, that the
+  check finds from the code alone, and that C3 rates high:
+  storage-array-memory-edit (a write that compiles and does nothing),
+  incorrect-caret-operator (`^` meant as a power; C2's narrower
+  incorrect-exp is high too), unchecked-send (the class of C2's high
+  unchecked-call) and yul-return (`return` in assembly ends the whole call,
+  not the function).
+- Med for C3's other highs, for one of three reasons: the check only
+  matters on older compilers (state variable shadowing has been a compile
+  error since 0.6, and the other compiler-version checks); the name or
+  instruction is risky rather than broken (reused-contract-name,
+  selfdestruct, out-of-order-retryable); or the check is broad and fires on
+  much correct code, so a person reads each hit (eth-send-unchecked-address,
+  misused-boolean, weak-randomness, reentrancy-state-change).
 - Low stays low; checks that are about style or hygiene go to Info, which
   is off by default, as C2 does with its own.
 
@@ -192,10 +199,11 @@ These C3 detectors are listed as gaps although a C2 lint looks related:
 
 ## Risks for the ports
 
-- C1 parses C3's old-version test contracts: of six tried (constructors
+- C1 parses C3's old-version test contracts. Checked by hand on 29 Nov
+  with `isonomic-audit scan --matchers sol` over copies of six of them (constructors
   named after the contract, `constant` functions, `.length` assignment,
   nested structs in mappings, signed storage arrays, the experimental
-  encoder) all parse, and one, the old-style constructor, fails semantic
+  encoder): all parse, and one, the old-style constructor, fails semantic
   analysis, so it gets syntax-level lints only.
 - Several gap detectors are about Solidity older than 0.5 or 0.6 (old-style
   constructors, `constant` functions, assignment to `.length`, nested
