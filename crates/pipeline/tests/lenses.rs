@@ -111,6 +111,30 @@ async fn all_selects_lenses_by_tag_and_language() {
     assert_eq!(passes(&stub), [pair("", "a.sol"), pair("any", "a.sol")]);
 }
 
+/// The built-in Solidity set: a `.sol` file in a project without the
+/// `solidity` tag gets no lens; with it, all twelve.
+#[tokio::test]
+async fn builtin_solidity_lenses_need_the_project_tag() {
+    let fx = setup(&["a.sol"]);
+    fx.add(&["a.sol"]);
+    tags(&fx, &["rust"]);
+    let stub = Arc::new(StubInvestigator::new());
+    let mut p = params(&fx, &stub, LensScope::All);
+    p.lens_catalog = isonomic_audit_agent::prompt::builtin_lenses().to_vec();
+    process(p).await.unwrap();
+    assert_eq!(passes(&stub), [pair("", "a.sol")]);
+
+    tags(&fx, &["solidity"]);
+    let stub = Arc::new(StubInvestigator::new());
+    let mut p = params(&fx, &stub, LensScope::All);
+    p.lens_catalog = isonomic_audit_agent::prompt::builtin_lenses().to_vec();
+    p.reinvestigate = isonomic_audit_pipeline::Reinvestigate::All;
+    process(p).await.unwrap();
+    let got = passes(&stub);
+    assert_eq!(got.len(), 13);
+    assert!(got[1..].iter().all(|(l, f)| l.starts_with("sol-") && f == "a.sol"));
+}
+
 #[tokio::test]
 async fn changed_means_the_direct_mode_file_list() {
     let fx = setup(&["a.sol", "b.sol"]);
@@ -178,7 +202,7 @@ async fn lens_runs_add_findings_and_record_the_lens() {
     let counts: Vec<Num> = rec.analysis_history.iter().map(|h| h.finding_count).collect();
     assert_eq!(counts, [Num::from(1u32), Num::from(1u32), Num::from(1u32)]);
     for h in &rec.analysis_history {
-        assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-1");
+        assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-2");
     }
     assert_eq!((out.analysis_count, out.lens_pass_count, out.finding_count), (1, 2, 3));
     let meta = fx.store.read_run_meta(&fx.pid, &out.run_id).unwrap();

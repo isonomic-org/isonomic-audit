@@ -1,1 +1,170 @@
-[]
+[
+  {
+    "name": "sol-execution-trace",
+    "title": "Execution trace",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-execution-trace.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-flow-gap",
+    "title": "Flow gap",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-flow-gap.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-economic-security",
+    "title": "Economic security",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-economic-security.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-trust-gap",
+    "title": "Trust gap",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-trust-gap.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-boundary",
+    "title": "Boundary",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-boundary.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-first-principles",
+    "title": "First principles",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-first-principles.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-asymmetry",
+    "title": "Asymmetry",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-asymmetry.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-periphery",
+    "title": "Periphery",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-periphery.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-math-precision",
+    "title": "Math precision",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-math-precision.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-numerical-gap",
+    "title": "Numerical gap",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-numerical-gap.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-access-control",
+    "title": "Access control",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-access-control.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  },
+  {
+    "name": "sol-invariant",
+    "title": "Invariant",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "sol-invariant.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ]
+  }
+]

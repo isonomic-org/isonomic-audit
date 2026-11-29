@@ -128,6 +128,34 @@ unchanged from its test projects into `crates/sol/testdata-c3/` by
 them. They stay under the GNU General Public License v3.0, which this
 work's licence (`LICENSE`) is compatible with.
 
+## C5
+
+- Project: skills, https://github.com/pashov/skills, skills
+  `solidity-auditor` and `x-ray`
+- Commit ported from: `eacfc09b365d2697b83355909d0300607e596ffc`
+  (21 Oct 2026)
+- Licence: MIT; the full text is in
+  [`licenses/C5-MIT.txt`](licenses/C5-MIT.txt). Copyright (c) 2024 AI
+  Skills Contributors.
+
+Ported, with changes:
+
+- `crates/agent/prompts/lenses/sol-*.md`, except `sol-shared-rules.md`:
+  the twelve attack lenses of `solidity-auditor/references/hacking-agents/`,
+  written by `xtask/c5/lenses.py`, which is the record of what changed,
+  including the outside names replaced with neutral descriptions.
+- `crates/agent/prompts/lenses/sol-shared-rules.md`: its `shared-rules.md`
+  with parts of `agent-prompts.md`, adapted to this tool's output.
+- `crates/agent/prompts/revalidate/solidity-gates.md`: its `judging.md`
+  with the deduplication and lead-promotion rules of
+  `dedup-and-assembly.md`, mapped onto this tool's verdicts, with one
+  library name replaced by a description.
+- `crates/sol/src/entry_points.rs`: a port of `x-ray/scripts/entry_points.py`
+  to Rust on C1's syntax tree.
+
+`docs/reference.md` lists each change. These files are distributed as part
+of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.
+
 ## C8
 
 - Project: Scout, https://github.com/CoinFabrik/scout-audit, directory

@@ -54,6 +54,9 @@ pub struct LoopConfig {
     /// R1's `maxRepairs` for the field-repair loop.
     pub max_field_repairs: usize,
     pub caps: Caps,
+    /// An executable serving C1's parse for `sol_entry_points` in a
+    /// process of its own; `None` parses in this process.
+    pub sol_worker: Option<PathBuf>,
 }
 
 impl Default for LoopConfig {
@@ -64,6 +67,7 @@ impl Default for LoopConfig {
             call_timeout: Duration::from_secs(600),
             max_field_repairs: 2,
             caps: Caps::default(),
+            sol_worker: None,
         }
     }
 }
@@ -138,7 +142,8 @@ impl Investigator for ChatInvestigator {
             format!("Investigating {} file(s) with {model}", p.batch.len()),
         );
         let tools = ToolBox::new(&p.project_root, cfg.caps.clone())
-            .map_err(|e| InvestigateError::Failed(format!("project root: {e}")))?;
+            .map_err(|e| InvestigateError::Failed(format!("project root: {e}")))?
+            .with_sol_worker(cfg.sol_worker.clone());
         let prompt = build_investigate_prompt(&p.prompt_template, &p.project_info, p.batch);
         let started = Instant::now();
         let mut s = Session::new(

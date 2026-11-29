@@ -122,3 +122,28 @@ fn includes_recent_git_history() {
     assert!(!built.prompt[b..].contains("Recent git history"));
     assert_eq!(built.expected.len(), 2);
 }
+
+/// C5's gates (spec 5.10): a batch with findings in a Solidity file gets
+/// them ahead of the output format, once; R1's text is otherwise
+/// unchanged, and a batch without one gets R1's prompt.
+#[test]
+fn solidity_batches_get_the_four_gates() {
+    const GATES: &str = include_str!("../prompts/revalidate/solidity-gates.md");
+    let c = &cases()[0];
+    let mut batch: Vec<FileRecord> = serde_json::from_value(c["batch"].clone()).unwrap();
+    let ts = batch[0].file_path.clone();
+    batch[0].file_path = "contracts/Sale.sol".to_owned();
+    let got = build_revalidate_prompt(&batch, None, &s(c, "projectInfo"), false, None).prompt;
+    let r1 = s(c, "prompt").replace(&format!("## File: {ts}\n"), "## File: contracts/Sale.sol\n");
+    let want = r1.replacen("## Output Format", &format!("{GATES}## Output Format"), 1);
+    assert_eq!(got, want);
+    assert!(GATES.starts_with("## Solidity findings: four gates\n") && GATES.ends_with(".\n\n"));
+
+    let mut other = batch[0].clone();
+    other.file_path = ts;
+    batch.push(other);
+    let got = build_revalidate_prompt(&batch, None, "", true, None).prompt;
+    assert_eq!(got.matches("### Gate 1 — Attack execution").count(), 1);
+    let without = build_revalidate_prompt(&batch[1..], None, "", true, None).prompt;
+    assert!(!without.contains("four gates"));
+}

@@ -98,7 +98,7 @@ const MAX_NESTING: usize = 256;
 /// recursion, so a type nested tens of thousands deep would end the
 /// process. This is a cheap first refusal of the plain cases, not the
 /// guard: the guard is the process each run gets (`worker.rs`).
-fn too_deep(src: &[u8]) -> bool {
+pub(crate) fn too_deep(src: &[u8]) -> bool {
     let (mut depth, mut suffixes, mut after_close) = (0usize, 0usize, false);
     let mut i = 0;
     while i < src.len() {

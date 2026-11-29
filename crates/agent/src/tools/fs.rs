@@ -162,7 +162,7 @@ pub(super) fn list_dir(tb: &ToolBox, a: ListDir) -> Result<String, String> {
 }
 
 /// Every file the tools may see, sorted.
-fn files(tb: &ToolBox) -> Vec<String> {
+pub(super) fn files(tb: &ToolBox) -> Vec<String> {
     let ignore = IgnoreSet::new(AGENT_IGNORE).expect("static ignore list compiles");
     walk_files(tb.root(), &ignore)
 }
@@ -192,7 +192,7 @@ fn listing(items: Vec<String>, max: usize, empty: &str) -> String {
 }
 
 /// A jailed regular file as text, refusing large and binary files.
-fn read_text(tb: &ToolBox, rel: &str, abs: &Path) -> Result<String, String> {
+pub(super) fn read_text(tb: &ToolBox, rel: &str, abs: &Path) -> Result<String, String> {
     let meta = fs::metadata(abs).map_err(|_| format!("no such file: {}", show(rel)))?;
     if !meta.is_file() {
         return Err(format!("not a file: {}", show(rel)));
@@ -210,6 +210,6 @@ fn read_text(tb: &ToolBox, rel: &str, abs: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn show(rel: &str) -> &str {
+pub(super) fn show(rel: &str) -> &str {
     if rel.is_empty() { "." } else { rel }
 }

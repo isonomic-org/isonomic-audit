@@ -77,5 +77,15 @@ pub(super) fn specs() -> Vec<ToolSpec> {
             json!({"path": path("File path"), "start": line("First line"), "end": line("Last line")}),
             &["path", "start", "end"],
         ),
+        tool(
+            "sol_entry_points",
+            "List the Solidity entry points under a path: every non-view, non-pure external \
+             or public function with a body, plus receive and fallback, with its modifiers, \
+             as path:line: Contract.header. [abstract] marks functions of abstract contracts \
+             (entry points of every contract that inherits them unless overridden), [library] \
+             library functions. Paths containing /interfaces/ or /mock/ are skipped.",
+            json!({"path": path("A .sol file or a directory; empty for the root")}),
+            &[],
+        ),
     ]
 }

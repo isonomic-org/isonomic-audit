@@ -49,7 +49,8 @@ pub(super) async fn revalidate(
         (p.on_progress)(AgentProgress { kind, message, candidate_file: None })
     };
     let tools = ToolBox::new(&p.project_root, cfg.caps.clone())
-        .map_err(|e| InvestigateError::Failed(format!("project root: {e}")))?;
+        .map_err(|e| InvestigateError::Failed(format!("project root: {e}")))?
+        .with_sol_worker(cfg.sol_worker.clone());
     let prompt_tools = ToolBox::new(
         &p.project_root,
         Caps { git_timeout: cfg.caps.git_timeout.min(PROMPT_GIT_TIMEOUT), ..cfg.caps.clone() },

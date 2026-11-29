@@ -2,6 +2,21 @@
 
 Newest first.
 
+## 2026-11-29: Solidity lenses, revalidation gates and sol_entry_points (issue #38, part 1)
+
+- C5's twelve attack lenses with its shared rules are the built-in lens
+  catalog, for Solidity files (`xtask/c5/lenses.py` writes and checks
+  them). `PROMPT_VERSION` is `r1-895e0bc6.isonomic-2`.
+- `sol_entry_points(path)`: the agent's eighth tool, C5's entry-point
+  listing on C1's syntax tree, parsed in a process of its own.
+- Revalidation batches with Solidity findings get C5's four gates and
+  dedup rules mapped onto R1's verdicts.
+- Tests: the entry-point listing against C5's output, the tool's jail,
+  the worker, lens prompt snapshots, the Solidity revalidation prompt,
+  and the hostile-contract lens pass (section 9).
+- Left for a follow-up: C5's protocol threat profiles as tech highlights,
+  which need protocol-type tags from tech detection.
+
 ## 2026-11-29: Track B5 started (lens mechanism, issue #37)
 
 - Lenses in `process`: after the default pass, one pass per lens that

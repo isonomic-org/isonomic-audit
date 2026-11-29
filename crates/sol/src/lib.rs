@@ -7,6 +7,7 @@
 #![allow(elided_lifetimes_in_paths)]
 
 pub mod analyzer;
+pub mod entry_points;
 pub mod host;
 // Copied source keeps its own formatting (xtask/c2/vendor.py).
 #[rustfmt::skip]

@@ -5,6 +5,12 @@
 //! `buildRevalidateJsonRepairPrompt` and `buildRevalidateIdRepairPrompt`
 //! (`agents/shared.ts`). The text is in `prompts/revalidate/`, extracted
 //! at the pin by `cargo xtask prompts`.
+//!
+//! Isonomic addition (spec 5.10): when the batch has findings in Solidity
+//! files, C5's four judging gates and its deduplication rules
+//! (`prompts/revalidate/solidity-gates.md`) go in ahead of the output
+//! format, mapped onto R1's verdicts. Other batches get R1's prompt
+//! unchanged.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +19,7 @@ use isonomic_audit_core::types::{FileRecord, Finding};
 use serde_json::{Map, Value};
 
 use super::fill;
+use super::language::language_for_file;
 use crate::reconcile::{ExpectedFinding, expected_findings, should_revalidate};
 use crate::tools::ToolBox;
 
@@ -22,6 +29,10 @@ const JSON_REPAIR_IDS: &str = include_str!("../../prompts/revalidate/json-repair
 const ID_REPAIR: &str = include_str!("../../prompts/revalidate/id-repair.md");
 const ID_REPAIR_UNKNOWN: &str = include_str!("../../prompts/revalidate/id-repair-unknown.md");
 const ID_REPAIR_NEAR_MISS: &str = include_str!("../../prompts/revalidate/id-repair-near-miss.md");
+const SOLIDITY_GATES: &str = include_str!("../../prompts/revalidate/solidity-gates.md");
+
+/// Where the Solidity gates go in R1's template.
+const OUTPUT_FORMAT: &str = "## Output Format";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RevalidatePrompt {
@@ -82,6 +93,7 @@ pub fn build_revalidate_prompt(
     let alias: HashMap<&str, &str> =
         expected.iter().map(|e| (e.finding_id.as_str(), e.alias.as_str())).collect();
     let mut sections = Vec::new();
+    let mut solidity = false;
     for file in &batch {
         let findings: Vec<String> = file
             .findings
@@ -95,6 +107,7 @@ pub fn build_revalidate_prompt(
         if findings.is_empty() {
             continue;
         }
+        solidity |= language_for_file(&file.file_path) == Some("solidity");
         let git = tools
             .and_then(|t| t.recent_history(&file.file_path))
             .map(|log| format!("\n**Recent git history:**\n```\n{log}\n```\n"))
@@ -106,8 +119,13 @@ pub fn build_revalidate_prompt(
     } else {
         format!("## Project Context\n\n{project_info}\n")
     };
+    let template = if solidity {
+        REVALIDATE.replacen(OUTPUT_FORMAT, &format!("{SOLIDITY_GATES}{OUTPUT_FORMAT}"), 1)
+    } else {
+        REVALIDATE.to_owned()
+    };
     let prompt = fill(
-        REVALIDATE,
+        &template,
         &[
             ("{{project_info}}", &info),
             ("{{files}}", &sections.join("\n---\n\n")),
