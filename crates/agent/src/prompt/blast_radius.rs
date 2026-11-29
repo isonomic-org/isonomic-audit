@@ -26,7 +26,7 @@ use super::lens_facts::code_only;
 /// The most changed-function and contract names searched for in one run.
 pub const MAX_NAMES: usize = 256;
 /// The most call sites and test files listed for one function.
-const SHOWN: usize = 10;
+pub(crate) const SHOWN: usize = 10;
 /// The most matches taken from one file.
 const MAX_MATCHES_PER_FILE: usize = 4096;
 
@@ -185,10 +185,12 @@ pub fn outline(text: &str) -> Outline {
     out
 }
 
-/// The changed line ranges of each file in `git diff -U0` output, in the
-/// new version's numbering. A deletion marks the lines either side of it.
-/// Paths git quotes (unusual characters) are not read, so such a file has
-/// no line information.
+/// The changed line ranges of each file in `git diff -U0` output (with
+/// `b/` as the new side's prefix), in the new version's numbering. A
+/// deletion marks the lines either side of it; a rename or copy with no
+/// change of content has no range. Paths git still quotes (control
+/// characters, with `core.quotePath=false`) are not read, so such a file
+/// has no line information.
 pub fn changed_lines(diff: &str) -> BTreeMap<String, Vec<(usize, usize)>> {
     let mut out: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
     let mut current: Option<String> = None;
@@ -214,9 +216,20 @@ pub fn changed_lines(diff: &str) -> BTreeMap<String, Vec<(usize, usize)>> {
             };
             out.entry(p.clone()).or_default().push(range);
         } else if let (true, Some(path)) = (header, l.strip_prefix("+++ ")) {
-            current = path.strip_prefix("b/").map(str::to_owned);
+            // Git ends the name with a tab when it holds a space.
+            let path = path.strip_suffix('\t').unwrap_or(path);
+            current = path.strip_prefix("b/").filter(|p| !p.starts_with('"')).map(str::to_owned);
             if let Some(p) = &current {
                 out.entry(p.clone()).or_default();
+            }
+        } else if let Some(path) = header
+            .then(|| l.strip_prefix("rename to ").or_else(|| l.strip_prefix("copy to ")))
+            .flatten()
+        {
+            // A rename or copy with no change of content has no hunk.
+            if !path.starts_with('"') {
+                current = Some(path.to_owned());
+                out.entry(path.to_owned()).or_default();
             }
         }
     }
@@ -373,107 +386,8 @@ pub struct Radius {
     pub notes: Vec<String>,
 }
 
-/// C6's blast-radius classes by call-site count.
-pub fn blast_class(calls: usize) -> &'static str {
-    match calls {
-        0 => "none found",
-        1..=5 => "LOW",
-        6..=20 => "MEDIUM",
-        21..=50 => "HIGH",
-        _ => "CRITICAL",
-    }
-}
-
-fn ranges_text(ranges: &[(usize, usize)]) -> String {
-    let parts: Vec<String> = ranges
-        .iter()
-        .take(40)
-        .map(|&(a, b)| if a == b { a.to_string() } else { format!("{a}-{b}") })
-        .collect();
-    let more =
-        if ranges.len() > 40 { format!(" and {} more", ranges.len() - 40) } else { String::new() };
-    format!("{}{more}", parts.join(", "))
-}
-
-fn tests_text(tests: Option<&BTreeMap<String, usize>>) -> String {
-    match tests {
-        None => "no test file names it".to_owned(),
-        Some(t) => {
-            let shown: Vec<String> =
-                t.iter().take(SHOWN).map(|(p, n)| format!("{p} ({n} line(s))")).collect();
-            let more = if t.len() > SHOWN {
-                format!(" and {} more", t.len() - SHOWN)
-            } else {
-                String::new()
-            };
-            format!("tests naming it: {}{more}", shown.join(", "))
-        }
-    }
-}
-
-/// The blast-radius section for one changed file.
-pub fn render_file(file: &ChangedFile, r: &Radius) -> String {
-    let mut out = format!("#### `{}`\n\n", file.path);
-    match &file.ranges {
-        Some(rs) if !rs.is_empty() => {
-            out.push_str(&format!("Changed lines: {}.\n", ranges_text(rs)))
-        }
-        _ => out.push_str(
-            "No line information (a new or untracked file): every function counts as changed.\n",
-        ),
-    }
-    let changed = file.changed_functions();
-    if changed.is_empty() {
-        out.push_str("No function body changed.\n");
-    }
-    for f in changed {
-        out.push_str(&format!("- `{}` (L{}-L{}): ", f.qualified(), f.start, f.end));
-        if !f.callable() {
-            out.push_str("not called by name; ");
-        } else {
-            let s = r.calls.get(&f.name).cloned().unwrap_or_default();
-            out.push_str(&format!(
-                "{} call site(s), blast radius {}",
-                s.count,
-                blast_class(s.count)
-            ));
-            if !s.shown.is_empty() {
-                let more = if s.count > s.shown.len() { ", ..." } else { "" };
-                out.push_str(&format!(" ({}{more})", s.shown.join(", ")));
-            }
-            out.push_str("; ");
-        }
-        out.push_str(&tests_text(r.tests.get(&f.name)));
-        out.push_str(".\n");
-    }
-    let outside = file.outside();
-    if !outside.is_empty() {
-        out.push_str(&format!(
-            "Changed outside any function body (declarations, state variables, events, imports): lines {}.\n",
-            ranges_text(&outside)
-        ));
-    }
-    for c in &file.outline.contracts {
-        out.push_str(&format!("Contract `{c}`: {}.\n", tests_text(r.tests.get(c))));
-    }
-    out
-}
-
-/// The whole blast-radius attachment for a lens pass's files.
-pub fn render(base: &str, files: &[&ChangedFile], r: &Radius) -> String {
-    let mut out = format!(
-        "The change set was taken against {base}. Call sites and tests are found by name across \
-         the project's files, outside comments and strings; see the lens text for what that misses.\n"
-    );
-    for f in files {
-        out.push('\n');
-        out.push_str(&render_file(f, r));
-    }
-    for n in &r.notes {
-        out.push_str(&format!("\n{n}\n"));
-    }
-    out
-}
+mod render;
+pub use render::{MAX_BLAST_BYTES, blast_class, render, render_file};
 
 #[cfg(test)]
 mod tests;

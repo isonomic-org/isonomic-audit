@@ -81,12 +81,28 @@ pub enum DiffBase {
 }
 
 impl DiffBase {
-    /// The arguments for `git diff` with line numbers and no context.
+    /// The arguments for `git diff` with line numbers and no context. The
+    /// prefixes are given so that a repository's `diff.noprefix` or
+    /// `diff.mnemonicPrefix` does not change them; paths are not quoted;
+    /// renames are found as the file list finds them, so a pure rename has
+    /// no changed lines.
     pub(crate) fn hunk_args(&self) -> Vec<String> {
-        let mut args: Vec<String> =
-            ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=AMC"]
-                .map(str::to_owned)
-                .to_vec();
+        let mut args: Vec<String> = [
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--find-renames",
+            "--diff-filter=AMRC",
+        ]
+        .map(str::to_owned)
+        .to_vec();
         match self {
             DiffBase::Ref(r) => args.push(r.clone()),
             DiffBase::Staged => args.push("--cached".to_owned()),
@@ -105,8 +121,9 @@ impl DiffBase {
         }
     }
 
-    /// Runs `git diff` for the changed lines; at most `limit` bytes.
-    pub(crate) fn hunks(&self, root: &Path) -> Result<String, String> {
+    /// Runs `git diff` for the changed lines; at most [`GIT_LIMIT`] bytes
+    /// of its output are read.
+    pub fn hunks(&self, root: &Path) -> Result<String, String> {
         if let DiffBase::Ref(r) = self
             && r.starts_with('-')
         {

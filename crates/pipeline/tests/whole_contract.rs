@@ -13,12 +13,13 @@ mod common;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::{Fixture, setup};
 use isonomic_audit_agent::prompt::{Lens, PROMPT_VERSION, builtin_lenses};
 use isonomic_audit_core::config::LensScope;
-use isonomic_audit_core::registry::{ContextOutput, InvestigateError};
+use isonomic_audit_core::registry::{BatchMeta, ContextOutput, InvestigateError};
+use isonomic_audit_core::types::Usage;
 use isonomic_audit_pipeline::{DiffBase, ProcessParams, Reinvestigate, process};
 use isonomic_audit_scanner::tech::{DetectedTech, write_tech_json};
 use isonomic_audit_testkit::stub::StubInvestigator;
@@ -278,19 +279,91 @@ async fn differential_review_only_on_a_diffs_changed_contracts() {
     assert_eq!(context_calls(&stub), ["src/Sale.sol"]);
 }
 
-#[tokio::test]
-async fn a_cancelled_run_stops_between_context_passes() {
+/// Two Solidity files in one batch, so that both context passes are in
+/// the same batch.
+fn two_files() -> Fixture {
     let fx = setup(&["src/A.sol", "src/B.sol"]);
     write(&fx, "src/A.sol", SALE);
     write(&fx, "src/B.sol", SALE);
     fx.add(&["src/A.sol", "src/B.sol"]);
     solidity(&fx);
+    fx
+}
+
+fn costly(text: &str) -> ContextOutput {
+    let usage =
+        Usage { input_tokens: 100u64.into(), output_tokens: 20u64.into(), ..Default::default() };
+    let meta = BatchMeta { cost_usd: Some(0.25), usage: Some(usage), ..Default::default() };
+    ContextOutput { text: text.into(), meta }
+}
+
+fn batched(fx: &Fixture, stub: &Arc<StubInvestigator>) -> ProcessParams {
+    let mut p = params(fx, stub, &["sol-units-decimals"]);
+    p.batch_size = Some(2);
+    p
+}
+
+#[tokio::test]
+async fn context_passes_count_toward_the_totals() {
+    let base = {
+        let fx = two_files();
+        let stub = Arc::new(StubInvestigator::new());
+        process(batched(&fx, &stub)).await.unwrap()
+    };
+    let fx = two_files();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let seen = events.clone();
+    let stub = Arc::new(StubInvestigator::new().with_context(|_| Ok(Some(costly("c")))));
+    let mut p = batched(&fx, &stub);
+    p.on_progress = Some(Arc::new(move |e| seen.lock().unwrap().push(e.message)));
+    let out = process(p).await.unwrap();
+    assert_eq!(out.context_pass_count, 2);
+    let cost = out.total_cost_usd.unwrap_or(0.0) - base.total_cost_usd.unwrap_or(0.0);
+    assert!((cost - 0.5).abs() < 1e-9, "{out:?}");
+    assert_eq!(out.total_tokens - base.total_tokens, 240);
+    let events = events.lock().unwrap();
+    assert!(events.iter().any(|m| m == "Building the function context of src/B.sol"), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_spend_limit_stops_between_context_passes() {
+    let fx = two_files();
+    let stub = Arc::new(StubInvestigator::new().with_context(|_| Ok(Some(costly("c")))));
+    let mut p = batched(&fx, &stub);
+    p.budgets.max_cost_usd = Some(0.1);
+    let out = process(p).await.unwrap();
+    assert_eq!(context_calls(&stub).len(), 1, "the limit is checked before each pass");
+    assert!(out.cost_limit_reached.is_some());
+    assert!(lens_prompts(&stub).is_empty());
+}
+
+#[tokio::test]
+async fn a_cancelled_run_stops_between_context_passes() {
+    let fx = two_files();
+    // The first pass succeeds; the run is cancelled while it runs.
     let stub = Arc::new(StubInvestigator::new().with_context(|p| {
         p.cancel.cancel();
-        Err(InvestigateError::Cancelled)
+        Ok(Some(ContextOutput { text: "c".into(), ..Default::default() }))
     }));
-    let out = process(params(&fx, &stub, &["sol-units-decimals"])).await.unwrap();
-    assert_eq!(context_calls(&stub).len(), 1);
+    let out = process(batched(&fx, &stub)).await.unwrap();
+    assert_eq!(context_calls(&stub), ["src/A.sol"]);
     assert!(lens_prompts(&stub).is_empty());
     assert_eq!(out.error_batch_count, 1);
+}
+
+#[tokio::test]
+async fn cached_contexts_are_used_without_a_context_pass() {
+    let fx = two_files();
+    let stub = Arc::new(StubInvestigator::new());
+    process(batched(&fx, &stub)).await.unwrap();
+    // A is stale, and this investigator has no context pass: B's cached
+    // context is still used.
+    write(&fx, "src/A.sol", &SALE.replace("1e12", "1e6"));
+    let stub = Arc::new(StubInvestigator::new().with_context(|_| Ok(None)));
+    let out = process(batched(&fx, &stub)).await.unwrap();
+    assert_eq!((out.context_pass_count, out.context_cache_hits), (0, 1));
+    let prompts = lens_prompts(&stub);
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].1.contains("stub context for src/B.sol"));
+    assert!(!prompts[0].1.contains("stub context for src/A.sol"));
 }

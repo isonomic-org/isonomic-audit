@@ -176,3 +176,92 @@ fn renders_counts_classes_and_tests() {
         ("none found", "LOW", "HIGH", "CRITICAL")
     );
 }
+
+#[test]
+fn the_rendered_radius_is_bounded_on_hostile_input() {
+    // 1 MiB of one-line functions, every one changed, a long name and
+    // many contracts.
+    let mut src = "function a(){}\n".repeat(1024 * 1024 / 15);
+    src.push_str(&format!("function {}(){{}}\n", "n".repeat(100_000)));
+    src.push_str(&"contract C{}\n".repeat(5000));
+    let f = ChangedFile { path: "src/Big.sol".into(), ranges: None, outline: outline(&src) };
+    assert!(f.changed_functions().len() > 69_000);
+    let mut r = Radius::default();
+    for i in 0..20 {
+        r.calls.entry("a".into()).or_default().add(&format!("src/{}.sol", "p".repeat(4000)), i);
+    }
+    let one = render_file(&f, &r);
+    assert!(one.len() <= 12 * 1024, "{}", one.len());
+    assert!(one.contains("more changed functions, not listed."));
+    let files: Vec<&ChangedFile> = std::iter::repeat_n(&f, 500).collect();
+    let all = render("`HEAD`", &files, &r);
+    assert!(all.len() <= MAX_BLAST_BYTES, "{}", all.len());
+    assert!(all.contains("more changed file(s) not shown"), "{}", &all[all.len() - 300..]);
+    let small = ChangedFile { path: "a.sol".into(), ranges: None, outline: outline(SALE) };
+    let few = render("`HEAD`", &[&small, &small], &r);
+    assert!(!few.contains("not shown") && !few.contains("not listed"));
+    assert!(!few.contains("And 5 more contracts"));
+    let contracts = ChangedFile {
+        path: "c.sol".into(),
+        ranges: None,
+        outline: outline(&"contract C{}\n".repeat(25)),
+    };
+    assert!(render_file(&contracts, &r).contains("And 5 more contracts, not listed."));
+}
+
+#[test]
+fn matches_are_capped_per_file() {
+    let ix = NameIndex::new(["f".to_owned()]).unwrap();
+    let text = "f();\n".repeat(MAX_MATCHES_PER_FILE + 100);
+    assert_eq!(ix.calls(&text).len(), MAX_MATCHES_PER_FILE);
+    assert_eq!(ix.mentions(&text).len(), MAX_MATCHES_PER_FILE);
+}
+
+#[test]
+fn outline_guards() {
+    // A member named like a keyword is not a declaration.
+    let o = outline("contract C { x = y.receive() {} function g() public {} }");
+    assert_eq!(names(&o), [("C.g".to_owned(), 1, 1)]);
+    // A `;` inside the parameter list does not end the header.
+    let o = outline("contract C { function f(uint a; uint b) public { } }");
+    assert_eq!(names(&o), [("C.f".to_owned(), 1, 1)]);
+    // A `;` after the parameters ends a body-less declaration.
+    let o = outline("interface I { function f(uint a) external; }\ncontract C { }");
+    assert!(o.functions.is_empty());
+}
+
+#[test]
+fn diff_headers_with_spaces_renames_and_quotes() {
+    let diff = "\
+diff --git a/src/My Sale.sol b/src/My Sale.sol
+--- a/src/My Sale.sol\t
++++ b/src/My Sale.sol\t
+@@ -3 +3 @@
+-x
++y
+diff --git a/src/Old.sol b/src/New.sol
+similarity index 100%
+rename from src/Old.sol
+rename to src/New.sol
+diff --git a/src/A.sol b/src/B.sol
+similarity index 90%
+copy from src/A.sol
+copy to src/B.sol
+--- a/src/A.sol
++++ b/src/B.sol
+@@ -1 +1 @@
+-a
++b
+diff --git \"a/src/\\tq.sol\" \"b/src/\\tq.sol\"
+--- \"a/src/\\tq.sol\"
++++ \"b/src/\\tq.sol\"
+@@ -1 +1 @@
+-a
++b
+";
+    let got = changed_lines(diff);
+    assert_eq!(got["src/My Sale.sol"], [(3, 3)], "{got:?}");
+    assert_eq!(got["src/New.sol"], []);
+    assert_eq!(got["src/B.sol"], [(1, 1)]);
+    assert_eq!(got.len(), 3, "a quoted path is not read: {got:?}");
+}

@@ -40,7 +40,7 @@ use isonomic_audit_core::registry::{
 use isonomic_audit_core::types::{AnalysisEntry, AnalysisPhase, FileRecord, FileStatus, Usage};
 use serde_json::{Map, Value};
 
-use super::super::{ProcessProgress, ProgressType, Reinvestigate, emit};
+use super::super::Reinvestigate;
 use super::facts::Facts;
 use super::{BatchError, Shared, lock};
 
@@ -144,18 +144,7 @@ impl Shared<'_> {
         i: usize,
     ) -> Result<InvestigateOutput, BatchError> {
         let p = self.p;
-        let sink = |ap: AgentProgress| {
-            emit(
-                &p.on_progress,
-                ProcessProgress {
-                    kind: ProgressType::AgentProgress,
-                    message: ap.message.clone(),
-                    batch_index: Some(i),
-                    total_batches: Some(self.total),
-                    agent_progress: Some(ap),
-                },
-            )
-        };
+        let sink = |ap: AgentProgress| self.progress_agent(i, ap);
         p.investigator
             .investigate(InvestigateParams {
                 batch,
@@ -298,7 +287,7 @@ impl Shared<'_> {
         lock(&self.t).analyses += written;
         self.release_missing(batch, &out, &all)?;
         let mut reported: usize = out.results.iter().map(|r| r.findings.len()).sum();
-        let contexts = self.contexts(batch, &plan).await?;
+        let contexts = self.contexts(batch, &plan, i).await?;
 
         for (lens, files) in &plan {
             // Only files the earlier passes reported on are still claimed;

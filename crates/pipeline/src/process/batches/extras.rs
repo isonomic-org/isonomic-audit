@@ -16,7 +16,7 @@
 //! contract names are then searched for in one pass over the project's
 //! Solidity, script and test files, at most [`MAX_SEARCH_FILES`] files and
 //! [`MAX_SEARCH_BYTES`] bytes, outside `node_modules/`, `lib/`, build
-//! output and the data directory. The work stops once the run is cancelled.
+//! output and the run's data root. The work stops once the run is cancelled.
 
 use std::collections::HashMap;
 use std::fs;
@@ -105,16 +105,31 @@ pub(super) fn load_spec_docs(root: &Path, listed: &[String]) -> (Vec<SpecDoc>, V
 /// The run's blast radius, worked out on first use.
 pub(super) struct Blast {
     base: DiffBase,
+    /// The data root relative to the codebase root, with a trailing `/`,
+    /// when it is inside it: never searched.
+    data_dir: Option<String>,
     /// The run's changed contract files.
     changed: Vec<String>,
     built: OnceLock<(HashMap<String, ChangedFile>, Radius)>,
 }
 
 impl Blast {
-    pub(super) fn new(base: DiffBase, mut changed: Vec<String>) -> Blast {
+    pub(super) fn new(
+        base: DiffBase,
+        mut changed: Vec<String>,
+        root: &Path,
+        data_root: &Path,
+    ) -> Blast {
         changed.sort();
         changed.dedup();
-        Blast { base, changed, built: OnceLock::new() }
+        let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
+        let data_dir = abs(data_root)
+            .strip_prefix(abs(root))
+            .ok()
+            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+            .filter(|rel| !rel.is_empty())
+            .map(|rel| format!("{rel}/"));
+        Blast { base, data_dir, changed, built: OnceLock::new() }
     }
 
     /// The blast-radius text for `files`, or `None` when none of them is
@@ -170,10 +185,20 @@ impl Blast {
             ));
         }
         let Some(index) = NameIndex::new(names) else { return (by_path, radius) };
-        let ignore = IgnoreSet::new(SEARCH_IGNORE).unwrap_or_default();
+        // The data root is pruned as a glob when its name has no glob
+        // characters, and its files are left out either way.
+        let data_glob = self
+            .data_dir
+            .as_ref()
+            .filter(|d| !d.contains(['*', '?', '[', ']', '{', '}', '\\', '!']))
+            .map(|d| format!("{d}**"));
+        let mut globs: Vec<&str> = SEARCH_IGNORE.to_vec();
+        globs.extend(data_glob.as_deref());
+        let ignore = IgnoreSet::new(&globs).unwrap_or_default();
         let files: Vec<String> = walk_files(root, &ignore)
             .into_iter()
             .filter(|f| SEARCHED.iter().any(|e| f.ends_with(e)))
+            .filter(|f| self.data_dir.as_ref().is_none_or(|d| !f.starts_with(d.as_str())))
             .collect();
         let (mut read, mut bytes, mut stopped) = (0usize, 0usize, None);
         for f in &files {
@@ -223,6 +248,27 @@ mod tests {
         let path = root.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn the_data_root_is_not_searched() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        write(root, "src/Sale.sol", b"contract Sale { function buy() external {} }\n");
+        write(root, "src/Router.sol", b"contract R { function go() external { s.buy(); } }\n");
+        write(
+            root,
+            "audit-data/p/x/Copy.sol",
+            b"contract X { function go() external { s.buy(); } }\n",
+        );
+        let blast = Blast::new(
+            DiffBase::Working,
+            vec!["src/Sale.sol".into()],
+            root,
+            &root.join("audit-data"),
+        );
+        let (_, radius) = blast.build(root, &CancelToken::new());
+        assert_eq!(radius.calls["buy"].shown, ["src/Router.sol:1"], "{radius:?}");
     }
 
     #[test]

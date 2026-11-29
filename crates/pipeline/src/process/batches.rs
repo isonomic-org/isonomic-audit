@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use isonomic_audit_agent::prompt::SpecDoc;
 use isonomic_audit_agent::prompt::blast_radius::is_test_path;
-use isonomic_audit_core::registry::{CancelToken, InvestigateError, TokenMeter};
+use isonomic_audit_core::registry::{AgentProgress, CancelToken, InvestigateError, TokenMeter};
 use isonomic_audit_core::types::{FileRecord, FileStatus, RunPhase, RunStats};
 use isonomic_audit_core::{Num, Store, StoreError};
 use serde_json::{Map, Value};
@@ -118,6 +118,19 @@ impl Shared<'_> {
                 batch_index: Some(i),
                 total_batches: Some(self.total),
                 agent_progress: None,
+            },
+        );
+    }
+
+    fn progress_agent(&self, i: usize, ap: AgentProgress) {
+        emit(
+            &self.p.on_progress,
+            ProcessProgress {
+                kind: ProgressType::AgentProgress,
+                message: ap.message.clone(),
+                batch_index: Some(i),
+                total_batches: Some(self.total),
+                agent_progress: Some(ap),
             },
         );
     }
@@ -349,11 +362,12 @@ pub(super) async fn run_batches(
             .filter(|f| f.ends_with(".sol") && !is_test_path(f))
             .cloned()
             .collect();
-        Arc::new(extras::Blast::new(base, contracts))
+        Arc::new(extras::Blast::new(base, contracts, root, store.root().path()))
     });
     let (data, pid) = (store.root().clone(), p.project_id.clone());
+    let dir = data.context_dir(&pid).unwrap_or_default();
     let context_cache =
-        Arc::new(context::ContextCache::new(move |f| data.context_record_path(&pid, f).ok()));
+        Arc::new(context::ContextCache::new(dir, move |f| data.context_record_path(&pid, f).ok()));
     let s = Shared {
         p,
         store,
