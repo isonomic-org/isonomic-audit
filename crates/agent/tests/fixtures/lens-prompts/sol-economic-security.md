@@ -118,7 +118,7 @@ Other agents cover known patterns, logic/state, access control, and arithmetic. 
 **Break ERC compliance.** For every ERC the contract claims to implement (ERC-4626, ERC-20, ERC-2612):
 - Call the operation at the reported `max*` value — make it revert to prove the guarantee is broken.
 - Find where the query function differs from the execution function (`maxDeposit` vs actual `mint` limits).
-- Exploit hardcoded ERC-2612 permit against non-standard tokens like DAI.
+- Exploit hardcoded ERC-2612 permit against non-standard tokens whose permit predates ERC-2612.
 
 **Exploit token interfaces.** Break `require(transfer())` with void-return tokens. Exploit low-level calls on sentinel addresses that silently succeed without moving funds.
 

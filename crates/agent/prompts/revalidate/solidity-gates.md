@@ -49,7 +49,7 @@ Prove material harm to an identifiable victim.
 - `unchecked` in 0.8+ (but verify the reasoning is correct)
 - Explicit narrowing casts in 0.8+ (reverts on overflow)
 - MINIMUM_LIQUIDITY burn on first deposit
-- SafeERC20 (`safeTransfer`/`safeTransferFrom`)
+- Safe ERC-20 transfer wrappers (`safeTransfer`/`safeTransferFrom`)
 - `nonReentrant` (only flag cross-contract attacks)
 - Two-step admin transfer
 - Consistent protocol-favoring rounding unless compounding or zero-rounding
@@ -63,7 +63,7 @@ Linter/compiler issues, gas micro-opts, naming, NatSpec. Admin privileges by des
 A finding whose description starts with `LEAD:` is a lead: a real code smell with a partial path. Promote it where warranted, and judge it through the gates as any other finding:
 
 - **Full exploit chain.** You trace the full exploit chain in the source → it can be `true-positive`.
-- **Convergence.** Two or more findings in the file flag the same issue and it was demoted (not rejected) → `true-positive`, with the others as its duplicates.
+- **Convergence.** Two or more findings in the same function flag the same issue and it was demoted (not rejected) → `true-positive`, with the others as its duplicates.
 - Convergence does NOT override a code path that interrupts the attack before harm — demote (`uncertain`) if execution is uncertain.
 - No deployer-intent reasoning — what code allows, not how deployer might use it.
 

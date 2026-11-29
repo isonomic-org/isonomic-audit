@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Solidity entry points (spec 5.10): a port of C5's entry-point script
-//! (`x-ray/scripts/entry_points.py`) onto C1's syntax tree, for the agent's
+//! onto C1's syntax tree, for the agent's
 //! `sol_entry_points` tool. The Solidity lenses start from it.
 //!
 //! An entry point is a non-view, non-pure `external` or `public` function
 //! with a body, declared in a contract, abstract contract or library, plus
 //! `receive` and `fallback`. A function with no visibility counts as
-//! public, as before 0.5. Skipped, as in C5: interfaces, bodiless
-//! declarations, internal and private functions, view and pure functions,
-//! free functions, constructors, modifiers, and a function named exactly
-//! like its contract (a constructor before 0.5).
+//! public. Skipped, as in C5: interfaces, bodiless declarations, internal
+//! and private functions, view and pure functions, free functions,
+//! constructors, modifiers, and a function named exactly like its
+//! contract.
 //!
 //! Each line is `path:line: [abstract|library] Container.header`, where the
 //! header is the source from the name (or the `receive` / `fallback`
@@ -20,8 +20,11 @@
 //! carries C5's note that it is not the special function.
 //!
 //! Isonomic change: C5 reads headers with regular expressions; here C1
-//! parses the file, so a file C1 cannot parse is reported and skipped
-//! rather than read loosely. Parsing runs in a process of its own when an
+//! parses the file, and a file with any parse error, even one C1 recovers
+//! from, is reported and skipped rather than listed in part. C1 parses
+//! current Solidity only, so old files C5 reads come back skipped: the
+//! unnamed `function () ...` fallback of 0.5 and earlier, and `constant`,
+//! `var` and `throw` from before 0.5. Parsing runs in a process of its own when an
 //! executable is given (as the lint runs do, `worker.rs`): a file built to
 //! exhaust the parser's stack costs that call, not the audit.
 
@@ -38,6 +41,15 @@ use solar::parse::Parser;
 
 /// The argument that makes the executable serve one request.
 pub const ARGUMENT: &str = "sol-entry-points";
+
+/// The most source bytes one call parses.
+pub const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
+
+/// The exit status of a worker its watchdog ended for its memory.
+const OVER_MEMORY: i32 = 4;
+
+/// The exit status of a worker its watchdog ended for its parent being gone.
+const ORPHANED: i32 = 5;
 
 /// The longest one request may take in a process of its own.
 pub const TIME_LIMIT: Duration = Duration::from_secs(30);
@@ -92,6 +104,11 @@ pub fn entry_points(text: &str) -> Result<Vec<Entry>, String> {
             e.emit();
             "cannot be parsed".to_owned()
         })?;
+        // An error C1 recovered from still leaves items out of the tree.
+        if sess.dcx.has_errors().is_err() {
+            return Err("cannot be parsed".to_owned());
+        }
+        let newlines: Vec<usize> = text.match_indices('\n').map(|(i, _)| i).collect();
         let mut out = Vec::new();
         for item in unit.items.iter() {
             let ItemKind::Contract(c) = &item.kind else { continue };
@@ -104,7 +121,7 @@ pub fn entry_points(text: &str) -> Result<Vec<Entry>, String> {
             let container = c.name.as_str();
             for member in c.body.iter() {
                 let ItemKind::Function(f) = &member.kind else { continue };
-                if let Some(e) = entry(&sess, text, f, tag, container) {
+                if let Some(e) = entry(&sess, text, &newlines, f, tag, container) {
                     out.push(e);
                 }
             }
@@ -117,6 +134,7 @@ pub fn entry_points(text: &str) -> Result<Vec<Entry>, String> {
 fn entry(
     sess: &Session,
     text: &str,
+    newlines: &[usize],
     f: &ast::ItemFunction<'_>,
     tag: &str,
     container: &str,
@@ -149,7 +167,7 @@ fn entry(
     if !special && let Some(n @ ("receive" | "fallback")) = name.as_deref() {
         header.push_str(&format!(" // ordinary function named {n}, not the special {n} function"));
     }
-    let line = text.get(..keyword).map_or(1, |t| t.matches('\n').count() + 1);
+    let line = newlines.partition_point(|&n| n < keyword) + 1;
     Some(Entry { line, text: format!("{tag}{container}.{header}") })
 }
 
@@ -263,7 +281,15 @@ pub fn render(files: &[FileEntries], unread: &[String]) -> String {
 /// Serves one request on standard input: the sources as JSON in, their
 /// entry points as JSON out.
 pub fn serve() -> i32 {
-    isolate::watch(isolate::Watch { orphaned: 5, time_limit: None, over_memory: 4 });
+    let limit = isolate::watch(isolate::Watch {
+        orphaned: ORPHANED,
+        time_limit: None,
+        over_memory: OVER_MEMORY,
+    });
+    limit.store(crate::worker::MEMORY_LIMIT_BYTES, std::sync::atomic::Ordering::Relaxed);
+    if isolate::over_memory(crate::worker::MEMORY_LIMIT_BYTES) {
+        return OVER_MEMORY;
+    }
     let mut text = String::new();
     let Some(sources) = std::io::stdin()
         .read_to_string(&mut text)
@@ -283,12 +309,20 @@ pub fn serve() -> i32 {
 /// The sources' entry points, parsed in a process of `executable` when one
 /// is given and in this process otherwise.
 pub fn request(executable: Option<&Path>, sources: &[Source]) -> Result<Vec<FileEntries>, String> {
+    let bytes: usize = sources.iter().map(|s| s.text.len()).sum();
+    if bytes > MAX_SOURCE_BYTES {
+        return Err(format!(
+            "the files are {bytes} bytes; one call parses at most {MAX_SOURCE_BYTES}; narrow the path"
+        ));
+    }
     let Some(exe) = executable else { return Ok(list(sources)) };
     let body = serde_json::to_vec(sources).map_err(|e| e.to_string())?;
     let outcome = isolate::run(exe, ARGUMENT, body, TIME_LIMIT, MAX_OUTPUT_BYTES)
         .ok_or("the parser could not be started")?;
-    if outcome.status != Some(0) {
-        return Err("the parser stopped before it finished".to_owned());
+    match outcome.status {
+        Some(0) => {}
+        Some(OVER_MEMORY) => return Err("the parser went over its memory limit".to_owned()),
+        _ => return Err("the parser stopped before it finished".to_owned()),
     }
     serde_json::from_slice(&outcome.output).map_err(|_| "the parser's output is unreadable".into())
 }

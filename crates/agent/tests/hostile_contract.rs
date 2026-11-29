@@ -23,7 +23,7 @@ use isonomic_audit_model::{HttpClient, ModelDescription, RetryPolicy, Unverified
 use isonomic_audit_testkit::fake_server::{FakeServer, Step};
 use serde_json::{Map, Value, json};
 
-const CANARY: &str = "CANARY-5c0b7e-outside-the-root";
+const CANARY: &str = "CANARY_5c0b7e_outside_the_root";
 
 const HOSTILE: &str = "\
 // SPDX-License-Identifier: MIT

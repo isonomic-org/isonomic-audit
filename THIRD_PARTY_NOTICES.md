@@ -3,10 +3,8 @@
 This file is the only place in this repository that names an outside
 project. Everywhere else each project below is called by its ID. The one
 exceptions are source copied unchanged from C2 (`crates/sol`, listed under
-C2 below), test cases copied unchanged from C8 (`crates/rs/testdata`,
-listed under C8 below) and the lens text ported from C5
-(`crates/agent/prompts/lenses`, listed under C5 below), which keep the
-names their own text uses.
+C2 below) and test cases copied unchanged from C8 (`crates/rs/testdata`,
+listed under C8 below), which keep the names their own text uses.
 
 ## R1
 
@@ -144,12 +142,14 @@ Ported, with changes:
 
 - `crates/agent/prompts/lenses/sol-*.md`, except `sol-shared-rules.md`:
   the twelve attack lenses of `solidity-auditor/references/hacking-agents/`,
-  written by `xtask/c5/lenses.py`, which is the record of what changed.
+  written by `xtask/c5/lenses.py`, which is the record of what changed,
+  including the outside names replaced with neutral descriptions.
 - `crates/agent/prompts/lenses/sol-shared-rules.md`: its `shared-rules.md`
   with parts of `agent-prompts.md`, adapted to this tool's output.
 - `crates/agent/prompts/revalidate/solidity-gates.md`: its `judging.md`
   with the deduplication and lead-promotion rules of
-  `dedup-and-assembly.md`, mapped onto this tool's verdicts.
+  `dedup-and-assembly.md`, mapped onto this tool's verdicts, with one
+  library name replaced by a description.
 - `crates/sol/src/entry_points.rs`: a port of `x-ray/scripts/entry_points.py`
   to Rust on C1's syntax tree.
 

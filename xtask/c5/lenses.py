@@ -6,14 +6,17 @@
     python3 xtask/c5/lenses.py <C5 checkout>            rewrite the lenses
     python3 xtask/c5/lenses.py <C5 checkout> --check    compare with the tree
 
-Each lens is C5's `solidity-auditor/references/hacking-agents/<x>-agent.md`
-with only these changes, which are where the text assumes C5's own
-orchestrator (spec 5.10):
+Each lens is one of C5's attack-lens files (`SRC` below) with only these
+changes, the first three where the text assumes C5's own orchestrator
+(spec 5.10):
 
 - the file's title line goes: the lens title is the heading it is put under;
 - headings move down two levels, under the prompt's `## Lens:` heading;
 - "Add to FINDINGs:" reads "In each finding's `description`, also give:",
-  since findings are reported in the JSON output, not as C5's blocks.
+  since findings are reported in the JSON output, not as C5's blocks;
+- the names of outside products and projects are replaced with neutral
+  descriptions (`NAMES`), since this repository names none outside its
+  notices. Each replacement must apply exactly once.
 
 The shared rules (`sol-shared-rules.md`) are adapted by hand and are not
 written here; `docs/reference.md` lists what differs from C5's. The
@@ -59,6 +62,38 @@ LENSES = [
      "c224fd26b179ccd00525ee72376a270290c3121be4bc02960733b8c9bc329e0f"),
 ]
 
+# Per file: (C5's words, ours).
+NAMES = {
+    "asymmetry": [
+        ("The Beefy pattern:", "A vault exploit pattern:"),
+    ],
+    "boundary": [
+        ("Void return (USDT-style)", "Void return (as some major stablecoins do)"),
+        ("(Tether Gold class)", "(as some asset-backed tokens do)"),
+        ("Distinct from USDT-style void return", "Distinct from the void return above"),
+        ("(BTC bech32, Solana 32-byte, attacker-chosen length)",
+         "(a bech32 address, a 32-byte non-EVM address, attacker-chosen length)"),
+    ],
+    "economic-security": [
+        ("non-standard tokens like DAI.",
+         "non-standard tokens whose permit predates ERC-2612."),
+    ],
+    "flow-gap": [
+        ("(V3 mint callback,", "(a concentrated-liquidity pool's mint callback,"),
+    ],
+    "periphery": [
+        ("(NFTManager, Facet, wrapper)", "(a position manager, a facet, a wrapper)"),
+    ],
+}
+
+
+def rename(stem, text):
+    for old, new in NAMES.get(stem, []):
+        if text.count(old) != 1:
+            raise SystemExit(f"{stem}: {old!r} is not in the text exactly once")
+        text = text.replace(old, new)
+    return text
+
 
 def adapt(text):
     lines = text.split("\n")
@@ -86,7 +121,7 @@ def build(checkout):
         if hashlib.sha256(raw).hexdigest() != sha:
             raise SystemExit(f"{stem}-agent.md differs from the pin {PIN}")
         name = f"sol-{stem}"
-        out[f"{name}.md"] = adapt(raw.decode()).encode()
+        out[f"{name}.md"] = rename(stem, adapt(raw.decode())).encode()
         catalog.append({
             "name": name, "title": title, "tags": ["solidity"],
             "languages": ["solidity"], "file": f"{name}.md", "shared": [SHARED],
@@ -103,6 +138,8 @@ def main():
     if "--check" in sys.argv:
         stale = [n for n, b in want.items() if not (DEST / n).is_file()
                  or (DEST / n).read_bytes() != b]
+        stale += [p.name for p in DEST.glob("sol-*.md")
+                  if p.name not in want and p.name != SHARED]
         if stale:
             raise SystemExit("out of date: " + ", ".join(sorted(stale)))
         print(f"{len(want)} files match")

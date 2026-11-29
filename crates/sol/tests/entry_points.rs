@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The entry-point listing against C5's script. `fixtures/entry-points/`
-//! is listed by C5's `entry_points.py` at its pin; its output, committed
+//! is listed by C5's entry-point script at its pin; its output, committed
 //! below, must come out line for line, apart from the listed difference:
 //! a file C1 cannot parse is reported as skipped.
 
@@ -72,4 +72,51 @@ fn hostile_sources_do_not_panic() {
     let comments =
         "contract A {\n// function fake() external {}\n/* function f2() external {} */\n}";
     assert_eq!(entry_points(comments).unwrap(), vec![]);
+}
+
+/// Errors C1 recovers from still make the file unparseable: a partial
+/// listing would hide entry points.
+#[test]
+fn recovered_errors_skip_the_file() {
+    let legacy = "pragma solidity ^0.5.0; contract L { function () external payable { } function g() external {} }";
+    assert_eq!(
+        entry_points(legacy).unwrap_err(),
+        "cannot be parsed",
+        "C1 rejects the unnamed fallback"
+    );
+    let junk = "contract A { function f() external {} } contract B { function g() external {} @@@ function h() external {} }";
+    assert_eq!(entry_points(junk).unwrap_err(), "cannot be parsed");
+    for old in [
+        "contract C { function f() constant returns (uint) { return 1; } function g() public {} }",
+        "contract C { function g() public { var x = 1; x; } }",
+        "contract C { function g() public { throw; } }",
+    ] {
+        assert!(entry_points(old).is_err(), "{old}");
+    }
+    let warned = "contract C { function receive() external {} }";
+    assert_eq!(entry_points(warned).unwrap().len(), 1, "a warning is not an error");
+}
+
+#[test]
+fn a_call_over_the_byte_cap_is_refused() {
+    let big = "x".repeat(isonomic_audit_sol::entry_points::MAX_SOURCE_BYTES / 2 + 1);
+    let s = vec![
+        Source { path: "a.sol".into(), text: big.clone() },
+        Source { path: "b.sol".into(), text: big },
+    ];
+    assert!(request(None, &s).unwrap_err().contains("narrow the path"));
+}
+
+#[test]
+fn many_functions_list_quickly() {
+    let mut src = String::from("contract C {\n");
+    for i in 0..20_000 {
+        src.push_str(&format!("    function f{i}() external {{}}\n"));
+    }
+    src.push('}');
+    let started = std::time::Instant::now();
+    let got = entry_points(&src).unwrap();
+    assert_eq!(got.len(), 20_000);
+    assert_eq!(got[19_999].line, 20_001);
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
 }

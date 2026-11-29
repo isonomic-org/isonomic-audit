@@ -22,7 +22,7 @@ You are here for the bugs that REQUIRE two or three of these lenses to see at on
 - Callbacks/hooks whose execution moves control mid-flow, and the trace after callback assumes pre-callback state.
 - A code path that's reachable only via a sequence of external returns no single specialty would chase across.
 - A delta-check `received = balance_after - balance_before` followed by `received >= amount` that reverts on fee-on-transfer tokens even on intended flows.
-- A peripheral call mid-flow (V3 mint callback, RFT settle, hook delegation) that invokes the user before the originating function finalizes — re-entry observes inconsistent mid-flow state.
+- A peripheral call mid-flow (a concentrated-liquidity pool's mint callback, RFT settle, hook delegation) that invokes the user before the originating function finalizes — re-entry observes inconsistent mid-flow state.
 - A user-controllable identifier (externalId, message hash, nonce) keying a refund/state map without an occupancy check — subsequent writes overwrite prior entries.
 - A user action that triggers a helper which mutates state another caller depends on; the cascade isn't visible at either call site.
 - A position update on a perpetual or option that triggers funding settlement using new position size against old funding rate (or vice versa).
