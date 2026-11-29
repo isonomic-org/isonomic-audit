@@ -214,12 +214,16 @@ directory alone does not build. C3 compiles the corpus first, so it needs a
 compiler release for the corpus's pragmas, which it installs itself when
 the network allows. C3's checkout names a nightly toolchain in its
 toolchain file, so without `--toolchain` the run may download that
-toolchain. C2 is built with a stand-in list of compiler releases (every
-0.8 release, with no download and no checksum), so it builds offline and
-cannot install a compiler; it runs with a home directory of its own, so
-nothing installed or configured for the user is read. C2's own offline
-option is not used: with it, C2 resolves pragmas against installed
-compilers only and refuses the corpus.
+toolchain. C2's lint command never installs a compiler: it picks among
+the installed releases and those on the list built into it. C2 is built
+with a stand-in list (every 0.8 release, with no download and no
+checksum), so it builds offline and the list holds no download. It runs
+with an empty environment apart from `PATH`, `NO_COLOR` and a home
+directory of its own, so nothing installed or configured for the user is
+read. Each build keeps only the locations cargo needs (`PATH`, `HOME`,
+`CARGO_HOME`, `RUSTUP_HOME`) and the proxy and certificate variables.
+C2's own offline option is not used: with it, C2 resolves pragmas against
+installed compilers only and refuses the corpus.
 
 The test compares per detector: C2's lints with C2's output, the C3 ports
 with C3's (under the port's ID where it has its own). Every detector in a

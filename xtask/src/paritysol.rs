@@ -21,12 +21,16 @@
 //! `--toolchain` names an installed one. C2 runs no compiler, but its build
 //! embeds a list of compiler releases, fetched at build time, and its run
 //! resolves the corpus's pragmas against it to pick the sources to lint.
-//! C2 is always built with the stand-in list in `release_list`, so it
-//! builds offline, and the list names no download and no checksum, so the
-//! binary cannot install a compiler from it. C2's own offline option cannot
-//! be used: it resolves against installed compilers only and then refuses
-//! the corpus. C2 runs with a home directory of its own under
-//! `target/parity-sol/`, so no compiler or setting of the user's is read.
+//! C2's lint command never installs a compiler: it picks among the
+//! installed releases and those on the list. C2 is always built with the
+//! stand-in list in `release_list`, so that it builds offline; the list
+//! holds no download. C2's own offline option cannot be used: it resolves
+//! against installed compilers only and then refuses the corpus. C2 runs
+//! with an empty environment apart from `PATH`, `NO_COLOR` and a home
+//! directory of its own under `target/parity-sol/`, so no compiler or
+//! setting of the user's is read. Builds keep only `BUILD_ENV`: the tool
+//! and cache locations cargo needs (`HOME`, `CARGO_HOME`, `RUSTUP_HOME`,
+//! `PATH`) and the proxy and certificate variables.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -177,10 +181,37 @@ fn packages(checkout: &Path, toolchain: Option<&str>) -> Result<Vec<Package>, St
     Ok(list)
 }
 
-/// `cargo` in the checkout, under its own toolchain file unless one is named.
+/// What a build keeps of the environment: where the tools and their caches
+/// are, and how to reach the network through a proxy. Nothing else, so no
+/// setting of a reference's own, or of the toolchain's, reaches the build.
+const BUILD_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "CARGO_HOME",
+    "RUSTUP_HOME",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "all_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "CARGO_HTTP_CAINFO",
+];
+
+/// `cargo` in the checkout, under its own toolchain file unless one is
+/// named, with only `BUILD_ENV` of the environment.
 fn cargo(checkout: &Path, toolchain: Option<&str>) -> Command {
     let mut cmd = Command::new("cargo");
-    cmd.current_dir(checkout).env_remove("RUSTUP_TOOLCHAIN").env_remove("CARGO_TARGET_DIR");
+    cmd.current_dir(checkout).env_clear();
+    for key in BUILD_ENV {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
     if let Some(t) = toolchain {
         cmd.arg(format!("+{t}"));
     }
@@ -239,7 +270,7 @@ fn build(
 /// The stand-in list of compiler releases C2 is built with: every 0.8
 /// release up to 0.8.30, with a checksum of zeros and no download name, so
 /// that C2's version resolution, which picks the sources to lint, sees
-/// releases and no compiler can be installed from the list.
+/// releases, and the list holds no download.
 fn release_list() -> String {
     let zero = "0".repeat(64);
     let versions: Vec<String> = (0..=30).map(|p| format!("0.8.{p}")).collect();
@@ -277,11 +308,12 @@ fn run_c2(binary: &Path, corpus: &Path, work: &Path) -> Result<Instances, String
     let home = work.join("c2-home");
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    // Nothing of the caller's environment but `PATH`: C2 reads settings
+    // from variables with its own prefixes and from its home directory.
     let mut cmd = Command::new(binary);
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("XDG_") {
-            cmd.env_remove(key);
-        }
+    cmd.env_clear();
+    if let Some(path) = std::env::var_os("PATH") {
+        cmd.env("PATH", path);
     }
     let out = cmd
         .current_dir(corpus)
