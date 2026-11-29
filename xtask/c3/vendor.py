@@ -97,6 +97,25 @@ CASES = {
     ],
     "redundant-statement": [(["RedundantStatements.sol"], 6)],
     "dead-code": [(["DeadCode.sol"], 1)],
+    "eth-send-unchecked-address": [
+        (["SendEtherNoChecks.sol"], 3),
+        (["SendEtherNoChecksLibImport.sol"], 0),
+    ],
+    "misused-boolean": [(["MisusedBoolean.sol"], 10)],
+    "weak-randomness": [(["WeakRandomness.sol"], 9)],
+    "reentrancy-state-change": [(["StateChangeAfterExternalCall.sol"], 4)],
+    "unchecked-return": [(["UncheckedReturn.sol"], 2)],
+    "state-no-address-check": [
+        (["ZeroAddressCheck.sol"], 3),
+        (["TestERC20.sol"], 0),
+    ],
+    "uninitialized-local-variable": [(["UninitializedLocalVariables.sol"], 12)],
+    "unused-public-function": [
+        (["Counter.sol"], 1),
+        (["AbstractContract.sol"], 0),
+        (["PublicFunction.sol"], 0),
+    ],
+    "large-numeric-literal": [(["HugeConstants.sol"], 22)],
 }
 
 # (detector, contract as in CASES) -> lines that C3's unit test counts and

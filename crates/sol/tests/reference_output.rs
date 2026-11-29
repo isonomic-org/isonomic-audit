@@ -6,7 +6,14 @@
 //! rendered diagnostics are compared with the `.stderr` file beside it (no
 //! file means no output), after the same normalisation C2's runner applies.
 //! The C3 ports that fire on C2's test contracts (two on the pragma,
-//! state-change-without-event and dead-code) are left out.
+//! state-change-without-event, dead-code, misused-boolean and
+//! unused-public-function) are left out. misused-boolean reports three
+//! lines of `BooleanCst.sol` (`if (false)`, `flag || true`,
+//! `assigned && false`), as C3 does; unused-public-function reports the 95
+//! public functions that no bare name refers to in six contracts run with
+//! `--severity info` (`BooleanEqual.sol` 2, `InlineAssembly.sol` 12,
+//! `Keccak256.sol` 7, `MixedCase.sol` 48, `UnsafeCheatcodes.sol` 12 and
+//! `UnsafeTypecast.sol` 14), as C3 does.
 
 use std::path::{Path, PathBuf};
 
@@ -88,6 +95,8 @@ fn test_contracts_reproduce_the_expected_output() {
             "unspecific-solidity-pragma",
             "state-change-without-event",
             "dead-code",
+            "misused-boolean",
+            "unused-public-function",
         ]
         .map(str::to_owned)
         .to_vec();

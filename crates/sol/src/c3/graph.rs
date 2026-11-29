@@ -19,7 +19,13 @@ use solar::{
 use std::{
     collections::{HashMap, HashSet},
     ops::ControlFlow,
+    sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// How many per-contract graphs have been built in this process. The
+/// review tests read it to check that each graph is built once per run and
+/// lint pass, not once per function or loop.
+pub static GRAPH_BUILDS: AtomicUsize = AtomicUsize::new(0);
 
 /// What C3's legacy call graph visits past an entry point. Its surface
 /// points are every implemented function or modifier the entry names (in
@@ -84,6 +90,7 @@ impl<'gcx> ContractGraph<'gcx> {
     }
 
     pub(crate) fn new(gcx: Gcx<'gcx>, base: ContractId) -> Self {
+        GRAPH_BUILDS.fetch_add(1, Ordering::Relaxed);
         let mut graph =
             Self { gcx, order: gcx.hir.contract(base).linearized_bases, edges: HashMap::new() };
         let mut todo = graph.entry_points();
@@ -103,14 +110,19 @@ impl<'gcx> ContractGraph<'gcx> {
         self.edges.keys().copied()
     }
 
-    /// What C3 visits from `entry`: the entry itself, then every node its
-    /// resolved calls and modifiers lead to, each once, followed through
-    /// the graph's edges. The entry comes again if it is reached, as it
-    /// does in C3.
-    pub(crate) fn visits(&self, entry: FunctionId) -> Vec<FunctionId> {
-        let mut out = vec![entry];
+    /// Whether the graph holds `fid`.
+    pub(crate) fn contains(&self, fid: FunctionId) -> bool {
+        self.edges.contains_key(&fid)
+    }
+
+    /// What C3 visits past an entry point that is not a function, such as
+    /// a loop: the nodes the resolved calls in it lead to (`resolve_call`
+    /// for each callee, `surface`), each once, followed through the
+    /// graph's edges, in the order C3 visits them.
+    pub(crate) fn reach(&self, surface: Vec<FunctionId>) -> Vec<FunctionId> {
+        let mut out = Vec::new();
         let mut seen = HashSet::new();
-        let mut todo: Vec<FunctionId> = self.callees(entry);
+        let mut todo = surface;
         todo.reverse();
         while let Some(fid) = todo.pop() {
             if !seen.insert(fid) {
@@ -123,11 +135,21 @@ impl<'gcx> ContractGraph<'gcx> {
         out
     }
 
+    /// What C3 visits from `entry`: the entry itself, then every node its
+    /// resolved calls and modifiers lead to, each once, followed through
+    /// the graph's edges. The entry comes again if it is reached, as it
+    /// does in C3.
+    pub(crate) fn visits(&self, entry: FunctionId) -> Vec<FunctionId> {
+        let mut out = vec![entry];
+        out.extend(self.reach(self.callees(entry)));
+        out
+    }
+
     /// The entry points: for each selector, the first public or external
     /// function along the linearization, a public variable's getter taking
     /// its selector without being an entry point, and the first `receive`
     /// and `fallback`.
-    fn entry_points(&self) -> Vec<FunctionId> {
+    pub(crate) fn entry_points(&self) -> Vec<FunctionId> {
         let hir = &self.gcx.hir;
         let mut routes: HashMap<Route, Option<FunctionId>> = HashMap::new();
         for &c in self.order {
@@ -204,7 +226,7 @@ impl<'gcx> ContractGraph<'gcx> {
     /// name and parameter types along the linearization, from `base` for a
     /// bare name, from the contract after the caller's for `super.f`, and
     /// from `C` for `C.f`, and is the named one when the lookup finds none.
-    fn resolve_call(
+    pub(crate) fn resolve_call(
         &self,
         caller: Option<ContractId>,
         callee: &hir::Expr<'_>,

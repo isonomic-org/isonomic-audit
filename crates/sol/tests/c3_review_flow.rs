@@ -2,14 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Cases from review for the C3 ports of control flow and hygiene
-//! (`docs/sol-c3-gap.md`, PR 4), beyond C3's own tests in `c3_parity.rs`,
-//! and a guard on how often the call graphs are built.
+//! (`docs/sol-c3-gap.md`, PR 4), beyond C3's own tests in `c3_parity.rs`.
+//! How often the call graphs are built is checked in `c3_graph_builds.rs`.
 
 mod c3_common;
 
-use c3_common::{Case, check, instances};
-use isonomic_audit_sol::host::config::lint::Severity;
-use isonomic_audit_sol::run::{Options, lint};
+use c3_common::{Case, check};
 
 /// Lines where C3 reports (or does not) and the port must agree, each read
 /// from C3's source.
@@ -82,40 +80,4 @@ fn review_cases() {
         ),
     ];
     check(&dir, cases);
-}
-
-/// The ports that walk C3's per-contract call graph (out-of-order-retryable,
-/// state-change-without-event) build each deployable contract's graph once
-/// per run, not once per function and contract. Sixty deployable contracts
-/// sharing 300 entry points lint in about a second in a debug build; a
-/// rebuild per pair took over a minute.
-#[test]
-fn call_graphs_are_built_once_per_run() {
-    let dir = std::env::temp_dir().join(format!("c3-graphs-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut source = String::from(
-        "pragma solidity 0.8.19;\ninterface I { function createRetryableTicket() external; }\ncontract Base {\n    uint x;\n    I i;\n",
-    );
-    for f in 0..300 {
-        source.push_str(&format!(
-            "    function f{f}() external {{ x = {f}; i.createRetryableTicket(); g{f}(); }}\n    function g{f}() internal {{ x = {f}; }}\n"
-        ));
-    }
-    source.push_str("}\n");
-    for c in 0..60 {
-        source.push_str(&format!("contract C{c} is Base {{}}\n"));
-    }
-    let file = dir.join("Many.sol");
-    std::fs::write(&file, source).unwrap();
-    let mut options = Options::new(dir.canonicalize().unwrap());
-    options.severity = Some(vec![Severity::High, Severity::Med, Severity::Low, Severity::Info]);
-    let start = std::time::Instant::now();
-    let output = lint(std::slice::from_ref(&file), &options);
-    let elapsed = start.elapsed();
-    let root = dir.canonicalize().unwrap();
-    let silent = instances(&output.json, &root, "state-change-without-event").len();
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(output.error.is_none(), "{:?}", output.error);
-    assert_eq!(silent, 300);
-    assert!(elapsed.as_secs() < 20, "linting took {elapsed:?}");
 }
