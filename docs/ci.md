@@ -49,3 +49,7 @@ Nothing is uploaded as an artifact or cached.
 `analyze` treats `process` exit 1 with a comment written as "findings, go
 on to revalidation", and exit 1 without one (an errored batch or a quota
 stop) as a failed run.
+
+Revalidation's variant passes (`docs/lenses.md`) do not run in `analyze`:
+they are only for findings of a full `process` run, and `analyze` runs
+`process --diff`.

@@ -61,7 +61,7 @@ names appear, because they are kept unchanged.
 | `process` batches one file at a time by default (R1: five), for open-weight models | `crates/pipeline/src/batch.rs` |
 | `process` adds `--max-tokens` and `--max-duration` beside R1's cost limit, and `--max-cost-usd` on the command line; each stops new batches, cancels the ones in flight and returns unlaunched claims to `pending` | `crates/pipeline/src/process/` |
 | `modelConfig` on runs and analyses carries `promptVersion`, the R1 pin plus our revision of the prompt data | `crates/pipeline/src/process/mod.rs` |
-| Lenses, the context pass, `specDocs` and the blast radius (spec 5.10) are in `docs/lenses.md` | `crates/agent/src/prompt/`, `crates/pipeline/src/process/batches/` |
+| Lenses, the context pass, `specDocs`, the blast radius and the variant pass after revalidation (spec 5.10) are in `docs/lenses.md` | `crates/agent/src/prompt/`, `crates/pipeline/src/process/batches/`, `crates/pipeline/src/revalidate/variants.rs` |
 | R1's content-filter brake and per-file retry are not ported: they react to a provider's content-filter refusal, which the Isonomic AI API does not classify | `crates/pipeline/src/process/mod.rs` |
 | Claim renewal and record writes share a lock, since batches run on threads (R1's single thread made this implicit) | `crates/pipeline/src/process/batches.rs` |
 | Human output goes to stderr (spec 5.7); R1 prints to stdout | `crates/cli/src/` |

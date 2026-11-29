@@ -8,12 +8,16 @@
 //! verdict on each finding. Each invocation's verdicts are reconciled and
 //! written at once (see [`invoke`]); findings still without a verdict are
 //! retried per file, then one at a time. A quota stop cancels the run and
-//! launches no more batches. Files are not claimed, as in R1.
+//! launches no more batches. Files are not claimed, as in R1. After the
+//! batches, the variant passes (Isonomic addition, [`variants`]) look for
+//! more of what the run confirmed; what they find is revalidated by the
+//! same stages.
 //!
 //! Not ported, as for `process`: the content-filter brake.
 
 mod artifact;
 mod invoke;
+mod variants;
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -34,6 +38,7 @@ use crate::join::join_all;
 use crate::process::{EnrichFn, ProcessError, ProcessProgress, ProgressFn, ProgressType, emit};
 use crate::select::noise_score;
 use invoke::{Invocation, Run};
+pub use variants::{DEFAULT_MAX_VARIANT_PASSES, MAX_VARIANT_TARGETS};
 
 /// Files per revalidation batch. R1 uses five; ours is one, as for
 /// `process`, for open-weight models.
@@ -67,6 +72,10 @@ pub struct RevalidateOptions {
     pub enrich: Option<EnrichFn>,
     /// Isonomic addition: caps on cost, tokens and time, as on `process`.
     pub budgets: crate::process::Budgets,
+    /// Variant analysis: at most this many follow-up passes, one per root
+    /// cause this run confirmed in a finding from a full `process` run (a
+    /// hand-run audit). 0, the default here, turns it off.
+    pub max_variant_passes: usize,
     pub cancel: CancelToken,
     pub on_progress: Option<ProgressFn>,
 }
@@ -96,6 +105,7 @@ impl RevalidateOptions {
             noise_tier: Arc::new(|_| NoiseTier::Normal),
             enrich: None,
             budgets: Default::default(),
+            max_variant_passes: 0,
             cancel: CancelToken::new(),
             on_progress: None,
         }
@@ -123,6 +133,14 @@ pub struct RevalidateOutcome {
     /// The cost, token or duration budget that stopped the run.
     pub budget_reached: Option<String>,
     pub total_cost_usd: f64,
+    /// Variant passes run; their findings are in the counts above.
+    pub variant_passes: usize,
+    /// Findings the variant passes added.
+    pub variant_findings: usize,
+    /// Eligible root causes left without a pass by the cap.
+    pub variant_root_causes_skipped: usize,
+    /// Variant passes that failed (other than a quota or a stop).
+    pub variant_errors: usize,
 }
 
 /// R1's `SEVERITY_ORDER`: the declaration order.
@@ -269,25 +287,48 @@ async fn run_body(
     let total = batches.len();
     let concurrency = o.concurrency.unwrap_or_else(default_concurrency).max(1);
     let run = Run::new(o, run_id, root, project_info, artifacts, total);
-    let queue = Mutex::new(batches.into_iter().enumerate().collect::<VecDeque<_>>());
+    let queue: Mutex<VecDeque<Queued>> =
+        Mutex::new(batches.into_iter().enumerate().map(|(i, b)| (i, b, None)).collect());
     let worker = || async {
         loop {
             if run.stop.is_cancelled() {
                 return;
             }
-            let Some((idx, batch)) = invoke::lock(&queue).pop_front() else { return };
-            revalidate_batch(&run, batch, idx).await;
+            let Some((idx, batch, only)) = invoke::lock(&queue).pop_front() else { return };
+            revalidate_batch(&run, batch, idx, only).await;
         }
     };
+    let work = async {
+        join_all((0..concurrency.min(total)).map(|_| worker()).collect()).await;
+        if o.max_variant_passes == 0 || run.stop.is_cancelled() {
+            return Ok(());
+        }
+        // Exactly one level: what these passes find is revalidated below
+        // and never itself gets a pass.
+        let found = variants::hunt(&run).await?;
+        let mut records = Vec::new();
+        for path in found.keys() {
+            records.extend(store.read_file_record(&o.project_id, path)?);
+        }
+        let size = o.batch_size.unwrap_or(DEFAULT_REVALIDATE_BATCH_SIZE).max(1);
+        let batches = batch_candidates(records, size);
+        let first = run.add_batches(batches.len());
+        let n = batches.len();
+        for (i, b) in batches.into_iter().enumerate() {
+            let only = b.iter().flat_map(|r| found[&r.file_path].iter().cloned()).collect();
+            invoke::lock(&queue).push_back((first + i, b, Some(only)));
+        }
+        join_all((0..concurrency.min(n)).map(|_| worker()).collect()).await;
+        Ok::<(), StoreError>(())
+    };
     {
-        let work = join_all((0..concurrency.min(total)).map(|_| worker()).collect());
         tokio::pin!(work);
         let limit = o.budgets.max_duration;
         let mut timed = limit.is_none();
         let deadline = tokio::time::Instant::now() + limit.unwrap_or_default();
         loop {
             tokio::select! {
-                _ = &mut work => break,
+                r = &mut work => { r?; break }
                 _ = o.cancel.cancelled() => { run.stop.cancel(); break }
                 _ = tokio::time::sleep_until(deadline), if !timed => {
                     timed = true;
@@ -306,21 +347,27 @@ async fn run_body(
 
 /// R1's `revalidateBatch`: the initial invocation, then per-file and
 /// per-finding retries for what is still unresolved.
-async fn revalidate_batch(run: &Run<'_>, mut batch: Vec<FileRecord>, idx: usize) {
-    let requested = expected_findings(&mut batch, run.o.force, None);
+async fn revalidate_batch(
+    run: &Run<'_>,
+    mut batch: Vec<FileRecord>,
+    idx: usize,
+    only: Option<Vec<String>>,
+) {
+    let wanted: Option<HashSet<String>> = only.as_ref().map(|v| v.iter().cloned().collect());
+    let requested = expected_findings(&mut batch, run.o.force, wanted.as_ref());
     let in_flight = run.started(requested.len());
     run.emit(
         ProgressType::BatchStarted,
         format!(
             "Revalidating batch {}/{} ({} files, {} findings, {in_flight} in flight)",
             idx + 1,
-            run.total,
+            run.total(),
             batch.len(),
             requested.len()
         ),
         idx,
     );
-    match run_stages(run, &mut batch, idx).await {
+    match run_stages(run, &mut batch, idx, only).await {
         Ok((first, persisted, unresolved)) => {
             let (in_flight, done) = run.finished(&unresolved);
             run.emit(
@@ -328,12 +375,12 @@ async fn revalidate_batch(run: &Run<'_>, mut batch: Vec<FileRecord>, idx: usize)
                 format!(
                     "Batch {}/{}: requested {}, returned {}, matched {}, persisted {persisted}{} ({in_flight} in flight, {done}/{} done)",
                     idx + 1,
-                    run.total,
+                    run.total(),
                     first.expected,
                     first.returned,
                     first.matched,
                     if unresolved.is_empty() { String::new() } else { format!(", unresolved {}", unresolved.len()) },
-                    run.total
+                    run.total()
                 ),
                 idx,
             );
@@ -347,8 +394,8 @@ async fn revalidate_batch(run: &Run<'_>, mut batch: Vec<FileRecord>, idx: usize)
                 format!(
                     "Batch {}/{} failed: {err} ({in_flight} in flight, {done}/{} done)",
                     idx + 1,
-                    run.total,
-                    run.total
+                    run.total(),
+                    run.total()
                 ),
                 idx,
             );
@@ -357,14 +404,18 @@ async fn revalidate_batch(run: &Run<'_>, mut batch: Vec<FileRecord>, idx: usize)
 }
 
 type Stages = (invoke::Counts, usize, Vec<ExpectedFinding>);
+/// A batch's index, its files, and the findings it asks about (`None`:
+/// every finding the run selects).
+type Queued = (usize, Vec<FileRecord>, Option<Vec<String>>);
 
 async fn run_stages(
     run: &Run<'_>,
     batch: &mut [FileRecord],
     idx: usize,
+    only: Option<Vec<String>>,
 ) -> Result<Stages, isonomic_audit_core::registry::InvestigateError> {
-    let first =
-        run.invoke(Invocation { files: batch, only: None, idx, label: "initial".into() }).await?;
+    let label = if only.is_some() { "variants" } else { "initial" }.into();
+    let first = run.invoke(Invocation { files: batch, only, idx, label }).await?;
     let mut persisted = first.persisted;
     let mut unresolved = first.unresolved.clone();
     let mut per_file_size = std::collections::HashMap::new();
@@ -374,7 +425,7 @@ async fn run_stages(
             format!(
                 "Batch {}/{}: {} unresolved after repair — retrying per file",
                 idx + 1,
-                run.total,
+                run.total(),
                 unresolved.len()
             ),
             idx,

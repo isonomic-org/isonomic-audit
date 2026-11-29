@@ -4,28 +4,33 @@
 //! One revalidation invocation (R1's `runRevalidateInvocation`): ask the
 //! investigator, reconcile its verdicts, apply them in two passes, add a
 //! per-file analysis entry, write the records, and keep an artifact of
-//! the exchange under `data/<id>/revalidation/<run>/`.
+//! the exchange under `data/<id>/revalidation/<run>/`. The variant pass
+//! is in `hunt.rs`, the run's close in `finish.rs`.
+
+mod finish;
+pub(super) mod hunt;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use isonomic_audit_agent::reconcile::{
     ExpectedFinding, ReconcileMatch, Reconciled, alias_map, expected_findings, reconcile,
     resolve_duplicate_ref,
 };
+use isonomic_audit_core::Num;
 use isonomic_audit_core::registry::{
     AgentProgress, CancelToken, InvestigateError, ProgressKind, RevalidateOutput, RevalidateParams,
     RevalidateVerdict, TokenMeter,
 };
 use isonomic_audit_core::types::{
-    AnalysisEntry, AnalysisPhase, FileRecord, Revalidation, RunPhase, RunStats, Usage, Verdict,
+    AnalysisEntry, AnalysisPhase, FileRecord, Revalidation, Usage, Verdict,
 };
-use isonomic_audit_core::{Num, StoreError};
 use serde_json::{Value, json};
 
 use super::artifact::{expected_json, match_json, raw_json, verdict_json};
-use super::{RevalidateOptions, RevalidateOutcome, progress};
+use super::{RevalidateOptions, progress};
 use crate::process::{ProcessProgress, ProgressType, emit};
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -54,6 +59,9 @@ struct State {
     /// The budget that stopped the run, as a sentence.
     pub(super) budget: Option<String>,
     artifact_seq: usize,
+    /// Variant passes run, findings they added, root causes over the cap,
+    /// and passes that failed.
+    variants: [usize; 4],
 }
 
 pub(super) struct Run<'a> {
@@ -62,7 +70,8 @@ pub(super) struct Run<'a> {
     root: &'a Path,
     project_info: String,
     artifacts: PathBuf,
-    pub(super) total: usize,
+    /// Batches, the variant phase's included.
+    total: AtomicUsize,
     /// Cancelled on a quota stop or an external cancel.
     pub(super) stop: CancelToken,
     state: Mutex<State>,
@@ -99,7 +108,7 @@ impl<'a> Run<'a> {
             root,
             project_info,
             artifacts,
-            total,
+            total: AtomicUsize::new(total),
             stop: CancelToken::new(),
             state: Mutex::new(State {
                 meter: TokenMeter::with_limit(o.budgets.max_tokens),
@@ -109,7 +118,11 @@ impl<'a> Run<'a> {
     }
 
     pub(super) fn emit(&self, kind: ProgressType, message: String, idx: usize) {
-        emit(&self.o.on_progress, progress(kind, message, Some(idx), self.total));
+        emit(&self.o.on_progress, progress(kind, message, Some(idx), self.total()));
+    }
+
+    pub(super) fn total(&self) -> usize {
+        self.total.load(Ordering::SeqCst)
     }
 
     pub(super) fn started(&self, requested: usize) -> usize {
@@ -179,7 +192,7 @@ impl<'a> Run<'a> {
                         kind: ProgressType::AgentProgress,
                         message: message.clone(),
                         batch_index: Some(idx),
-                        total_batches: Some(self.total),
+                        total_batches: Some(self.total()),
                         agent_progress: Some(AgentProgress {
                             kind: ProgressKind::Error,
                             message,
@@ -208,7 +221,7 @@ impl<'a> Run<'a> {
                     kind: ProgressType::AgentProgress,
                     message: a.message.clone(),
                     batch_index: Some(idx),
-                    total_batches: Some(self.total),
+                    total_batches: Some(self.total()),
                     agent_progress: Some(a),
                 },
             )
@@ -435,7 +448,7 @@ impl<'a> Run<'a> {
 
     /// Adds one invocation's cost and tokens; the first budget crossed
     /// stops the run (Isonomic addition, as on `process`).
-    fn spend(&self, meta: &isonomic_audit_core::registry::BatchMeta) {
+    pub(super) fn spend(&self, meta: &isonomic_audit_core::registry::BatchMeta) {
         {
             let mut s = lock(&self.state);
             s.cost_usd += meta.cost_usd.unwrap_or(0.0);
@@ -447,7 +460,7 @@ impl<'a> Run<'a> {
     }
 
     /// Run after every invocation, failed or not.
-    fn check_budgets(&self) {
+    pub(super) fn check_budgets(&self) {
         let b = self.o.budgets;
         let mut s = lock(&self.state);
         let used = s.meter.total().max(s.tokens);
@@ -470,60 +483,5 @@ impl<'a> Run<'a> {
     pub(super) fn out_of_time(&self, d: std::time::Duration) {
         lock(&self.state).budget.get_or_insert(format!("Duration limit {}s reached", d.as_secs()));
         self.stop.cancel();
-    }
-
-    pub(super) fn finish(self) -> Result<RevalidateOutcome, StoreError> {
-        let s = self.state.into_inner().unwrap_or_else(|e| e.into_inner());
-        let n = |v: usize| Some(Num::from(v));
-        let stats = RunStats {
-            findings_revalidated: n(s.revalidated),
-            true_positives: n(s.tp),
-            false_positives: n(s.fp),
-            fixed: n(s.fixed),
-            uncertain: n(s.uncertain),
-            duplicates: n(s.duplicates),
-            total_cost_usd: Some(Num(s.cost_usd)),
-            ..Default::default()
-        };
-        self.o.store.complete_run(&self.o.project_id, self.run_id, RunPhase::Done, Some(&stats))?;
-        let rejected = s.dupe_rejected.len();
-        let message = match &s.quota {
-            Some(_) => format!(
-                "Revalidation stopped: Isonomic AI API quota exhausted ({} verdicts before stop)",
-                s.revalidated
-            ),
-            None => format!(
-                "Revalidation complete: {}/{} findings — TP: {}, FP: {}, Fixed: {}, Uncertain: {}, Dupe: {}{}{}",
-                s.revalidated,
-                s.requested,
-                s.tp,
-                s.fp,
-                s.fixed,
-                s.uncertain,
-                s.duplicates,
-                if rejected > 0 { format!(", {rejected} DUPE rejected") } else { String::new() },
-                if s.unresolved.is_empty() {
-                    String::new()
-                } else {
-                    format!(", {} UNRESOLVED", s.unresolved.len())
-                }
-            ),
-        };
-        emit(&self.o.on_progress, progress(ProgressType::AllComplete, message, None, 0));
-        Ok(RevalidateOutcome {
-            run_id: self.run_id.to_owned(),
-            revalidated: s.revalidated,
-            true_positives: s.tp,
-            false_positives: s.fp,
-            fixed: s.fixed,
-            uncertain: s.uncertain,
-            duplicates: s.duplicates,
-            duplicates_rejected: rejected,
-            requested: s.requested,
-            unresolved: s.unresolved,
-            quota_exhausted: s.quota,
-            budget_reached: s.budget,
-            total_cost_usd: s.cost_usd,
-        })
     }
 }

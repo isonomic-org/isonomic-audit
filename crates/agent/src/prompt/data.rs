@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 /// Recorded in each analysis entry's model config. Bump it whenever a file
 /// under `prompts/` changes.
-pub const PROMPT_VERSION: &str = "r1-895e0bc6.isonomic-5";
+pub const PROMPT_VERSION: &str = "r1-895e0bc6.isonomic-6";
 
 /// R1's core prompt, exact.
 pub const CORE_PROMPT: &str = include_str!("../../prompts/core.md");
