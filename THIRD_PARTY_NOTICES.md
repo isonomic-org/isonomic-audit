@@ -123,8 +123,8 @@ as both licences permit.
 Detectors C2 lacks are ported to Rust on C2's framework, with changes,
 in `crates/sol/src/c3/`; `docs/sol-c3-gap.md` lists which and how each
 differs. The test contracts the ports are checked against are copied
-unchanged from its test project into `crates/sol/testdata-c3/` by
-`xtask/c3/vendor.py`, with the instances C3's committed report gives for
+unchanged from its test projects into `crates/sol/testdata-c3/` by
+`xtask/c3/vendor.py`, with the instances C3's committed reports give for
 them. They stay under the GNU General Public License v3.0, which this
 work's licence (`LICENSE`) is compatible with.
 

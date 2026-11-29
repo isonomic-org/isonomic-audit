@@ -10,11 +10,14 @@ writes what C3 expects of each, from a C3 checkout at its pin.
 For each ported detector, CASES lists C3's own unit tests: the contracts
 each one loads and the instance count it asserts, copied by hand from the
 test code at the pin. The expected instances (file and line) are C3's,
-taken from its committed report on its test project, restricted to those
-contracts; the count must agree with the copied one, so a report that
-drifted from the tests, or a miscopied count, stops the copy. The
-contracts are copied byte for byte into crates/sol/testdata-c3/.
+taken from its committed report on the test project the test reads,
+restricted to those contracts; the count must agree with the copied one,
+so a report that drifted from the tests, or a miscopied count, stops the
+copy. The contracts are copied byte for byte into crates/sol/testdata-c3/,
+those of a project other than the main one under the project's name.
 """
+
+import re
 
 import json
 import subprocess
@@ -26,8 +29,18 @@ REPO = Path(__file__).resolve().parents[2]
 DEST = REPO / "crates" / "sol" / "testdata-c3"
 PLAYGROUND = "tests/contract-playground/"
 REPORT = "reports/playground-json-report.json"
+# Test projects other than the main one: name -> (its directory, its
+# committed Markdown report). That report names an issue by its title, so
+# TITLES gives the title of each detector read from one.
+PROJECTS = {"via-ir-enabled": ("tests/via-ir-enabled/", "reports/viair-report.md")}
+TITLES = {
+    "state-variable-init-order": (
+        "State variable's initial value relies on constructor of another contract."
+    ),
+}
 
-# detector: [(contracts under the test project's src/, count C3's test asserts)]
+# detector: [(contracts under the test project's src/, count C3's test asserts,
+# and the project when it is not the main one)]
 CASES = {
     "builtin-symbol-shadowing": [(["BuiltinSymbolShadow.sol"], 4)],
     "function-pointer-in-constructor": [(["FunctionPointers.sol"], 1)],
@@ -42,30 +55,79 @@ CASES = {
     "reused-contract-name": [
         (["reused_contract_name/ContractA.sol", "reused_contract_name/ContractB.sol"], 2),
     ],
+    "storage-array-memory-edit": [(["StorageParameters.sol"], 1)],
+    "incorrect-caret-operator": [(["IncorrectCaretOperator.sol"], 5)],
+    "signed-integer-storage-array": [(["CompilerBugStorageSignedIntegerArray.sol"], 1)],
+    "nested-struct-in-mapping": [
+        (["nested_mappings/NestedMappings.sol"], 1),
+        (["nested_mappings/LaterVersion.sol"], 0),
+    ],
+    "dynamic-array-length-assignment": [(["DynamicArrayLengthAssignment.sol"], 5)],
+    "experimental-encoder": [(["ExperimentalEncoder.sol"], 1)],
+    "constant-function-changes-state": [(["ConstFuncChangeState.sol"], 1)],
+    "constant-function-contains-assembly": [(["ConstantFuncsAssembly.sol"], 3)],
+    "push-zero-opcode": [
+        (["inheritance/ExtendedInheritance.sol"], 1),
+        (["CrazyPragma.sol"], 1),
+        (["ArbitraryTransferFrom.sol"], 0),
+        (["Counter.sol"], 1),
+        (["inheritance/IContractInheritance.sol"], 1),
+        (["PragmaRange.sol"], 0),
+    ],
+    "unspecific-solidity-pragma": [
+        (["inheritance/IContractInheritance.sol"], 1),
+        (["OnlyLibrary.sol"], 0),
+    ],
+    "state-variable-init-order": [(["SemanticOrdering.sol"], 1, "via-ir-enabled")],
 }
+
+
+def markdown_instances(text):
+    """detector -> [(contract, line)] from a Markdown report, for the
+    detectors in TITLES."""
+    titles = {title: detector for detector, title in TITLES.items()}
+    found, detector = {}, None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            detector = titles.get(line.split(": ", 1)[-1])
+            if detector:
+                found.setdefault(detector, [])
+            continue
+        m = re.match(r"- Found in src/(\S+) \[Line: (\d+)\]", line)
+        if m and detector:
+            found[detector].append((m.group(1), int(m.group(2))))
+    return found
 
 
 def build(checkout):
     report = json.loads((checkout / REPORT).read_text())
-    found = {}
+    found = {None: {}}
     for group in ("high_issues", "low_issues"):
         for issue in report[group]["issues"]:
-            found[issue["detector_name"]] = [
+            found[None][issue["detector_name"]] = [
                 (i["contract_path"].removeprefix("src/"), i["line_no"]) for i in issue["instances"]
             ]
+    for name, (_, md) in PROJECTS.items():
+        found[name] = markdown_instances((checkout / md).read_text())
     files, cases = {}, []
     for detector, tests in sorted(CASES.items()):
-        for contracts, count in tests:
+        for contracts, count, *project in tests:
+            project = project[0] if project else None
+            src = checkout / (PROJECTS[project][0] if project else PLAYGROUND) / "src"
+            prefix = f"{project}/" if project else ""
             expect = sorted(
-                [path, line] for path, line in found.get(detector, []) if path in contracts
+                [prefix + path, line]
+                for path, line in found[project].get(detector, [])
+                if path in contracts
             )
             if len(expect) != count:
                 raise SystemExit(
                     f"{detector} on {contracts}: C3's report has {len(expect)}, its test {count}"
                 )
+            contracts = [prefix + c for c in contracts]
             cases.append({"detector": detector, "contracts": contracts, "expect": expect})
             for c in contracts:
-                files[Path(c)] = (checkout / PLAYGROUND / "src" / c).read_bytes()
+                files[Path(c)] = (src / c.removeprefix(prefix)).read_bytes()
     body = "[\n" + ",\n".join(json.dumps(c) for c in cases) + "\n]\n"
     files[Path("cases.json")] = body.encode()
     return files

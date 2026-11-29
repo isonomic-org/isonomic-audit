@@ -45,11 +45,13 @@ fn lints_become_candidates() {
         [
             // Imports unresolved: the syntax-level lints only, so the
             // exponent lint, which needs types, is not here.
+            "project/src/Orphan.sol:2 sol-push-zero-opcode",
             "project/src/Orphan.sol:8 sol-unchecked-call",
             "project/src/Vault.sol:13 sol-missing-zero-check",
             "project/src/Vault.sol:14 sol-tx-origin",
             "project/src/Vault.sol:15 sol-arbitrary-send-eth",
             "project/src/Vault.sol:15 sol-unchecked-call",
+            "project/src/Vault.sol:2 sol-push-zero-opcode",
             "project/src/Vault.sol:22 sol-missing-zero-check",
         ],
         "the suppressed call on line 24, the test and the dependency are left alone"
@@ -81,8 +83,10 @@ fn severities_select_the_lints() {
     assert_eq!(
         found(&analyzer),
         [
+            "project/src/Orphan.sol:2 sol-unspecific-solidity-pragma",
             "project/src/Orphan.sol:8 sol-low-level-calls",
             "project/src/Vault.sol:15 sol-low-level-calls",
+            "project/src/Vault.sol:2 sol-unspecific-solidity-pragma",
             "project/src/Vault.sol:24 sol-low-level-calls",
         ]
     );
@@ -157,7 +161,11 @@ fn an_import_cannot_leave_the_scanned_directory() {
         write(&repo, "src/A.sol", &format!("import \"{import}\";\n{SEND}"));
         let (hits, notes) = run(&repo, &["src/A.sol"]);
         // Unresolved, as a missing file is: the syntax-level lints only.
-        assert_eq!(hits, ["src/A.sol sol-unchecked-call"], "{import}");
+        assert_eq!(
+            hits,
+            ["src/A.sol sol-push-zero-opcode", "src/A.sol sol-unchecked-call"],
+            "{import}"
+        );
         assert!(notes[0].contains("could not be analysed in full"), "{import}: {notes:?}");
     }
 }
@@ -172,7 +180,7 @@ fn symbolic_links_do_not_lead_out() {
     write(&repo, "src/A.sol", &format!("import \"lib/S.sol\";\nimport \"./L.sol\";\n{SEND}"));
     symlink(outside.join("S.sol"), repo.join("src/L.sol")).unwrap();
     let (hits, notes) = run(&repo, &["src/A.sol", "src/L.sol"]);
-    assert_eq!(hits, ["src/A.sol sol-unchecked-call"]);
+    assert_eq!(hits, ["src/A.sol sol-push-zero-opcode", "src/A.sol sol-unchecked-call"]);
     assert!(notes.iter().any(|n| n.contains("lead outside") && n.ends_with("L.sol")), "{notes:?}");
 }
 
@@ -200,7 +208,15 @@ fn an_oversized_or_special_import_is_not_read() {
     write(d.path(), "src/A.sol", &format!("import \"./Big.sol\";\n{SEND}"));
     write(d.path(), "src/B.sol", &format!("import \"/dev/zero\";\n{SEND}"));
     let (hits, notes) = run(d.path(), &["src/A.sol", "src/B.sol", "src/Big.sol"]);
-    assert_eq!(hits, ["src/A.sol sol-unchecked-call", "src/B.sol sol-unchecked-call"]);
+    assert_eq!(
+        hits,
+        [
+            "src/A.sol sol-push-zero-opcode",
+            "src/A.sol sol-unchecked-call",
+            "src/B.sol sol-push-zero-opcode",
+            "src/B.sol sol-unchecked-call",
+        ]
+    );
     assert!(notes.iter().any(|n| n.contains("could not be read") && n.ends_with("Big.sol")));
 }
 

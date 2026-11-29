@@ -17,7 +17,7 @@ use super::{PreDeclaredLocalVariableUsage, Severity, SolLint, first_pragma_below
 use crate::linter::{EarlyLintPass, LintContext};
 use solar::{
     ast::{
-        Expr, ExprKind, FunctionKind, ItemFunction, ItemKind, SourceUnit, TypeKind,
+        Expr, ExprKind, FunctionKind, ItemFunction, ItemKind, SourceUnit, Type, TypeKind,
         VariableDefinition, visit::Visit,
     },
     interface::{BytePos, Span, Symbol},
@@ -98,15 +98,17 @@ impl<'ast> Visit<'ast> for Walk {
         var: &'ast VariableDefinition<'ast>,
     ) -> ControlFlow<()> {
         self.declare(var);
-        // The parameter names of a function type declare nothing in the
-        // function: skip the type, walk only the initializer.
-        if matches!(var.ty.kind, TypeKind::Function(_)) {
-            return match &var.initializer {
-                Some(init) => self.visit_expr(init),
-                None => ControlFlow::Continue(()),
-            };
-        }
         self.walk_variable_definition(var)
+    }
+
+    /// The parameter names of a function type declare nothing in the
+    /// function, wherever the type appears (a variable's own type, an array
+    /// element, a mapping value): its parameters are not walked.
+    fn visit_ty(&mut self, ty: &'ast Type<'ast>) -> ControlFlow<()> {
+        if matches!(ty.kind, TypeKind::Function(_)) {
+            return ControlFlow::Continue(());
+        }
+        self.walk_ty(ty)
     }
 
     fn visit_expr(&mut self, expr: &'ast Expr<'ast>) -> ControlFlow<()> {

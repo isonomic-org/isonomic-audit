@@ -123,6 +123,24 @@ fn review_cases() {
             "pre-declared-local-variable-usage",
             &[],
         ),
+        (
+            "FnTypeArray.sol",
+            "pragma solidity ^0.4.24;\ncontract P {\n    uint x;\n    function f() public {\n        x = 1;\n        function(uint x) internal[] g;\n    }\n}\n",
+            "pre-declared-local-variable-usage",
+            &[],
+        ),
+        (
+            "FnTypeMapping.sol",
+            "pragma solidity ^0.4.24;\ncontract P {\n    uint x;\n    mapping(uint => function(uint x) internal) m;\n    function f() public {\n        x = 1;\n        mapping(uint => function(uint x) internal) storage n = m;\n    }\n}\n",
+            "pre-declared-local-variable-usage",
+            &[],
+        ),
+        (
+            "StoragePointerArg.sol",
+            "pragma solidity 0.8.19;\ncontract S {\n    uint[1] a;\n    function f() external {\n        uint[1] storage p = a;\n        g(p);\n        g(a);\n    }\n    function g(uint[1] memory x) internal pure {}\n}\n",
+            "storage-array-memory-edit",
+            &[7],
+        ),
     ];
     let mut failures = Vec::new();
     for (name, source, id, want) in cases {
