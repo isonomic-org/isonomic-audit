@@ -18,10 +18,13 @@ Newest first.
   category with justification, evidence and gaps. Facts capped at 12 KiB
   in the prompt, the answer at 48 KiB; the answer is checked against the
   categories and the scale, keeping what is usable; an unusable one is
-  kept in the debug directory and the facts are still written. Budgets:
+  dumped in the debug directory (at most 256 KiB, the only file written
+  under the project's data) and the facts are still written. Budgets:
   tokens and cost wind the pass down to its final answer, duration and
-  Ctrl-C stop it; a spent budget stops it before it starts. Cost and
-  tokens are reported, not stored.
+  Ctrl-C stop it; a spent budget stops it before it starts. What the pass
+  spent is reported however it ended; a cost limit the API cannot price
+  is warned about and noted. Every value in the Markdown is escaped; the
+  two documents are replaced together.
 - Hand-run: refused when `CI` or `GITHUB_ACTIONS` is set, unless
   `--allow-ci`. Exit 1 only when the pass gave no usable answer; ratings
   never change the exit code.

@@ -30,7 +30,7 @@ use isonomic_audit_model::ModelClient;
 use serde_json::{Map, Value};
 
 pub use debug::{repair_failure_text, write_parse_failure_debug};
-pub use session::Exhausted;
+pub use session::{COST_UNKNOWN, Exhausted};
 
 use crate::parse::refusal::parse_refusal_report;
 use crate::parse::{
@@ -306,6 +306,7 @@ impl Investigator for ChatInvestigator {
         );
         s.meter = p.tokens.clone();
         s.max_cost_usd = p.max_cost_usd;
+        s.spend = Some(p.spend.clone());
         let text = s.run(cfg.max_turns, cfg.max_tokens).await?;
         let meta = batch_meta(&s, started.elapsed().as_millis() as f64, None);
         let limit = s.exhausted.map(|e| e.phrase().to_owned());

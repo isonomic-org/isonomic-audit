@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use isonomic_audit_agent::tools::AGENT_IGNORE;
-use isonomic_audit_core::types::{FileRecord, RunMeta, RunType, Severity, Verdict};
+use isonomic_audit_core::types::{FileRecord, RunMeta, RunType, ScanMode, Severity, Verdict};
 use isonomic_audit_scanner::walk::{IgnoreSet, walk_files};
 use isonomic_audit_sol::entry_points::{MAX_SOURCE_BYTES, Source, excluded, request};
 use regex::Regex;
@@ -83,30 +83,69 @@ pub struct Facts {
     pub slugs: Vec<SlugCount>,
     /// Scan, process and revalidation runs.
     pub runs: [usize; 3],
+    /// When the scan `checks` come from ran.
     pub last_scan: Option<String>,
-    /// Matchers and analyzers the last scan ran.
+    /// Matchers and analyzers the last full scan ran, else the last scan's.
     pub checks: Vec<String>,
+    /// Only a scan over named files is on record: its checks covered those
+    /// files only.
+    pub direct_scan_only: bool,
     pub lenses: Vec<(String, usize)>,
     pub entry_points: EntryPoints,
     pub checkout: Checkout,
 }
 
-/// Name fragments that tie a slug or lens to a category: a hint for the
-/// reader, not a rating. The first category whose fragment a name holds.
+/// Words that tie a slug or lens to a category: a hint for the reader,
+/// not a rating. The first category one of whose words the name holds.
+/// Names split into words at anything but a letter or digit; a word
+/// matches whole, a hyphenated one as consecutive words, and one ending in
+/// `*` as the start of a word (`auth*` matches `authorization`, `event*`
+/// matches `events`, neither matches inside `prevent`). Oracles count
+/// under transaction ordering, where C6's criteria put them ("tamper-
+/// resistant oracles").
 const HINTS: [(&str, &[&str]); 7] = [
-    ("transaction-ordering", &["ordering", "front", "mev", "slippage", "oracle", "timestamp"]),
-    ("low-level", &["delegatecall", "low-level", "assembly", "storage-location", "return"]),
-    ("arithmetic", &["overflow", "underflow", "precision", "rounding", "off-by-one", "math"]),
-    ("arithmetic", &["decimals", "units", "division", "numerical"]),
-    ("access-controls", &["access", "auth", "owner", "privilege", "role", "signature"]),
-    ("decentralization", &["centraliz", "upgrade", "proxy", "admin"]),
-    ("auditing", &["event", "monitor"]),
+    (
+        "transaction-ordering",
+        &["ordering", "front*", "mev", "slippage", "oracle*", "timestamp*", "sandwich*"],
+    ),
+    (
+        "low-level",
+        &[
+            "delegatecall*",
+            "low-level*",
+            "assembly",
+            "storage-location",
+            "return-data",
+            "unchecked-return*",
+        ],
+    ),
+    ("arithmetic", &["overflow", "underflow", "precision", "rounding", "off-by-one", "math*"]),
+    ("arithmetic", &["decimal*", "units", "division", "numerical", "arithmetic*"]),
+    ("access-controls", &["access", "auth*", "owner*", "privilege*", "role*", "signature*"]),
+    ("decentralization", &["centraliz*", "upgrad*", "proxy", "proxies", "admin*", "governance"]),
+    ("auditing", &["event*", "monitor*", "logging"]),
 ];
+
+/// Whether `words` holds `pattern` as above.
+fn holds(words: &[&str], pattern: &str) -> bool {
+    let (pattern, prefix) = match pattern.strip_suffix('*') {
+        Some(p) => (p, true),
+        None => (pattern, false),
+    };
+    let want: Vec<&str> = pattern.split('-').collect();
+    words.windows(want.len()).any(|w| {
+        let last = want.len() - 1;
+        w[..last] == want[..last]
+            && (w[last] == want[last] || (prefix && w[last].starts_with(want[last])))
+    })
+}
 
 /// The category a slug or lens name hints at.
 pub fn category_hint(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
-    HINTS.iter().find(|(_, words)| words.iter().any(|w| n.contains(w))).map(|(c, _)| *c)
+    let words: Vec<&str> =
+        n.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    HINTS.iter().find(|(_, ps)| ps.iter().any(|p| holds(&words, p))).map(|(c, _)| *c)
 }
 
 fn status(v: Option<Verdict>) -> &'static str {
@@ -166,11 +205,17 @@ pub fn from_store(
         };
         f.runs[i] += 1;
     }
-    let last = runs
-        .iter()
-        .filter(|r| r.kind == RunType::Scan)
-        .max_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.run_id.cmp(&b.run_id)));
-    if let Some(scan) = last {
+    let latest = |full: bool| {
+        runs.iter()
+            .filter(|r| r.kind == RunType::Scan)
+            .filter(|r| {
+                !full || r.scanner_config.as_ref().and_then(|c| c.mode) != Some(ScanMode::Files)
+            })
+            .max_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.run_id.cmp(&b.run_id)))
+    };
+    let full = latest(true);
+    f.direct_scan_only = full.is_none() && latest(false).is_some();
+    if let Some(scan) = full.or_else(|| latest(false)) {
         f.last_scan = Some(scan.created_at.clone());
         let mut checks =
             scan.scanner_config.as_ref().map(|c| c.matcher_slugs.clone()).unwrap_or_default();
@@ -233,6 +278,29 @@ fn read(root: &Path, rel: &str) -> Option<String> {
     String::from_utf8(std::fs::read(abs).ok()?).ok()
 }
 
+/// The `.sol` sources to list, read until `budget` bytes are spent: a
+/// file that would go over it is not read, and once it is spent no more
+/// are read. Returns the sources and how many files were skipped.
+fn sources(root: &Path, paths: &[&String], budget: usize) -> (Vec<Source>, usize) {
+    let (mut out, mut bytes, mut skipped) = (Vec::new(), 0usize, 0usize);
+    for p in paths {
+        let size = std::fs::metadata(root.join(p.as_str())).map_or(u64::MAX, |m| m.len());
+        let fits = usize::try_from(size).is_ok_and(|s| bytes.saturating_add(s) <= budget);
+        if bytes >= budget || !fits {
+            skipped += 1;
+            continue;
+        }
+        match read(root, p) {
+            Some(text) if bytes + text.len() <= budget => {
+                bytes += text.len();
+                out.push(Source { path: p.to_string(), text });
+            }
+            _ => skipped += 1,
+        }
+    }
+    (out, skipped)
+}
+
 /// The checkout's part: entry points, tests, CI workflows and documents.
 /// `sol_worker` parses in a process of its own, as the tool does.
 pub fn from_checkout(f: &mut Facts, root: &Path, sol_worker: Option<&Path>) {
@@ -270,16 +338,8 @@ pub fn from_checkout(f: &mut Facts, root: &Path, sol_worker: Option<&Path>) {
         files.iter().filter(|p| p.ends_with(".sol") && !is_test(p) && !excluded(p)).collect();
     let e = &mut f.entry_points;
     e.sol_files = sol.len();
-    let (mut sources, mut bytes) = (Vec::new(), 0usize);
-    for p in sol {
-        match read(root, p) {
-            Some(text) if bytes + text.len() <= MAX_SOURCE_BYTES => {
-                bytes += text.len();
-                sources.push(Source { path: p.clone(), text });
-            }
-            _ => e.skipped += 1,
-        }
-    }
+    let (sources, skipped) = sources(root, &sol, MAX_SOURCE_BYTES);
+    e.skipped = skipped;
     match request(sol_worker, &sources) {
         Ok(listed) => {
             for file in listed {
@@ -306,6 +366,70 @@ pub fn from_checkout(f: &mut Facts, root: &Path, sol_worker: Option<&Path>) {
 mod tests {
     use super::*;
 
+    fn finding(slug: &str, verdict: Option<&str>) -> isonomic_audit_core::types::Finding {
+        let mut v = serde_json::json!({"severity": "LOW", "vulnSlug": slug, "title": "t",
+            "description": "d", "lineNumbers": [1], "recommendation": "r", "confidence": "high"});
+        if let Some(verdict) = verdict {
+            v["revalidation"] = serde_json::json!({"verdict": verdict, "reasoning": "x",
+                "revalidatedAt": "2026-01-01T00:00:00.000Z", "runId": "r", "model": "m"});
+        }
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn standing_leaves_out_rejected_fixed_and_duplicate_findings() {
+        let mut r = FileRecord::new("p", "a.sol");
+        r.findings =
+            ["false-positive", "fixed", "duplicate", "uncertain", "true-positive", "accepted-risk"]
+                .iter()
+                .map(|v| finding("x", Some(v)))
+                .chain([finding("x", None)])
+                .collect();
+        let f = from_store("p", &[], &[r], &[]);
+        assert_eq!((f.slugs[0].total, f.slugs[0].standing), (7, 4));
+    }
+
+    fn scan(id: &str, at: &str, mode: Option<ScanMode>, checks: &[&str]) -> RunMeta {
+        serde_json::from_value(serde_json::json!({"runId": id, "projectId": "p", "rootPath": "/r",
+            "createdAt": at, "type": "scan", "phase": "done", "stats": {},
+            "scannerConfig": {"matcherSlugs": checks, "mode": mode}}))
+        .unwrap()
+    }
+
+    #[test]
+    fn checks_come_from_the_last_full_scan() {
+        let full = scan("a", "2026-01-01T00:00:00.000Z", Some(ScanMode::Full), &["sol", "m1"]);
+        let direct = scan("b", "2026-01-02T00:00:00.000Z", Some(ScanMode::Files), &["m2"]);
+        let f = from_store("p", &[], &[], &[full, direct.clone()]);
+        assert_eq!(
+            (f.checks.clone(), f.direct_scan_only),
+            (vec!["m1".into(), "sol".into()], false)
+        );
+        assert_eq!(f.last_scan.as_deref(), Some("2026-01-01T00:00:00.000Z"));
+        let note = "Only a scan over named files is on record";
+        assert!(!super::super::render::facts_text(&f).contains(note));
+        let f = from_store("p", &[], &[], &[direct]);
+        assert!(super::super::render::facts_text(&f).contains(note), "the report says so");
+        assert_eq!((f.checks, f.direct_scan_only), (vec!["m2".to_string()], true));
+    }
+
+    #[test]
+    fn sources_stop_once_the_budget_is_spent() {
+        let d = tempfile::tempdir().unwrap();
+        let names: Vec<String> =
+            ["a.sol", "b.sol", "c.sol", "d.sol", "e.sol"].map(String::from).to_vec();
+        for (n, size) in names.iter().zip([40, 50, 5, 5, 0]) {
+            std::fs::write(d.path().join(n), "x".repeat(size)).unwrap();
+        }
+        let refs: Vec<&String> = names.iter().collect();
+        let (got, skipped) = sources(d.path(), &refs, 50);
+        let read: Vec<&str> = got.iter().map(|s| s.path.as_str()).collect();
+        let want = vec!["a.sol", "c.sol", "d.sol"];
+        assert_eq!((read, skipped), (want, 2), "b would go over; e comes after it is spent");
+        let (got, skipped) = sources(d.path(), &refs, 40);
+        assert_eq!((got.len(), skipped), (1, 4), "spent at 40: nothing more is read");
+    }
+
     #[test]
     fn tests_docs_and_hints() {
         assert!(is_test("test/Vault.t.sol"));
@@ -323,5 +447,14 @@ mod tests {
         assert_eq!(category_hint("sol-insufficient-access-control"), Some("access-controls"));
         assert_eq!(category_hint("sol-access-control"), Some("access-controls"));
         assert_eq!(category_hint("sol-reentrancy"), None);
+        assert_eq!(category_hint("sol-prevent-replay"), None, "no word starts with event");
+        assert_eq!(category_hint("missing-events"), Some("auditing"));
+        assert_eq!(category_hint("sol-authorization-txorigin"), Some("access-controls"));
+        assert_eq!(category_hint("sol-unsafe-low-level-call"), Some("low-level"));
+        assert_eq!(category_hint("sol-unbounded-return-data"), Some("low-level"));
+        assert_eq!(category_hint("price-oracle-manipulation"), Some("transaction-ordering"));
+        assert_eq!(category_hint("sol-math-precision"), Some("arithmetic"));
+        assert_eq!(category_hint("sol-unused-variables"), None, "no word starts with units");
+        assert_eq!(category_hint("sol-uninitialized-storage-pointer"), None);
     }
 }

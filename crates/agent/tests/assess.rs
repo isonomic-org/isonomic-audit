@@ -9,8 +9,11 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use isonomic_audit_agent::investigator::COST_UNKNOWN;
 use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
-use isonomic_audit_core::registry::{AssessParams, CancelToken, Investigator, TokenMeter};
+use isonomic_audit_core::registry::{
+    AgentProgress, AssessParams, CancelToken, Investigator, Spend, TokenMeter,
+};
 use isonomic_audit_model::protocol::{Block, Conversation, Role, ToolChoice, Turn, Usage};
 use isonomic_audit_model::{CallOptions, ModelClient, ModelDescription, ModelError, Reply};
 use serde_json::json;
@@ -19,7 +22,7 @@ use serde_json::json;
 /// or tools are turned off, then with text; each reply costs `cost`.
 struct Scripted {
     tool_turns: usize,
-    cost: f64,
+    cost: Option<f64>,
     seen: Mutex<Vec<Conversation>>,
 }
 
@@ -42,7 +45,7 @@ impl ModelClient for Scripted {
         Ok(Reply {
             conversation: Conversation { turns: vec![turn], ..Default::default() },
             usage: Usage { input_tokens: Some(10), output_tokens: Some(5), ..Default::default() },
-            cost_usd: Some(self.cost),
+            cost_usd: self.cost,
             duration_ms: 1,
         })
     }
@@ -52,12 +55,26 @@ impl ModelClient for Scripted {
     }
 }
 
-async fn assess(tool_turns: usize, max_cost: Option<f64>) -> (Arc<Scripted>, Option<String>, f64) {
+struct Run {
+    client: Arc<Scripted>,
+    limit: Option<String>,
+    cost: Option<f64>,
+    spend: Spend,
+    warnings: Vec<String>,
+}
+
+async fn assess(tool_turns: usize, price: Option<f64>, max_cost: Option<f64>) -> Run {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.sol"), "contract A {}\n").unwrap();
-    let client = Arc::new(Scripted { tool_turns, cost: 0.3, seen: Mutex::new(vec![]) });
+    let client = Arc::new(Scripted { tool_turns, cost: price, seen: Mutex::new(vec![]) });
     let inv = ChatInvestigator::new(client.clone(), LoopConfig::default());
-    let sink = |_| {};
+    let warnings = Mutex::new(Vec::new());
+    let sink = |a: AgentProgress| {
+        if a.message == COST_UNKNOWN {
+            warnings.lock().unwrap().push(a.message);
+        }
+    };
+    let spend = Spend::new();
     let out = inv
         .assess(AssessParams {
             project_root: dir.path().to_path_buf(),
@@ -68,30 +85,46 @@ async fn assess(tool_turns: usize, max_cost: Option<f64>) -> (Arc<Scripted>, Opt
             on_progress: &sink,
             tokens: TokenMeter::new(),
             max_cost_usd: max_cost,
+            spend: spend.clone(),
         })
         .await
         .unwrap()
         .unwrap();
     assert_eq!(out.text, "the answer");
-    (client, out.limit, out.meta.cost_usd.unwrap())
+    let warnings = warnings.into_inner().unwrap();
+    Run { client, limit: out.limit, cost: out.meta.cost_usd, spend, warnings }
 }
 
 #[tokio::test]
 async fn the_pass_runs_its_tool_turns_with_the_prompt_as_given() {
-    let (client, limit, cost) = assess(2, None).await;
-    let seen = client.seen.lock().unwrap();
+    let r = assess(2, Some(0.3), None).await;
+    let seen = r.client.seen.lock().unwrap();
     assert_eq!(seen.len(), 3);
     assert_eq!(seen[0].turns[0], Turn::user_text("rate the project"));
     assert!(seen[0].tools.iter().any(|t| t.name == "sol_entry_points"));
-    assert_eq!(limit, None);
-    assert!((cost - 0.9).abs() < 1e-9);
+    assert_eq!(r.limit, None);
+    assert!((r.cost.unwrap() - 0.9).abs() < 1e-9);
+    let s = r.spend.totals();
+    assert_eq!((s.turns, s.input_tokens, s.output_tokens), (3, 30, 15), "every reply is added");
+    assert!((s.cost_usd.unwrap() - 0.9).abs() < 1e-9);
+    assert!(r.warnings.is_empty());
 }
 
 #[tokio::test]
 async fn the_cost_limit_asks_for_the_answer() {
-    let (client, limit, _) = assess(5, Some(0.5)).await;
-    let seen = client.seen.lock().unwrap();
+    let r = assess(5, Some(0.3), Some(0.5)).await;
+    let seen = r.client.seen.lock().unwrap();
     assert_eq!(seen.len(), 3, "two tool turns reach $0.60, then the final ask");
     assert_eq!(seen[2].tool_choice, Some(ToolChoice::None));
-    assert_eq!(limit.as_deref(), Some("cost budget"));
+    assert_eq!(r.limit.as_deref(), Some("cost budget"));
+    assert!(r.warnings.is_empty(), "a priced reply gives no warning");
+}
+
+#[tokio::test]
+async fn a_cost_limit_without_prices_warns_once() {
+    let r = assess(2, None, Some(0.5)).await;
+    assert_eq!(r.warnings.len(), 1, "once, for three replies");
+    assert_eq!(r.limit, None, "nothing to enforce it with");
+    assert_eq!(r.spend.totals().cost_usd, None);
+    assert!(assess(2, None, None).await.warnings.is_empty(), "no limit, no warning");
 }

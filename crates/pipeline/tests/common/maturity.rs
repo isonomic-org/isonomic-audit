@@ -22,7 +22,7 @@ pub const VAULT: &str = "pragma solidity ^0.8.20;\n\ncontract Vault {\n    mappi
 
 const TEST: &str = "contract VaultTest {\n    function testDeposit() public {}\n    function testFuzz_withdraw(uint256 a) public {}\n    function invariant_solvent() public {}\n}\n";
 
-fn write(fx: &Fixture, rel: &str, text: &str) {
+pub fn write(fx: &Fixture, rel: &str, text: &str) {
     let p = fx.root().join(rel);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, text).unwrap();
@@ -38,7 +38,7 @@ pub fn tag(fx: &Fixture, tags: &[&str]) {
     write_tech_json(fx.store.root(), &fx.pid, &tech).unwrap();
 }
 
-fn finding(sev: &str, slug: &str, verdict: Option<&str>) -> Finding {
+pub fn finding(sev: &str, slug: &str, verdict: Option<&str>) -> Finding {
     let mut v = json!({"severity": sev, "vulnSlug": slug, "title": format!("{slug} in Vault"),
         "description": "d", "lineNumbers": [11], "recommendation": "r", "confidence": "high"});
     if let Some(verdict) = verdict {

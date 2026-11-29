@@ -40,8 +40,8 @@ Gaps:
 
 From the store and the checkout:
 
-- Findings by slug: sol-overflow-underflow (1, 1 standing)
-- Lenses run: sol-math-precision (1 file(s))
+- Findings by slug: sol-overflow-underflow \(1, 1 standing\)
+- Lenses run: sol-math-precision \(1 file\(s\)\)
 
 ### 2. Auditing: Weak (1/4)
 
@@ -69,9 +69,9 @@ Gaps:
 
 From the store and the checkout:
 
-- Findings by slug: sol-insufficient-access-control (1, 0 standing)
-- Lenses run: sol-access-control (1 file(s))
-- 2 entry point(s) in 1 of 1 Solidity file(s) outside tests
+- Findings by slug: sol-insufficient-access-control \(1, 0 standing\)
+- Lenses run: sol-access-control \(1 file\(s\)\)
+- 2 entry point\(s\) in 1 of 1 Solidity file\(s\) outside tests
 
 ### 4. Complexity management: Moderate (2/4)
 
@@ -87,7 +87,7 @@ Gaps:
 
 From the store and the checkout:
 
-- 2 entry point(s) in 1 of 1 Solidity file(s) outside tests
+- 2 entry point\(s\) in 1 of 1 Solidity file\(s\) outside tests
 
 ### 5. Decentralization: Weak (1/4)
 
@@ -115,7 +115,7 @@ Gaps:
 
 From the store and the checkout:
 
-- 2 document(s): README.md, docs/spec.md
+- 2 document\(s\): README.md, docs/spec.md
 
 ### 7. Transaction ordering risks: Moderate (2/4)
 
@@ -155,8 +155,8 @@ Gaps:
 
 From the store and the checkout:
 
-- 1 test file(s): test/Vault.t.sol
-- 1 fuzz test function(s), 1 invariant function(s)
+- 1 test file\(s\): test/Vault.t.sol
+- 1 fuzz test function\(s\), 1 invariant function\(s\)
 - CI workflows: .github/workflows/test.yml
 
 ## Facts from the store and the checkout

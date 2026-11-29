@@ -7,8 +7,10 @@
 //! project's `reports/`. It runs one model pass, so it is run by hand: it
 //! refuses under CI (`CI` or `GITHUB_ACTIONS` set) unless `--allow-ci` is
 //! given. The ratings never change the exit code; it exits 1 only when the
-//! model pass gave no usable answer (the facts are still written).
+//! model pass gave no usable answer (the facts are still written). The two
+//! documents are replaced together (`write_pair`).
 
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
@@ -60,6 +62,29 @@ pub(crate) fn refuse_ci(allow: bool, env: impl Fn(&str) -> Option<String>) -> Re
             "report --maturity runs a model pass and is run by hand; CI or GITHUB_ACTIONS is set. \
              Pass --allow-ci to run it anyway"
         );
+    }
+    Ok(())
+}
+
+/// Writes both documents so they stay a pair: each goes to a temporary
+/// file beside it first, and only when both are written are they renamed
+/// into place, the JSON first. A failed write replaces neither; a failed
+/// rename of the JSON leaves the old Markdown, and the error says so.
+pub(crate) fn write_pair(json: &Path, json_text: &str, md: &Path, md_text: &str) -> Result<()> {
+    let tmp = |p: &Path| {
+        p.with_file_name(format!(".{}.tmp", p.file_name().unwrap_or_default().to_string_lossy()))
+    };
+    let (tj, tm) = (tmp(json), tmp(md));
+    let written = std::fs::write(&tj, json_text).and_then(|()| std::fs::write(&tm, md_text));
+    let renamed = written.and_then(|()| std::fs::rename(&tj, json));
+    if let Err(e) = renamed {
+        let _ = std::fs::remove_file(&tj);
+        let _ = std::fs::remove_file(&tm);
+        bail!("could not write {}: {e}; neither report was replaced", json.display());
+    }
+    if let Err(e) = std::fs::rename(&tm, md) {
+        let _ = std::fs::remove_file(&tm);
+        bail!("could not write {}: {e}; {} is newer than it", md.display(), json.display());
     }
     Ok(())
 }
@@ -125,8 +150,8 @@ pub fn run(project_id: Option<&str>, f: &Flags) -> Result<i32> {
     let dir = ws.store.root().reports_dir(&project_id)?;
     std::fs::create_dir_all(&dir)?;
     let (md_path, json_path) = (dir.join("maturity.md"), dir.join("maturity.json"));
-    std::fs::write(&json_path, serde_json::to_string_pretty(&json(&out, &now))? + "\n")?;
-    std::fs::write(&md_path, markdown(&out, &now))?;
+    let json_text = serde_json::to_string_pretty(&json(&out, &now))? + "\n";
+    write_pair(&json_path, &json_text, &md_path, &markdown(&out, &now))?;
 
     let p = &out.pass;
     eprintln!();
@@ -146,6 +171,12 @@ pub fn run(project_id: Option<&str>, f: &Flags) -> Result<i32> {
         "  {d}Model pass: {} turn(s), {} input and {} output tokens{cost}{r}",
         p.turns, p.input_tokens, p.output_tokens
     );
+    if p.cost_unenforced {
+        eprintln!(
+            "  {}The model API reported no price; the cost limit could not be enforced.{r}",
+            YELLOW()
+        );
+    }
     if let Some(l) = &p.limit {
         eprintln!(
             "  {}The pass reached its {l}; the ratings come from its final answer.{r}",

@@ -181,3 +181,31 @@ async fn the_duration_limit_stops_the_pass_and_the_facts_are_written() {
     assert!(md.contains("Entry points: 1 in 1 of 1 Solidity file(s)"), "{md}");
     assert!(md.contains("| Arithmetic | Not rated | |"), "{md}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cost_limit_the_api_cannot_price_is_reported() {
+    let d = tempfile::tempdir().unwrap();
+    let (repo, _server) = project(&d, ("src/Vault.sol", VAULT), vec![answer()]).await;
+    let (code, s) = cli(&repo, &["report", "--maturity", "--max-cost-usd", "1"], &[]).await;
+    assert_eq!(code, 0, "{s}");
+    assert!(s.contains("the cost limit cannot be enforced"), "the pass warns: {s}");
+    assert!(s.contains("the cost limit could not be enforced"), "the summary says so: {s}");
+    let md = fs::read_to_string(reports(&repo).join("maturity.md")).unwrap();
+    assert!(md.contains("so the cost limit could not be enforced"), "{md}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_two_documents_are_replaced_together_or_not_at_all() {
+    let d = tempfile::tempdir().unwrap();
+    let (repo, _server) = project(&d, ("src/Vault.sol", VAULT), vec![answer()]).await;
+    // A directory where the JSON goes: its rename fails, after both
+    // temporary files are written.
+    fs::create_dir_all(reports(&repo).join("maturity.json/x")).unwrap();
+    let (code, s) = cli(&repo, &["report", "--maturity"], &[]).await;
+    assert_eq!(code, 1, "{s}");
+    assert!(s.contains("neither report was replaced"), "{s}");
+    assert!(!reports(&repo).join("maturity.md").exists(), "no Markdown without its JSON");
+    let left: Vec<_> =
+        fs::read_dir(reports(&repo)).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(left, ["maturity.json"], "no temporary file left");
+}

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use isonomic_audit_core::registry::{
-    AgentProgress, CancelToken, InvestigateError, ProgressKind, ProgressSink, TokenMeter,
+    AgentProgress, CancelToken, InvestigateError, ProgressKind, ProgressSink, Spend, TokenMeter,
 };
 use isonomic_audit_model::protocol::{Block, Conversation, Role, ToolChoice, Turn};
 use isonomic_audit_model::{CallOptions, ModelClient, ModelError, Reply};
@@ -38,6 +38,10 @@ impl Exhausted {
     }
 }
 
+/// The warning, given once, when a cost limit is set and the API reports
+/// no price.
+pub const COST_UNKNOWN: &str = "The model API reports no price, so the cost limit cannot be enforced; the token and duration limits still apply";
+
 pub struct Session<'a> {
     client: &'a dyn ModelClient,
     tools: Arc<ToolBox>,
@@ -57,6 +61,10 @@ pub struct Session<'a> {
     pub max_cost_usd: Option<f64>,
     /// The limit that stopped the tool turns, if one did.
     pub exhausted: Option<Exhausted>,
+    /// Where each reply's use is also added, when set.
+    pub spend: Option<Spend>,
+    /// The cost limit cannot be enforced: a reply came with no price.
+    cost_unknown_warned: bool,
 }
 
 fn map_err(e: ModelError) -> InvestigateError {
@@ -97,6 +105,8 @@ impl<'a> Session<'a> {
             meter: TokenMeter::new(),
             max_cost_usd: None,
             exhausted: None,
+            spend: None,
+            cost_unknown_warned: false,
         }
     }
 
@@ -121,6 +131,17 @@ impl<'a> Session<'a> {
         self.cached_tokens += reply.usage.cached_input_tokens.unwrap_or(0);
         if let Some(c) = reply.cost_usd {
             *self.cost_usd.get_or_insert(0.0) += c;
+        }
+        if let Some(s) = &self.spend {
+            s.add(
+                reply.usage.input_tokens.unwrap_or(0),
+                reply.usage.output_tokens.unwrap_or(0),
+                reply.cost_usd,
+            );
+        }
+        if self.max_cost_usd.is_some() && reply.cost_usd.is_none() && !self.cost_unknown_warned {
+            self.cost_unknown_warned = true;
+            self.emit(ProgressKind::Error, COST_UNKNOWN.to_owned(), None);
         }
         self.api_ms += reply.duration_ms;
         for t in reply.conversation.turns.iter().filter(|t| t.role == Role::Assistant) {

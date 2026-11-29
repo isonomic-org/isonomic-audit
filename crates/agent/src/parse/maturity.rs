@@ -8,14 +8,15 @@
 //! answer over [`MAX_MATURITY_ANSWER_BYTES`], with no JSON object, or with
 //! no usable category at all is refused.
 
-use serde_json::Value;
+use std::sync::LazyLock;
 
-use super::extract_payload;
 use crate::js::js_trim;
 use crate::prompt::maturity::{
     CATEGORIES, Category, MAX_ITEM_CHARS, MAX_ITEMS, MAX_JUSTIFICATION_CHARS,
     MAX_MATURITY_ANSWER_BYTES, Rating,
 };
+use regex::Regex;
+use serde_json::Value;
 
 /// One category as the answer rated it.
 #[derive(Clone, Debug, PartialEq)]
@@ -75,20 +76,30 @@ fn list(v: Option<&Value>, what: &str, id: &str, notes: &mut Vec<String>) -> Vec
     out
 }
 
-/// The JSON object in `text`: a fenced one, else from the first `{` to
-/// the last `}`.
+/// A fence that starts a line, with its body up to a closing fence that
+/// starts a line: backticks inside a JSON string do not end it.
+static LINE_FENCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?ms)^[ \t]*```[a-zA-Z]*[ \t]*\n(.*?)\n[ \t]*```[ \t]*$").expect("static regex")
+});
+
+/// The JSON value in `text`: the whole text, else the first line-started
+/// fence that parses, else from the first `{` to the last `}`.
 fn object(text: &str) -> Result<Value, String> {
-    let payload = extract_payload(text);
-    if let Ok(v) = serde_json::from_str::<Value>(&payload) {
+    if let Ok(v) = serde_json::from_str::<Value>(js_trim(text)) {
         return Ok(v);
     }
-    let (Some(a), Some(b)) = (payload.find('{'), payload.rfind('}')) else {
+    for c in LINE_FENCE.captures_iter(text) {
+        if let Ok(v) = serde_json::from_str::<Value>(&c[1]) {
+            return Ok(v);
+        }
+    }
+    let (Some(a), Some(b)) = (text.find('{'), text.rfind('}')) else {
         return Err("the answer has no JSON object".to_owned());
     };
     if b < a {
         return Err("the answer has no JSON object".to_owned());
     }
-    serde_json::from_str(&payload[a..=b]).map_err(|e| format!("the answer is not JSON: {e}"))
+    serde_json::from_str(&text[a..=b]).map_err(|e| format!("the answer is not JSON: {e}"))
 }
 
 /// Reads the pass's answer.
@@ -177,6 +188,27 @@ mod tests {
         assert_eq!(category("authentication").unwrap().id, "access-controls");
         assert_eq!(category("art"), None, "too short to stand for a title");
         assert_eq!(category("gas"), None);
+    }
+
+    #[test]
+    fn backticks_inside_json_strings_do_not_break_it() {
+        let body = r#"{"categories": [{"id": "testing", "rating": "weak",
+            "justification": "run ```make test``` x", "evidence": ["`a` ```b```"]}]}"#;
+        let a = parse_maturity(body).unwrap();
+        assert_eq!(a.ratings[0].justification, "run ```make test``` x");
+        let fenced = format!("Prose with ``` inline.\n\n```json\n{body}\n```\n");
+        let a = parse_maturity(&fenced).unwrap();
+        assert_eq!(a.ratings[0].evidence, ["`a` ```b```"]);
+        // The whole text first: a bare array would not survive the
+        // first-brace fallback.
+        let array = r#"[{"id": "testing", "rating": "weak", "evidence": ["```x```"]}]"#;
+        assert_eq!(parse_maturity(array).unwrap().ratings.len(), 1);
+        // Only a fence that starts a line opens one: the inline one here
+        // would swallow the real fence, and the brace fallback fails.
+        let prose = format!("Use {{braces}} and ```\nthis``` style.\n```json\n{body}\n```\nDone.");
+        assert_eq!(parse_maturity(&prose).unwrap().ratings.len(), 1);
+        let indented = format!("Answer:\n  ```\n{body}\n  ```");
+        assert_eq!(parse_maturity(&indented).unwrap().ratings.len(), 1);
     }
 
     #[test]

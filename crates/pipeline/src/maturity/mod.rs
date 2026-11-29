@@ -17,12 +17,14 @@
 //!   (`isonomic_audit_agent::parse::maturity`).
 //! - The pass runs under the budgets: the token and cost limits wind it
 //!   down to its final answer, the duration limit and the cancel stop it.
-//!   A limit already spent stops it before it starts. Its cost and tokens
-//!   are reported, not recorded in the store: the report writes nothing
-//!   there.
+//!   A limit already spent stops it before it starts. What it spent is
+//!   reported however it ended, and is not recorded in the store's records
+//!   or runs. With a cost limit and no price from the API, the report says
+//!   the limit could not be enforced.
 //! - When the pass gives no usable answer the facts are still reported,
-//!   with why; an answer that could not be read is kept in the project's
-//!   debug directory.
+//!   with why; an answer that could not be read is the only thing written
+//!   under the project's data: a dump in its debug directory, at most
+//!   [`MAX_DUMP_BYTES`] of it.
 
 pub mod facts;
 pub mod render;
@@ -34,7 +36,7 @@ use isonomic_audit_agent::parse::maturity::{MaturityAnswer, parse_maturity};
 use isonomic_audit_agent::prompt::PROMPT_VERSION;
 use isonomic_audit_agent::prompt::maturity::maturity_prompt;
 use isonomic_audit_core::registry::{
-    AgentProgress, AssessParams, CancelToken, InvestigateError, Investigator, TokenMeter,
+    AgentProgress, AssessParams, CancelToken, InvestigateError, Investigator, Spend, TokenMeter,
 };
 use isonomic_audit_core::{Store, StoreError};
 use isonomic_audit_scanner::tech::read_tech_json;
@@ -112,6 +114,8 @@ pub struct Pass {
     pub output_tokens: u64,
     pub cost_usd: Option<f64>,
     pub duration_ms: f64,
+    /// A cost limit was set and no reply reported a price.
+    pub cost_unenforced: bool,
 }
 
 pub struct MaturityOutcome {
@@ -145,10 +149,19 @@ fn spent(b: &Budgets) -> Option<String> {
     None
 }
 
+/// The most of an unreadable answer kept in the debug dump.
+pub const MAX_DUMP_BYTES: usize = 256 * 1024;
+
 fn keep_unreadable(store: &Store, project_id: &str, text: &str, why: &str) {
     let Ok(dir) = store.root().debug_dir(project_id) else { return };
     let path = dir.join(format!("maturity-{}.txt", store.clock().now_ms()));
-    let body = format!("{why}\n\n{text}");
+    let kept = isonomic_audit_agent::prompt::cut(text, MAX_DUMP_BYTES);
+    let more = if kept.len() < text.len() {
+        format!("\n\n(cut at {MAX_DUMP_BYTES} of {} bytes)\n", text.len())
+    } else {
+        String::new()
+    };
+    let body = format!("{why}\n\n{kept}{more}");
     let _ = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(path, body));
 }
 
@@ -181,6 +194,7 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
         output_tokens: 0,
         cost_usd: None,
         duration_ms: 0.0,
+        cost_unenforced: false,
     };
     let done = |facts, answer, pass| MaturityOutcome {
         facts,
@@ -206,6 +220,7 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
             f(a);
         }
     };
+    let spend = Spend::new();
     let fut = p.investigator.assess(AssessParams {
         project_root: root,
         prompt,
@@ -215,7 +230,9 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
         on_progress: &sink,
         tokens: TokenMeter::with_limit(p.budgets.max_tokens),
         max_cost_usd: p.budgets.max_cost_usd,
+        spend: spend.clone(),
     });
+    let started = std::time::Instant::now();
     let res = match p.budgets.max_duration {
         Some(d) => tokio::select! {
             r = fut => Ok(r),
@@ -226,6 +243,16 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
         },
         None => Ok(fut.await),
     };
+    // What the pass spent, however it ended.
+    let used = spend.totals();
+    pass.turns = used.turns;
+    pass.input_tokens = used.input_tokens;
+    pass.output_tokens = used.output_tokens;
+    pass.cost_usd = used.cost_usd;
+    pass.duration_ms = started.elapsed().as_millis() as f64;
+    if p.budgets.max_cost_usd.is_some() && used.turns > 0 && used.cost_usd.is_none() {
+        pass.cost_unenforced = true;
+    }
     let out = match res {
         Err(why) => {
             pass.status = PassStatus::Stopped(why);
@@ -247,14 +274,18 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
             return Ok(done(facts, None, pass));
         }
     };
+    // An investigator that does not add to the spend reports in its meta.
     let m = &out.meta;
-    pass.turns = m.num_turns.unwrap_or(0.0) as u64;
-    if let Some(u) = &m.usage {
-        pass.input_tokens = u.input_tokens.get() as u64;
-        pass.output_tokens = u.output_tokens.get() as u64;
+    if used.turns == 0 {
+        pass.turns = m.num_turns.unwrap_or(0.0) as u64;
+        if let Some(u) = &m.usage {
+            pass.input_tokens = u.input_tokens.get() as u64;
+            pass.output_tokens = u.output_tokens.get() as u64;
+        }
+        pass.cost_usd = m.cost_usd;
+        pass.duration_ms = m.duration_ms;
+        pass.cost_unenforced = p.budgets.max_cost_usd.is_some() && m.cost_usd.is_none();
     }
-    pass.cost_usd = m.cost_usd;
-    pass.duration_ms = m.duration_ms;
     pass.limit = out.limit.clone();
     match parse_maturity(&out.text) {
         Ok(answer) => {

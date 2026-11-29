@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The readiness report's text: the facts as the model pass is shown them,
-//! and the Markdown and JSON documents. Model-written text is kept on one
-//! line with `<` and `|` escaped.
+//! and the Markdown and JSON documents. In the Markdown every value that
+//! comes from the model, the store or the checkout (the answer's text,
+//! slugs, lens names, paths, entry-point lines, workflow names) goes
+//! through [`md`]: one line, with Markdown's and HTML's syntax characters
+//! backslash-escaped, so it reads as text and cannot open a fence, a link,
+//! an image, a heading, a list or a tag. The facts block at the end is a
+//! code fence longer than any backtick run inside it.
 
 use isonomic_audit_agent::parse::maturity::CategoryRating;
 use isonomic_audit_agent::prompt::maturity::{CATEGORIES, Category};
@@ -99,6 +104,9 @@ fn facts_with(f: &Facts, by_category: bool) -> String {
         "Checks the last scan ran: {}{more}\n",
         list_or_none(&checks.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     );
+    if f.direct_scan_only {
+        t += "Only a scan over named files is on record: its checks covered those files only\n";
+    }
     t += &format!("Lenses run (files): {}\n", counts(&f.lenses));
     t += "\nFindings by slug (total, standing):\n";
     for s in f.slugs.iter().take(MAX_SLUGS) {
@@ -134,9 +142,27 @@ fn facts_with(f: &Facts, by_category: bool) -> String {
     t
 }
 
-/// Model text, made safe for one Markdown line or table cell.
-fn safe(s: &str) -> String {
-    s.replace('<', "&lt;").replace('|', "\\|")
+/// The characters escaped anywhere in a value.
+const ESCAPED: &[char] =
+    &['\\', '`', '*', '_', '[', ']', '(', ')', '!', '#', '<', '>', '|', '~', '&', '{', '}'];
+
+/// `s` as inline Markdown text: on one line, every syntax character
+/// escaped, and a leading list or heading marker (`-`, `+`, `=`, `1.`,
+/// `1)`) escaped too, so the value starts no block.
+pub fn md(s: &str) -> String {
+    let one = s.split(['\n', '\r']).map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>();
+    let one = one.join(" ");
+    let mut out = String::with_capacity(one.len() + 8);
+    let digits = one.chars().take_while(char::is_ascii_digit).count();
+    for (i, c) in one.chars().enumerate() {
+        let lead = (i == 0 && matches!(c, '-' | '+' | '='))
+            || (i == digits && digits > 0 && matches!(c, '.' | ')'));
+        if lead || ESCAPED.contains(&c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn rated(o: &MaturityOutcome, c: Category) -> Option<&CategoryRating> {
@@ -156,16 +182,19 @@ fn pass_line(o: &MaturityOutcome) -> String {
     let mut line = format!(
         "Model pass: {} ({}; {} turn(s), {} input and {} output tokens{cost})",
         p.status.as_str(),
-        p.model,
+        md(&p.model),
         p.turns,
         p.input_tokens,
         p.output_tokens
     );
     if let Some(r) = p.status.reason() {
-        line += &format!(": {}", safe(r));
+        line += &format!(": {}", md(r));
     }
     if let Some(l) = &p.limit {
-        line += &format!(". The pass reached its {l} and gave its final answer early.");
+        line += &format!(". The pass reached its {} and gave its final answer early", md(l));
+    }
+    if p.cost_unenforced {
+        line += ". The model API reported no price, so the cost limit could not be enforced";
     }
     line
 }
@@ -174,14 +203,14 @@ fn pass_line(o: &MaturityOutcome) -> String {
 pub fn markdown(o: &MaturityOutcome, now: &str) -> String {
     let f = &o.facts;
     let date: String = now.chars().take(10).collect();
-    let mut m = format!("# Code maturity: {}\n\n", f.project_id);
+    let mut m = format!("# Code maturity: {}\n\n", md(&f.project_id));
     m += &format!(
         "Generated {date}. A readiness document for the external auditors, run by hand; it is not a gate. \
          The criteria are C6's code maturity framework, nine categories rated Missing (0) to Strong (4).\n\n"
     );
     m += &format!("{}.\n\n## Summary\n\n", pass_line(o));
     match o.answer.as_ref().filter(|a| !a.summary.is_empty()) {
-        Some(a) => m += &format!("{}\n\n", safe(&a.summary)),
+        Some(a) => m += &format!("{}\n\n", md(&a.summary)),
         None if o.pass.status.rated() => m += "The model pass gave no summary.\n\n",
         None => {
             m += "No ratings: the model pass did not give a usable answer. The facts below come from the store and the checkout only.\n\n"
@@ -198,7 +227,7 @@ pub fn markdown(o: &MaturityOutcome, now: &str) -> String {
                     c.title,
                     r.rating.title(),
                     r.rating.score(),
-                    safe(&note)
+                    md(&note)
                 );
             }
             None => m += &format!("| {} | Not rated | |\n", c.title),
@@ -217,12 +246,12 @@ pub fn markdown(o: &MaturityOutcome, now: &str) -> String {
             Some(r) => {
                 m += &format!(": {} ({}/4)\n\n", r.rating.title(), r.rating.score());
                 if !r.justification.is_empty() {
-                    m += &format!("{}\n\n", safe(&r.justification));
+                    m += &format!("{}\n\n", md(&r.justification));
                 }
                 for (head, items) in [("Evidence", &r.evidence), ("Gaps", &r.gaps)] {
                     if !items.is_empty() {
                         m += &format!("{head}:\n\n");
-                        items.iter().for_each(|x| m += &format!("- {}\n", safe(x)));
+                        items.iter().for_each(|x| m += &format!("- {}\n", md(x)));
                         m += "\n";
                     }
                 }
@@ -232,13 +261,13 @@ pub fn markdown(o: &MaturityOutcome, now: &str) -> String {
         let lines = category_facts(f, c.id);
         if !lines.is_empty() {
             m += "From the store and the checkout:\n\n";
-            lines.iter().for_each(|l| m += &format!("- {l}\n"));
+            lines.iter().for_each(|l| m += &format!("- {}\n", md(l)));
             m += "\n";
         }
     }
     if let Some(a) = o.answer.as_ref().filter(|a| !a.notes.is_empty()) {
         m += "## Notes on the model's answer\n\n";
-        a.notes.iter().for_each(|n| m += &format!("- {}\n", safe(n)));
+        a.notes.iter().for_each(|n| m += &format!("- {}\n", md(n)));
         m += "\n";
     }
     m += "## Facts from the store and the checkout\n\n";
@@ -247,8 +276,9 @@ pub fn markdown(o: &MaturityOutcome, now: &str) -> String {
     m
 }
 
+/// The facts block: a fence longer than any backtick run in it.
 fn fenced_facts(f: &Facts) -> String {
-    format!("```text\n{}```\n", facts_with(f, false).replace("```", "'''"))
+    isonomic_audit_agent::prompt::fenced(&facts_with(f, false), "text") + "\n"
 }
 
 fn rating_json(r: &CategoryRating) -> Value {
