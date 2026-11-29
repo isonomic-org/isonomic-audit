@@ -166,7 +166,8 @@ of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.
   Inuwa and Paweł Płatek, Trail of Bits), `audit-context-building`,
   `spec-to-code-compliance` and `differential-review` (Omar Inuwa, Trail
   of Bits), `dimensional-analysis` (Coriolan Pinhas and Benjamin
-  Samuels, Trail of Bits) and `variant-analysis` (Axel Mierczuk).
+  Samuels, Trail of Bits), `variant-analysis` (Axel Mierczuk) and
+  `code-maturity-assessor` (Omar Inuwa and Paweł Płatek, Trail of Bits).
 - Commit adapted from: `149d7b21f4067765b82e67029730b42d228ef4b4`
   (12 Nov 2026)
 - Licence: Creative Commons Attribution-ShareAlike 4.0 International
@@ -213,6 +214,12 @@ each one):
   `variant-analysis`'s skill and its root-cause, searching and triage
   references, as one follow-up pass after revalidation, with the named
   search products left out.
+- `crates/agent/prompts/lenses/c6/code-maturity.md`:
+  `code-maturity-assessor`'s skill and assessment criteria (Building
+  Secure Contracts code maturity evaluation v0.1.0): the rating scale and
+  rules and the nine categories, for one model pass behind `report
+  --maturity`, with its questions turned into documents to look for and
+  library names described instead.
 - `crates/agent/prompts/revalidate/rust-judges.md`: `rust-review`'s dedup
   judge and its false-positive and severity judge, mapped onto this tool's
   verdicts.

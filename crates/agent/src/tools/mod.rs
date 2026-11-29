@@ -27,6 +27,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use cap::{TRUNCATED, cap};
+pub use fs::AGENT_IGNORE;
 pub use git::hardened as hardened_git;
 
 /// Size limits for tool results. All are configuration (spec 5.4).

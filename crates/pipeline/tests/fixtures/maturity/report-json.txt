@@ -1,0 +1,263 @@
+{
+  "projectId": "test-proj",
+  "generatedAt": "2026-11-29T00:00:00.000Z",
+  "criteria": "C6 code maturity, nine categories, Missing (0) to Strong (4)",
+  "promptVersion": "r1-895e0bc6.isonomic-7",
+  "summary": "Ready for an audit once the gaps are written down.",
+  "overall": {
+    "score": 1.9,
+    "rated": 9
+  },
+  "categories": [
+    {
+      "rating": "moderate",
+      "score": 2,
+      "justification": "Rated moderate for arithmetic.",
+      "evidence": [
+        "src/Vault.sol:11: arithmetic"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "arithmetic",
+      "title": "Arithmetic",
+      "facts": [
+        "Findings by slug: sol-overflow-underflow (1, 1 standing)",
+        "Lenses run: sol-math-precision (1 file(s))"
+      ]
+    },
+    {
+      "rating": "weak",
+      "score": 1,
+      "justification": "Rated weak for auditing.",
+      "evidence": [
+        "src/Vault.sol:11: auditing"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "auditing",
+      "title": "Auditing",
+      "facts": []
+    },
+    {
+      "rating": "satisfactory",
+      "score": 3,
+      "justification": "Rated satisfactory for access-controls.",
+      "evidence": [
+        "src/Vault.sol:11: access-controls"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "access-controls",
+      "title": "Authentication / access controls",
+      "facts": [
+        "Findings by slug: sol-insufficient-access-control (1, 0 standing)",
+        "Lenses run: sol-access-control (1 file(s))",
+        "2 entry point(s) in 1 of 1 Solidity file(s) outside tests"
+      ]
+    },
+    {
+      "rating": "moderate",
+      "score": 2,
+      "justification": "Rated moderate for complexity.",
+      "evidence": [
+        "src/Vault.sol:11: complexity"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "complexity",
+      "title": "Complexity management",
+      "facts": [
+        "2 entry point(s) in 1 of 1 Solidity file(s) outside tests"
+      ]
+    },
+    {
+      "rating": "weak",
+      "score": 1,
+      "justification": "Rated weak for decentralization.",
+      "evidence": [
+        "src/Vault.sol:11: decentralization"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "decentralization",
+      "title": "Decentralization",
+      "facts": []
+    },
+    {
+      "rating": "weak",
+      "score": 1,
+      "justification": "Rated weak for documentation.",
+      "evidence": [
+        "src/Vault.sol:11: documentation"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "documentation",
+      "title": "Documentation",
+      "facts": [
+        "2 document(s): README.md, docs/spec.md"
+      ]
+    },
+    {
+      "rating": "moderate",
+      "score": 2,
+      "justification": "Rated moderate for transaction-ordering.",
+      "evidence": [
+        "src/Vault.sol:11: transaction-ordering"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "transaction-ordering",
+      "title": "Transaction ordering risks",
+      "facts": []
+    },
+    {
+      "rating": "satisfactory",
+      "score": 3,
+      "justification": "Rated satisfactory for low-level.",
+      "evidence": [
+        "src/Vault.sol:11: low-level"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "low-level",
+      "title": "Low-level manipulation",
+      "facts": []
+    },
+    {
+      "rating": "moderate",
+      "score": 2,
+      "justification": "Rated moderate for testing.",
+      "evidence": [
+        "src/Vault.sol:11: testing"
+      ],
+      "gaps": [
+        "No document says why"
+      ],
+      "id": "testing",
+      "title": "Testing and verification",
+      "facts": [
+        "1 test file(s): test/Vault.t.sol",
+        "1 fuzz test function(s), 1 invariant function(s)",
+        "CI workflows: .github/workflows/test.yml"
+      ]
+    }
+  ],
+  "notes": [],
+  "pass": {
+    "status": "rated",
+    "reason": null,
+    "model": "stub-model",
+    "limit": null,
+    "turns": 3,
+    "inputTokens": 1000,
+    "outputTokens": 200,
+    "costUsd": 0.0125,
+    "durationMs": 5.0
+  },
+  "facts": {
+    "tags": [
+      "solidity"
+    ],
+    "records": 2,
+    "investigated": 1,
+    "findings": 3,
+    "bySeverity": [
+      [
+        "CRITICAL",
+        1
+      ],
+      [
+        "HIGH",
+        1
+      ],
+      [
+        "MEDIUM",
+        1
+      ]
+    ],
+    "byStatus": [
+      [
+        "confirmed",
+        1
+      ],
+      [
+        "false-positive",
+        1
+      ],
+      [
+        "not-revalidated",
+        1
+      ]
+    ],
+    "slugs": [
+      {
+        "slug": "sol-insufficient-access-control",
+        "total": 1,
+        "standing": 0,
+        "category": "access-controls"
+      },
+      {
+        "slug": "sol-overflow-underflow",
+        "total": 1,
+        "standing": 1,
+        "category": "arithmetic"
+      },
+      {
+        "slug": "sol-reentrancy",
+        "total": 1,
+        "standing": 1,
+        "category": null
+      }
+    ],
+    "runs": {
+      "scan": 1,
+      "process": 0,
+      "revalidate": 0
+    },
+    "lastScan": "2026-01-01T00:00:00.000Z",
+    "checks": [
+      "sol",
+      "solidity-delegatecall"
+    ],
+    "lenses": [
+      [
+        "sol-access-control",
+        1
+      ],
+      [
+        "sol-math-precision",
+        1
+      ]
+    ],
+    "entryPoints": {
+      "total": 2,
+      "filesWith": 1,
+      "solFiles": 1,
+      "skipped": 0,
+      "listed": [
+        "src/Vault.sol:6: Vault.deposit() external payable",
+        "src/Vault.sol:10: Vault.withdraw(uint256 a) external"
+      ],
+      "error": null
+    },
+    "checkout": {
+      "found": true,
+      "testFiles": 1,
+      "fuzzFunctions": 1,
+      "invariantFunctions": 1,
+      "ciWorkflows": [
+        ".github/workflows/test.yml"
+      ],
+      "docs": 2
+    }
+  }
+}

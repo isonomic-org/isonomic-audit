@@ -1,0 +1,182 @@
+# Code maturity: test-proj
+
+Generated 2026-11-29. A readiness document for the external auditors, run by hand; it is not a gate. The criteria are C6's code maturity framework, nine categories rated Missing (0) to Strong (4).
+
+Model pass: rated (stub-model; 3 turn(s), 1000 input and 200 output tokens, $0.0125).
+
+## Summary
+
+Ready for an audit once the gaps are written down.
+
+## Scorecard
+
+| Category | Rating | Notes |
+|---|---|---|
+| Arithmetic | Moderate (2/4) | Rated moderate for arithmetic. |
+| Auditing | Weak (1/4) | Rated weak for auditing. |
+| Authentication / access controls | Satisfactory (3/4) | Rated satisfactory for access-controls. |
+| Complexity management | Moderate (2/4) | Rated moderate for complexity. |
+| Decentralization | Weak (1/4) | Rated weak for decentralization. |
+| Documentation | Weak (1/4) | Rated weak for documentation. |
+| Transaction ordering risks | Moderate (2/4) | Rated moderate for transaction-ordering. |
+| Low-level manipulation | Satisfactory (3/4) | Rated satisfactory for low-level. |
+| Testing and verification | Moderate (2/4) | Rated moderate for testing. |
+
+**Overall**: 1.9 / 4.0 (9 of 9 categories rated)
+
+## Categories
+
+### 1. Arithmetic: Moderate (2/4)
+
+Rated moderate for arithmetic.
+
+Evidence:
+
+- src/Vault.sol:11: arithmetic
+
+Gaps:
+
+- No document says why
+
+From the store and the checkout:
+
+- Findings by slug: sol-overflow-underflow \(1, 1 standing\)
+- Lenses run: sol-math-precision \(1 file\(s\)\)
+
+### 2. Auditing: Weak (1/4)
+
+Rated weak for auditing.
+
+Evidence:
+
+- src/Vault.sol:11: auditing
+
+Gaps:
+
+- No document says why
+
+### 3. Authentication / access controls: Satisfactory (3/4)
+
+Rated satisfactory for access-controls.
+
+Evidence:
+
+- src/Vault.sol:11: access-controls
+
+Gaps:
+
+- No document says why
+
+From the store and the checkout:
+
+- Findings by slug: sol-insufficient-access-control \(1, 0 standing\)
+- Lenses run: sol-access-control \(1 file\(s\)\)
+- 2 entry point\(s\) in 1 of 1 Solidity file\(s\) outside tests
+
+### 4. Complexity management: Moderate (2/4)
+
+Rated moderate for complexity.
+
+Evidence:
+
+- src/Vault.sol:11: complexity
+
+Gaps:
+
+- No document says why
+
+From the store and the checkout:
+
+- 2 entry point\(s\) in 1 of 1 Solidity file\(s\) outside tests
+
+### 5. Decentralization: Weak (1/4)
+
+Rated weak for decentralization.
+
+Evidence:
+
+- src/Vault.sol:11: decentralization
+
+Gaps:
+
+- No document says why
+
+### 6. Documentation: Weak (1/4)
+
+Rated weak for documentation.
+
+Evidence:
+
+- src/Vault.sol:11: documentation
+
+Gaps:
+
+- No document says why
+
+From the store and the checkout:
+
+- 2 document\(s\): README.md, docs/spec.md
+
+### 7. Transaction ordering risks: Moderate (2/4)
+
+Rated moderate for transaction-ordering.
+
+Evidence:
+
+- src/Vault.sol:11: transaction-ordering
+
+Gaps:
+
+- No document says why
+
+### 8. Low-level manipulation: Satisfactory (3/4)
+
+Rated satisfactory for low-level.
+
+Evidence:
+
+- src/Vault.sol:11: low-level
+
+Gaps:
+
+- No document says why
+
+### 9. Testing and verification: Moderate (2/4)
+
+Rated moderate for testing.
+
+Evidence:
+
+- src/Vault.sol:11: testing
+
+Gaps:
+
+- No document says why
+
+From the store and the checkout:
+
+- 1 test file\(s\): test/Vault.t.sol
+- 1 fuzz test function\(s\), 1 invariant function\(s\)
+- CI workflows: .github/workflows/test.yml
+
+## Facts from the store and the checkout
+
+```text
+Project: test-proj (tags: solidity)
+Files on record: 2; investigated: 1
+Findings: 3 (by severity: CRITICAL 1, HIGH 1, MEDIUM 1; by verdict: confirmed 1, false-positive 1, not-revalidated 1)
+Runs: 1 scan, 0 process, 0 revalidation; last scan 2026-01-01T00:00:00.000Z
+Checks the last scan ran: sol, solidity-delegatecall
+Lenses run (files): sol-access-control 1, sol-math-precision 1
+
+Findings by slug (total, standing):
+- sol-insufficient-access-control: 1, 0
+- sol-overflow-underflow: 1, 1
+- sol-reentrancy: 1, 1
+
+Entry points: 2 in 1 of 1 Solidity file(s) outside tests; 0 file(s) skipped
+src/Vault.sol:6: Vault.deposit() external payable
+src/Vault.sol:10: Vault.withdraw(uint256 a) external
+```
+
+Prompt version: r1-895e0bc6.isonomic-7

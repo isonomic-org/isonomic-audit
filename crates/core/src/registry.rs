@@ -281,6 +281,66 @@ pub struct ContextOutput {
     pub meta: BatchMeta,
 }
 
+/// What a pass has spent so far, kept up to date as each reply arrives,
+/// so a pass that is stopped or fails still reports what it used.
+#[derive(Clone, Debug, Default)]
+pub struct Spend(Arc<std::sync::Mutex<SpendTotals>>);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpendTotals {
+    pub turns: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    /// `None` until a reply reports a price.
+    pub cost_usd: Option<f64>,
+}
+
+impl Spend {
+    pub fn new() -> Self {
+        Spend::default()
+    }
+    /// One reply's use.
+    pub fn add(&self, input_tokens: u64, output_tokens: u64, cost_usd: Option<f64>) {
+        let mut t = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        t.turns += 1;
+        t.input_tokens += input_tokens;
+        t.output_tokens += output_tokens;
+        if let Some(c) = cost_usd {
+            *t.cost_usd.get_or_insert(0.0) += c;
+        }
+    }
+    pub fn totals(&self) -> SpendTotals {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// One whole-project assessment pass (`report --maturity`): the prompt,
+/// the investigator's read-only tools over the project, and the answer's
+/// text, under the token meter's limit and a cost limit.
+pub struct AssessParams<'a> {
+    pub project_root: PathBuf,
+    pub prompt: String,
+    pub config: Map<String, Value>,
+    pub cancel: CancelToken,
+    pub project_id: String,
+    pub on_progress: ProgressSink<'a>,
+    /// The pass's token count and limit; see [`TokenMeter`].
+    pub tokens: TokenMeter,
+    /// The pass asks for its answer once it has cost this much.
+    pub max_cost_usd: Option<f64>,
+    /// Every reply's use is added here as it arrives.
+    pub spend: Spend,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AssessOutput {
+    pub text: String,
+    pub meta: BatchMeta,
+    /// The limit that cut the tool turns short, if one did: the answer
+    /// came from the final-answer ask.
+    pub limit: Option<String>,
+}
+
 /// Why an investigator stopped. Quota errors stop the whole run cleanly.
 #[derive(Debug, thiserror::Error)]
 pub enum InvestigateError {
@@ -311,6 +371,14 @@ pub trait Investigator: Send + Sync {
         &self,
         _params: ContextParams<'_>,
     ) -> Result<Option<ContextOutput>, InvestigateError> {
+        Ok(None)
+    }
+    /// The whole-project assessment pass. `None`: this investigator has
+    /// none.
+    async fn assess(
+        &self,
+        _params: AssessParams<'_>,
+    ) -> Result<Option<AssessOutput>, InvestigateError> {
         Ok(None)
     }
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use isonomic_audit_core::registry::{
-    AgentProgress, CancelToken, InvestigateError, ProgressKind, ProgressSink, TokenMeter,
+    AgentProgress, CancelToken, InvestigateError, ProgressKind, ProgressSink, Spend, TokenMeter,
 };
 use isonomic_audit_model::protocol::{Block, Conversation, Role, ToolChoice, Turn};
 use isonomic_audit_model::{CallOptions, ModelClient, ModelError, Reply};
@@ -23,18 +23,24 @@ use crate::tools::{TOOL_NAMES, ToolBox};
 pub enum Exhausted {
     Turns,
     Tokens,
+    Cost,
     MalformedCalls,
 }
 
 impl Exhausted {
-    fn phrase(self) -> &'static str {
+    pub fn phrase(self) -> &'static str {
         match self {
             Exhausted::Turns => "turn limit",
             Exhausted::Tokens => "token budget",
+            Exhausted::Cost => "cost budget",
             Exhausted::MalformedCalls => "limit on malformed tool calls",
         }
     }
 }
+
+/// The warning, given once, when a cost limit is set and the API reports
+/// no price.
+pub const COST_UNKNOWN: &str = "The model API reports no price, so the cost limit cannot be enforced; the token and duration limits still apply";
 
 pub struct Session<'a> {
     client: &'a dyn ModelClient,
@@ -51,6 +57,14 @@ pub struct Session<'a> {
     pub api_ms: u64,
     /// The run-wide count every response is added to as it arrives.
     pub meter: TokenMeter,
+    /// The tool turns stop once the session has cost this much.
+    pub max_cost_usd: Option<f64>,
+    /// The limit that stopped the tool turns, if one did.
+    pub exhausted: Option<Exhausted>,
+    /// Where each reply's use is also added, when set.
+    pub spend: Option<Spend>,
+    /// The cost limit cannot be enforced: a reply came with no price.
+    cost_unknown_warned: bool,
 }
 
 fn map_err(e: ModelError) -> InvestigateError {
@@ -89,6 +103,10 @@ impl<'a> Session<'a> {
             cost_usd: None,
             api_ms: 0,
             meter: TokenMeter::new(),
+            max_cost_usd: None,
+            exhausted: None,
+            spend: None,
+            cost_unknown_warned: false,
         }
     }
 
@@ -113,6 +131,17 @@ impl<'a> Session<'a> {
         self.cached_tokens += reply.usage.cached_input_tokens.unwrap_or(0);
         if let Some(c) = reply.cost_usd {
             *self.cost_usd.get_or_insert(0.0) += c;
+        }
+        if let Some(s) = &self.spend {
+            s.add(
+                reply.usage.input_tokens.unwrap_or(0),
+                reply.usage.output_tokens.unwrap_or(0),
+                reply.cost_usd,
+            );
+        }
+        if self.max_cost_usd.is_some() && reply.cost_usd.is_none() && !self.cost_unknown_warned {
+            self.cost_unknown_warned = true;
+            self.emit(ProgressKind::Error, COST_UNKNOWN.to_owned(), None);
         }
         self.api_ms += reply.duration_ms;
         for t in reply.conversation.turns.iter().filter(|t| t.role == Role::Assistant) {
@@ -191,10 +220,13 @@ impl<'a> Session<'a> {
                 Some(Exhausted::Turns)
             } else if max_tokens.is_some_and(|m| self.tokens() >= m) || self.meter.exhausted() {
                 Some(Exhausted::Tokens)
+            } else if self.max_cost_usd.is_some_and(|m| self.cost_usd.unwrap_or(0.0) >= m) {
+                Some(Exhausted::Cost)
             } else {
                 None
             };
             if let Some(limit) = limit {
+                self.exhausted = Some(limit);
                 blocks.push(Block::text(fill(
                     FINAL_ANSWER_TEMPLATE,
                     &[("{{limit}}", limit.phrase())],
