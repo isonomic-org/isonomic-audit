@@ -186,10 +186,14 @@ profiles = ["lending", "dex"]   # names from crates/core/data/threat-profiles.js
   say what a project calls, not what it is), parameters and locals,
   tests and scripts (`.t.sol`, `.s.sol`, `test`, `tests`, `script`,
   `scripts`, `mocks`), the paths `sol_entry_points` leaves out, library
-  dependencies, and a file C1 cannot parse. At most 2,000 files in path
-  order, 2 MiB each and 16 MiB in all, through the root jail; parsing
-  runs in a process of its own (30 seconds, the lint memory limit), and
-  a failure detects nothing.
+  dependencies, and a file C1 cannot parse. At most 2,000 files read, in
+  path order (files left out or not read do not count), 2 MiB each and
+  16 MiB in all, through the root jail; parsing runs in a process of its
+  own (30 seconds, the lint memory limit). If the parser fails (stops,
+  times out, goes over a limit), the run adds no profiles and says so in
+  a run warning, so that a failure is not mistaken for no type matching.
+  Detection runs once per run, and only when a Solidity file is among the
+  files the run processes.
 - Signals (`crates/core/data/threat-profiles.json`): word sequences
   matched against the names split into words as config keys are
   (`HEALTH_FACTOR`, `healthFactor` and `getHealthFactor` all hold
@@ -203,6 +207,16 @@ profiles = ["lending", "dex"]   # names from crates/core/data/threat-profiles.js
   `burn`, or a staking pool with `stake` and `unstake`, is no bridge or
   liquid-staking protocol. Ranked by signals, then strong signals, then
   C5's order.
+- Detection goes by names, not by what the code means, so some contracts
+  get a profile that is close but not exact: a staking contract with a
+  withdrawal queue (`withdrawalQueue`, `requestWithdrawal`) gets
+  `liquid-staking` (an unbonding queue under another name does not), a
+  fee-on-transfer token that swaps and adds liquidity gets `dex`, a
+  contract inheriting the tokenised-vault standard (ERC-4626) and
+  declaring one more vault name (`deposit`, `totalAssets`) gets `vault`,
+  and a multisig with `propose` and `execute` gets `governance`. Where that is wrong,
+  `[sol] profiles` names the right types (`profiles = ["lending"]`), or
+  `profiles = []` turns them off; either replaces detection.
 - Placement: after the Solidity highlight and the L2 highlight, only
   with the Solidity one. The first block opens with C5's classification
   line ("Protocol classified as: **A** with **B** characteristics").

@@ -10,7 +10,8 @@ use std::path::Path;
 
 use isonomic_audit_core::profiles::known_profiles;
 use isonomic_audit_sol::declared::{
-    MAX_FILE_BYTES, MAX_FILES, Names, detect_profiles, in_scope, names, read_sources,
+    MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, Names, detect_profiles, in_scope, names,
+    read_sources,
 };
 
 /// One small contract per type, in C5's order.
@@ -73,7 +74,7 @@ fn detect(files: &[(&str, &str)]) -> Vec<String> {
         write(d.path(), rel, text);
     }
     let rels: Vec<&str> = files.iter().map(|(r, _)| *r).collect();
-    detect_profiles(d.path(), &rels, None)
+    detect_profiles(d.path(), &rels, None).unwrap()
 }
 
 #[test]
@@ -126,7 +127,10 @@ fn interfaces_tests_mocks_and_libraries_are_not_read() {
     let d = tempfile::tempdir().unwrap();
     write(d.path(), "foundry.toml", "");
     write(d.path(), "lib/dep/src/Pool.sol", lending);
-    assert!(detect_profiles(d.path(), &["lib/dep/src/Pool.sol"], None).is_empty(), "a library");
+    assert!(
+        detect_profiles(d.path(), &["lib/dep/src/Pool.sol"], None).unwrap().is_empty(),
+        "a library"
+    );
 }
 
 #[test]
@@ -173,7 +177,7 @@ fn a_link_out_of_the_root_is_not_read() {
     fs::create_dir_all(repo.join("src")).unwrap();
     std::os::unix::fs::symlink(outside.join("Pool.sol"), repo.join("src/Pool.sol")).unwrap();
     assert!(read_sources(&repo, &["src/Pool.sol"]).is_empty());
-    assert!(detect_profiles(&repo, &["src/Pool.sol"], None).is_empty());
+    assert!(detect_profiles(&repo, &["src/Pool.sol"], None).unwrap().is_empty());
 }
 
 #[test]
@@ -190,7 +194,93 @@ fn reads_are_capped() {
     files.push("src/z.sol".into());
     write(d.path(), "src/z.sol", TYPES[0].1);
     assert_eq!(read_sources(d.path(), &files).len(), MAX_FILES);
-    assert!(detect_profiles(d.path(), &files, None).is_empty());
+    assert!(detect_profiles(d.path(), &files, None).unwrap().is_empty());
     files.remove(0);
-    assert_eq!(detect_profiles(d.path(), &files, None), ["lending"]);
+    assert_eq!(detect_profiles(d.path(), &files, None).unwrap(), ["lending"]);
+}
+
+#[test]
+fn library_files_do_not_use_up_the_file_cap() {
+    // Sorted, `lib/...` comes before `src/...`; files never read must not
+    // count towards the cap.
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "foundry.toml", "");
+    let mut files: Vec<String> =
+        (0..=MAX_FILES).map(|i| format!("lib/dep/src/D{i:04}.sol")).collect();
+    for f in &files {
+        write(d.path(), f, "contract D {}\n");
+    }
+    files.push("src/Gov.sol".into());
+    write(d.path(), "src/Gov.sol", TYPES[7].1);
+    let read = read_sources(d.path(), &files);
+    assert_eq!(read.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(), ["src/Gov.sol"]);
+    assert_eq!(detect_profiles(d.path(), &files, None).unwrap(), ["governance"]);
+    // Out-of-scope files ahead of it do not count either.
+    let tests: Vec<String> = (0..=MAX_FILES).map(|i| format!("src/a{i:04}.t.sol")).collect();
+    let mut both = tests.clone();
+    both.push("src/Gov.sol".into());
+    assert_eq!(read_sources(d.path(), &both).len(), 1);
+}
+
+#[test]
+fn the_byte_cap_stops_reading() {
+    let d = tempfile::tempdir().unwrap();
+    let pad = |n: usize| format!("// {}\n", "x".repeat(n));
+    let each = MAX_FILE_BYTES as usize - 1024;
+    let mut files = Vec::new();
+    for i in 0..MAX_TOTAL_BYTES / each {
+        let rel = format!("src/a{i:02}.sol");
+        write(d.path(), &rel, &pad(each));
+        files.push(rel);
+    }
+    let room = MAX_TOTAL_BYTES - (MAX_TOTAL_BYTES / each) * (each + 4);
+    write(d.path(), "src/z.sol", &format!("{}{}", TYPES[0].1, pad(room)));
+    files.push("src/z.sol".into());
+    assert_eq!(read_sources(d.path(), &files).len(), files.len() - 1, "past the byte cap");
+    assert!(detect_profiles(d.path(), &files, None).unwrap().is_empty());
+    files.remove(0);
+    assert_eq!(detect_profiles(d.path(), &files, None).unwrap(), ["lending"]);
+}
+
+#[test]
+fn a_parser_that_cannot_run_is_an_error() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "src/Pool.sol", TYPES[0].1);
+    let missing = d.path().join("no-such-executable");
+    let got = detect_profiles(d.path(), &["src/Pool.sol"], Some(&missing));
+    assert!(got.is_err(), "{got:?}");
+}
+
+/// The near misses `docs/solidity.md` names, as it names them.
+#[test]
+fn documented_near_misses() {
+    let cases = [
+        (
+            "contract Staking {\n  uint256[] withdrawalQueue;\n  function stake() external {}\n}\n",
+            vec!["liquid-staking"],
+        ),
+        (
+            "contract Staking {\n  uint256[] unbondingQueue;\n  function stake() external {}\n}\n",
+            vec![],
+        ),
+        (
+            "contract Tax {\n  function swapBack() internal {}\n  function addLiquidityEth() \
+             internal {}\n  function transfer(address to, uint256 a) external {}\n}\n",
+            vec!["dex"],
+        ),
+        (
+            "abstract contract ERC4626 {}\ncontract V is ERC4626 {\n  function deposit() external \
+             {}\n}\n",
+            vec!["vault"],
+        ),
+        ("abstract contract ERC4626 {}\ncontract V is ERC4626 {}\n", vec![]),
+        (
+            "contract Safe {\n  function propose(bytes calldata d) external {}\n  function \
+             execute(uint256 id) external {}\n}\n",
+            vec!["governance"],
+        ),
+    ];
+    for (text, want) in cases {
+        assert_eq!(detect(&[("src/C.sol", text)]), want, "{text}");
+    }
 }

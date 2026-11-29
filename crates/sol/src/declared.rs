@@ -6,7 +6,8 @@
 //! profiles"); `isonomic_audit_core::profiles` scores them.
 //!
 //! Read: the run's Solidity files in path order, at most [`MAX_FILES`]
-//! and [`MAX_TOTAL_BYTES`] in all, each a regular file that with its
+//! read (files left out below, or not read, do not count) and
+//! [`MAX_TOTAL_BYTES`] in all, each a regular file that with its
 //! symbolic links followed is under the root, at most [`MAX_FILE_BYTES`].
 //! Left out: tests and scripts (`.t.sol`, `.s.sol`, a `test`, `tests`,
 //! `script`, `scripts` or `mocks` directory), the paths C5's entry-point
@@ -146,7 +147,10 @@ pub fn read_sources<S: AsRef<str>>(root: &Path, sol_files: &[S]) -> Vec<Source> 
     let Ok(jail) = root.canonicalize() else { return vec![] };
     let mut library: HashMap<&Path, bool> = HashMap::new();
     let (mut out, mut bytes) = (Vec::new(), 0usize);
-    for rel in files.into_iter().take(MAX_FILES) {
+    for rel in files {
+        if out.len() >= MAX_FILES {
+            break;
+        }
         let parent = Path::new(rel).parent().unwrap_or(Path::new(""));
         // Every file of a directory belongs to the same project.
         let lib = *library
@@ -167,7 +171,7 @@ pub fn read_sources<S: AsRef<str>>(root: &Path, sol_files: &[S]) -> Vec<Source> 
 
 fn read(jail: &Path, path: &Path) -> Option<String> {
     let path = path.canonicalize().ok()?;
-    if !path.starts_with(jail) || !path.is_file() {
+    if !path.starts_with(jail) {
         return None;
     }
     String::from_utf8(crate::run::read_capped(&path, MAX_FILE_BYTES).ok()?).ok()
@@ -185,18 +189,17 @@ pub fn declared(files: &[Option<Names>]) -> Declared {
 }
 
 /// C5's protocol types for the run's Solidity files, ranked: empty when
-/// none is detected or the parser fails.
+/// none is detected, `Err` when the parser failed (stopped, timed out,
+/// went over its memory or output limit, or answered unreadably), so the
+/// caller can say detection did not happen.
 pub fn detect_profiles<S: AsRef<str>>(
     root: &Path,
     sol_files: &[S],
     executable: Option<&Path>,
-) -> Vec<String> {
+) -> Result<Vec<String>, String> {
     let sources = read_sources(root, sol_files);
     if sources.is_empty() {
-        return vec![];
+        return Ok(vec![]);
     }
-    match request(executable, &sources) {
-        Ok(files) => detect(&declared(&files)),
-        Err(_) => vec![],
-    }
+    request(executable, &sources).map(|files| detect(&declared(&files)))
 }

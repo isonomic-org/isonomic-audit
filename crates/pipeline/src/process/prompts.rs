@@ -32,8 +32,8 @@ pub(crate) struct Prompts {
     pub(super) threat_profiles: Vec<String>,
 }
 
-/// The run's Solidity files, root-relative.
-fn sol_files(all: &[FileRecord]) -> Vec<String> {
+/// The records' Solidity files, root-relative.
+pub(super) fn sol_files(all: &[FileRecord]) -> Vec<String> {
     all.iter()
         .filter(|r| language_for_file(&r.file_path) == Some("solidity"))
         .map(|r| r.file_path.clone())
@@ -44,14 +44,22 @@ impl Prompts {
     /// The chains (`[sol] chains`, else the `foundry.toml` files of the
     /// records' Solidity projects, `isonomic_audit_sol::chains`) and the
     /// protocol types (`[sol] profiles`, else detected from the records'
-    /// Solidity, `isonomic_audit_sol::declared`), once per run. Neither is
-    /// looked for with a custom template, which carries no highlights.
-    pub(super) async fn load_stack(&mut self, p: &ProcessParams, root: &Path, all: &[FileRecord]) {
-        let files = sol_files(all);
-        let custom = self.custom.is_some();
+    /// Solidity, `isonomic_audit_sol::declared`), once per run, over
+    /// `files`, the Solidity files of all the run's records. Neither is
+    /// looked for with a custom template, which carries no highlights, or
+    /// when no claimed file is Solidity (`has_sol`), since only Solidity
+    /// batches carry them. Returns a run warning when detection failed.
+    pub(super) async fn load_stack(
+        &mut self,
+        p: &ProcessParams,
+        root: &Path,
+        files: Vec<String>,
+        has_sol: bool,
+    ) -> Option<String> {
+        let skip = self.custom.is_some() || !has_sol || files.is_empty();
         self.l2_chains = match &p.l2_chains {
             Some(chains) => chains.clone(),
-            None if custom || files.is_empty() => vec![],
+            None if skip => vec![],
             None => {
                 let (root, files) = (root.to_owned(), files.clone());
                 tokio::task::spawn_blocking(move || foundry_chains(&root, &files))
@@ -59,18 +67,30 @@ impl Prompts {
                     .unwrap_or_default()
             }
         };
-        self.threat_profiles = match &p.threat_profiles {
-            Some(names) => names.clone(),
-            None if custom || files.is_empty() => vec![],
+        let detected = match &p.threat_profiles {
+            Some(names) => Ok(names.clone()),
+            None if skip => Ok(vec![]),
             None => {
                 let (root, worker) = (root.to_owned(), p.sol_worker.clone());
                 tokio::task::spawn_blocking(move || {
                     detect_profiles(&root, &files, worker.as_deref())
                 })
                 .await
-                .unwrap_or_default()
+                .unwrap_or_else(|e| Err(e.to_string()))
             }
         };
+        match detected {
+            Ok(names) => {
+                self.threat_profiles = names;
+                None
+            }
+            Err(e) => {
+                self.threat_profiles = vec![];
+                Some(format!(
+                    "[isonomic-audit] process: threat-profile detection failed ({e}); no                      profiles were added; `[sol] profiles` names them instead"
+                ))
+            }
+        }
     }
 
     /// The prompt for `batch`. `config` (the pass's `modelConfig`) records

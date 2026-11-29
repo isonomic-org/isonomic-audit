@@ -144,3 +144,38 @@ async fn lens_passes_record_them_too() {
     assert!(lens[0].prompt_template.contains(HEADING));
     assert_eq!(lens[0].config.get("threatProfiles"), Some(&json!(["lending"])));
 }
+
+#[tokio::test]
+async fn a_failed_detection_is_a_run_warning() {
+    let fx = fixture(POOL);
+    let stub = Arc::new(StubInvestigator::new());
+    let mut p = params(&fx, &stub, None);
+    p.sol_worker = Some(fx.root().join("no-such-executable"));
+    let out = process(p).await.unwrap();
+    assert!(
+        out.warnings.iter().any(|w| w.contains("threat-profile detection failed")),
+        "{:?}",
+        out.warnings
+    );
+    for (file, prompt, recorded) in calls(&stub) {
+        assert!(!prompt.contains(HEADING) && recorded.is_none(), "{file}");
+    }
+    // Nothing matched is not a failure.
+    let fx = fixture("contract Sale {}\n");
+    let out = process(params(&fx, &Arc::new(StubInvestigator::new()), None)).await.unwrap();
+    assert!(out.warnings.iter().all(|w| !w.contains("threat-profile")), "{:?}", out.warnings);
+}
+
+#[tokio::test]
+async fn no_detection_without_a_solidity_file_to_process() {
+    // Only the TypeScript file is selected: the worker, which cannot
+    // start, is never asked, so no warning.
+    let fx = fixture(POOL);
+    let stub = Arc::new(StubInvestigator::new());
+    let mut p = params(&fx, &stub, None);
+    p.sol_worker = Some(fx.root().join("no-such-executable"));
+    p.file_paths = Some(vec!["src/app.ts".into()]);
+    let out = process(p).await.unwrap();
+    assert!(out.warnings.iter().all(|w| !w.contains("threat-profile")), "{:?}", out.warnings);
+    assert_eq!(calls(&stub).len(), 1);
+}

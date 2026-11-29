@@ -197,6 +197,24 @@ mod tests {
     }
 
     #[test]
+    fn ties_go_to_more_strong_signals_then_c5_order() {
+        // Two signals each: lending's one strong, the DEX's two.
+        let mut d = Declared::default();
+        d.function("borrow");
+        d.name("interestRate");
+        d.function("swap");
+        d.function("addLiquidity");
+        assert_eq!(detect(&d), ["dex", "lending"]);
+        // Equal on both: C5's order.
+        let mut e = Declared::default();
+        e.function("borrow");
+        e.function("repay");
+        e.function("swap");
+        e.function("addLiquidity");
+        assert_eq!(detect(&e), ["lending", "dex"]);
+    }
+
+    #[test]
     fn config_names_are_checked() {
         let all: Vec<String> = known_profiles().iter().map(|p| p.name.clone()).collect();
         assert!(check_profiles(&all).is_ok() && check_profiles(&[]).is_ok());

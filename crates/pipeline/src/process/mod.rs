@@ -363,7 +363,7 @@ async fn run_body(
 ) -> Result<ProcessOutcome, ProcessError> {
     let agent_type = p.investigator.agent_type().to_owned();
     let all = store.load_all_file_records(&p.project_id)?;
-    prompts.load_stack(p, root, &all).await;
+    let sol_files = prompts::sol_files(&all);
     let claimable = |r: &FileRecord, id: &str| store.is_claimable(r, id);
     let (selected, missing) = select_work(
         all,
@@ -418,6 +418,8 @@ async fn run_body(
         return done_empty("Nothing to claim — another run owned every candidate file.");
     }
 
+    let has_sol = !prompts::sol_files(&claimed).is_empty();
+    warnings.extend(prompts.load_stack(p, root, sol_files, has_sol).await);
     let batches = batch_candidates(claimed, p.batch_size.unwrap_or(DEFAULT_BATCH_SIZE));
     let concurrency = p.concurrency.unwrap_or_else(default_concurrency).max(1);
     let mut outcome =
