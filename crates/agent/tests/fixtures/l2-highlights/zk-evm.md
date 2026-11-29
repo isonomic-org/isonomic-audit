@@ -13,7 +13,7 @@
 - Feeds, token and protocol addresses, token `decimals`, a pair's `token0`/`token1` order and a token's behaviour (return values, upgradeability, hooks) can differ per chain — check each hardcoded one against every deployed chain
 - Opcodes and globals can behave differently from L1 (`block.coinbase`, `block.difficulty`/`prevrandao`, `block.basefee`, `blockhash`) and precompiles sit at chain-specific addresses — check each one the code relies on
 - Solidity >= 0.8.20 emits `PUSH0` unless the EVM version is pinned lower — confirm the chain supports it, or deployment and calls fail
-- An L1 contract's address arrives aliased (L1 address plus an offset) on rollups that alias; an EOA's does not, and some message services do not alias at all — sender checks must undo the alias where there is one; `tx.origin == msg.sender` proves no EOA
+- An L1 contract's address arrives aliased (L1 address plus an offset) on rollups that alias; an EOA's does not, and some message services do not alias — sender checks must undo any alias; `tx.origin == msg.sender` does not prove the sender is an EOA
 - Cross-chain message handlers must check both the bridge or messenger contract and the original sender on the other chain, and cope with replay, reordering and failed or late delivery
 - Cheap gas makes spam, dust griefing, filling bounded arrays, loop DoS and many-transaction attacks economical — re-weigh attacks that would be too costly on L1
 - zkEVM rollups: `CREATE`/`CREATE2` address derivation, `CALL`/`STATICCALL`/`DELEGATECALL` and memory and calldata opcodes differ from the EVM — check deployers, precomputed addresses, proxies and assembly against its rules

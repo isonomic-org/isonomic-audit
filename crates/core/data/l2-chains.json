@@ -2,6 +2,7 @@
   "chains": [
     {
       "name": "ethereum",
+      "keyExamples": ["mainnet", "sepolia"],
       "l2": false,
       "family": null,
       "aliases": ["ethereum", "mainnet", "sepolia", "holesky"],
@@ -9,6 +10,7 @@
     },
     {
       "name": "base",
+      "keyExamples": ["baseSepolia", "base_mainnet", "BASE"],
       "l2": true,
       "family": "deposit-predeploy",
       "aliases": ["base"],
@@ -16,6 +18,7 @@
     },
     {
       "name": "optimism",
+      "keyExamples": ["opMainnet", "OPMainnet", "op_sepolia", "optimismSepolia"],
       "l2": true,
       "family": "deposit-predeploy",
       "aliases": ["optimism", "op-mainnet", "op-sepolia"],
@@ -23,6 +26,7 @@
     },
     {
       "name": "arbitrum",
+      "keyExamples": ["arbitrumSepolia", "arbitrum_one", "arb1"],
       "l2": true,
       "family": "l1-block-number",
       "aliases": ["arbitrum", "arb", "arb1"],
@@ -30,13 +34,15 @@
     },
     {
       "name": "zksync",
+      "keyExamples": ["zkSync", "zkSyncSepolia", "ZKSync", "zksync_era"],
       "l2": true,
       "family": "zk-evm",
-      "aliases": ["zksync"],
+      "aliases": ["zksync", "zk-sync"],
       "chainIds": [324, 300]
     },
     {
       "name": "linea",
+      "keyExamples": ["lineaSepolia"],
       "l2": true,
       "family": null,
       "aliases": ["linea"],

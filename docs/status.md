@@ -23,12 +23,13 @@ Newest first.
 - `PROMPT_VERSION` is `r1-895e0bc6.isonomic-7`.
 - Tests: `crates/core/src/chains.rs`, `crates/core/src/config.rs`,
   `crates/sol/src/chains.rs` (foundry.toml keys, profiles, camelCase,
-  nested projects, libraries, jail, caps), `crates/agent/tests/l2_highlight.rs` (selection,
-  scoping, size cap and fallback, data against the catalogue, snapshots
-  in `tests/fixtures/l2-highlights/`), `crates/pipeline/tests/l2_chains.rs`
+  nested projects, libraries, jail, caps),
+  `crates/agent/tests/l2_highlight.rs` (selection, scoping, size cap
+  and fallback, data against the catalogue, snapshots in
+  `tests/fixtures/l2-highlights/`), `crates/pipeline/tests/l2_chains.rs`
   (config, `foundry.toml`, precedence, none, `l2Chains` only where the
-  notes went), and the CLI from `audit.toml` to the prompt, standard and
-  direct mode.
+  notes went, lens passes included), and the CLI from `audit.toml` to
+  the prompt, standard and direct mode.
 
 ## 2026-11-29: Variant analysis after revalidation (issue #43)
 

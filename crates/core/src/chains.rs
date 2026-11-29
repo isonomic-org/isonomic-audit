@@ -29,6 +29,10 @@ pub struct Chain {
     pub aliases: Vec<String>,
     /// Its networks' chain IDs, test networks included.
     pub chain_ids: Vec<u64>,
+    /// Config keys as toolchain configs write them, each of which must
+    /// name this chain alone (checked by the tests).
+    #[serde(default)]
+    pub key_examples: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -54,9 +58,10 @@ pub fn chain(name: &str) -> Option<&'static Chain> {
 }
 
 /// The chains a config key names. The key is split into lower-case words
-/// at every character that is not a letter or digit and where a lower-case
-/// letter or digit meets an upper-case one (`<alias>Testnet`), and a chain
-/// matches when its alias's words (`-`-joined in the table) appear in a
+/// at every character that is not a letter or digit, where a lower-case
+/// letter or digit meets an upper-case one (`<alias>Testnet`), and before
+/// the last capital of an upper-case run (`ABCDef` is `abc`, `def`). A
+/// chain matches when its alias's words (`-`-joined in the table) appear in a
 /// row (`<alias>_testnet`, `<alias>-one`); in table order. Any word that is
 /// an alias counts, whatever else the key says. When an L2 matches, an L1
 /// whose alias also matched (a test network's name) is dropped.
@@ -74,18 +79,23 @@ pub fn chains_for_key(key: &str) -> Vec<&'static str> {
 
 /// A key's lower-case words, split as [`chains_for_key`] says.
 fn words(key: &str) -> Vec<String> {
+    let chars: Vec<char> = key.chars().collect();
     let mut out = vec![String::new()];
-    let mut prev_lower = false;
-    for c in key.chars() {
+    for (i, &c) in chars.iter().enumerate() {
         if !c.is_ascii_alphanumeric() {
             out.push(String::new());
-            prev_lower = false;
             continue;
         }
-        if c.is_ascii_uppercase() && prev_lower {
+        let prev = i.checked_sub(1).map(|j| chars[j]);
+        let next = chars.get(i + 1).copied();
+        let after_lower = prev.is_some_and(|p| p.is_ascii_lowercase() || p.is_ascii_digit());
+        // The last capital of an upper-case run starts the next word
+        // (`OPMainnet` is `op`, `mainnet`).
+        let run_ends = prev.is_some_and(|p| p.is_ascii_uppercase())
+            && next.is_some_and(|n| n.is_ascii_lowercase());
+        if c.is_ascii_uppercase() && (after_lower || run_ends) {
             out.push(String::new());
         }
-        prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
         out.last_mut().expect("one word").push(c.to_ascii_lowercase());
     }
     out.retain(|w| !w.is_empty());
@@ -170,6 +180,18 @@ mod tests {
     }
 
     #[test]
+    fn key_examples_name_their_chain() {
+        let mut n = 0;
+        for c in known_chains() {
+            for k in &c.key_examples {
+                assert_eq!(chains_for_key(k), [&c.name], "{k}");
+                n += 1;
+            }
+        }
+        assert!(n >= known_chains().len(), "examples for the chains");
+    }
+
+    #[test]
     fn families_follow_the_names() {
         let l1: Vec<&str> =
             known_chains().iter().filter(|c| !c.l2).map(|c| c.name.as_str()).collect();
@@ -196,6 +218,30 @@ mod tests {
         assert_eq!(chains_for_key(&camel), [&l2.name], "{camel}");
         assert_eq!(words("aB_c-dEf9G"), ["a", "b", "c", "d", "ef9", "g"]);
         assert_eq!(words("ABC"), ["abc"]);
+        assert_eq!(words("OPMainnet"), ["op", "mainnet"]);
+        assert_eq!(words("xABCDef1"), ["x", "abc", "def1"]);
+        // Every two-word alias is found in camelCase, alone and before a
+        // test network's name (`<a><B>`, `<a><B><Testnet>`).
+        for c in known_chains() {
+            for a in c.aliases.iter().filter(|a| a.contains('-')) {
+                let camel: String = a
+                    .split('-')
+                    .enumerate()
+                    .map(|(i, w)| if i == 0 { w.to_owned() } else { capital(w) })
+                    .collect();
+                assert_eq!(chains_for_key(&camel), [&c.name], "{camel}");
+                for l1_word in &l1.aliases[1..] {
+                    let net = format!("{camel}{}", capital(l1_word));
+                    assert_eq!(chains_for_key(&net), [&c.name], "{net}");
+                }
+                let upper = format!(
+                    "{}{}",
+                    a.split('-').next().unwrap().to_uppercase(),
+                    a.split('-').skip(1).map(capital).collect::<String>()
+                );
+                assert_eq!(chains_for_key(&upper), [&c.name], "{upper}");
+            }
+        }
         // A word inside a longer one does not count.
         assert!(chains_for_key(&format!("{}x", l2.aliases[0])).is_empty());
         // A two-word alias needs both words, in a row.

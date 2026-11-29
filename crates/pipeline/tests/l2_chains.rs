@@ -135,3 +135,26 @@ async fn nothing_without_an_l2() {
         }
     }
 }
+
+#[tokio::test]
+async fn lens_passes_record_the_chains_too() {
+    use isonomic_audit_agent::prompt::builtin_lenses;
+    use isonomic_audit_core::config::LensScope;
+    let fx = fixture("");
+    let stub = Arc::new(StubInvestigator::new());
+    let chains = vec![l2().name.clone()];
+    let mut p = params(&fx, &stub, Some(chains.clone()));
+    p.lenses = LensScope::All;
+    p.lens_catalog =
+        builtin_lenses().iter().filter(|l| l.name == "sol-units-decimals").cloned().collect();
+    process(p).await.unwrap();
+    let want = Value::Array(chains.into_iter().map(Value::String).collect());
+    let calls = stub.investigate_calls.lock().unwrap();
+    let lens: Vec<_> = calls.iter().filter(|c| c.config.contains_key("lens")).collect();
+    assert_eq!(lens.len(), 1, "one lens pass over the Solidity file");
+    assert!(lens[0].prompt_template.contains(HEADING));
+    assert_eq!(lens[0].config.get("l2Chains"), Some(&want));
+    let history = fx.read("src/Sale.sol").analysis_history;
+    let lensed = history.iter().find(|h| h.model_config.contains_key("lens")).unwrap();
+    assert_eq!(lensed.model_config.get("l2Chains"), Some(&want));
+}

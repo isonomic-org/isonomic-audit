@@ -126,6 +126,9 @@ chains = ["<name>", ...]   # names from crates/core/data/l2-chains.json
   for other things; such a chain's short form is listed only with a
   network word after it (`<short>_mainnet`). When an L2 matches, an L1
   whose alias also matched (its test network's name) is dropped.
+  Keys split before the last capital of an upper-case run too
+  (`ABCDef` is `abc`, `def`). The table lists example keys per chain
+  (`keyExamples`), and a test checks that each names its chain alone.
 - An unknown name in `[sol] chains` is a config error that lists the
   known ones, so a typo does not drop the notes silently. An L2 the
   table does not list is written `l2` in `[sol] chains` and gets the
@@ -139,8 +142,8 @@ chains = ["<name>", ...]   # names from crates/core/data/l2-chains.json
   falling back to R1's one-line list of titles past it; on its own it is
   at most 3,600 units, so a Solidity batch never falls back because of it.
 - Each analysis whose prompt carried the L2 highlight records the
-  chains in its `modelConfig` as `l2Chains`; the others do not. The variant pass after revalidation does
-  not get the highlight.
+  chains in its `modelConfig` as `l2Chains`; the others do not. The
+  variant pass after revalidation does not get the highlight.
 - Data: the chain table with aliases, chain IDs and families in
   `crates/core/data/l2-chains.json`, the only place chain names are
   kept; the bullets in `crates/agent/prompts/highlights/c9.json`, written

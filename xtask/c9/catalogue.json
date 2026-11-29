@@ -66,7 +66,7 @@
     "1eaafee909ba945ada102bc45f89814ba3e823e5dff2df26291a99159cda8f7a",
     "7c15e13ce60d2c511f4bc8190d8c971d5905b392f39f336baada6391ac9f10ed"
    ],
-   "text": "An L1 contract's address arrives aliased (L1 address plus an offset) on rollups that alias; an EOA's does not, and some message services do not alias at all — sender checks must undo the alias where there is one; `tx.origin == msg.sender` proves no EOA"
+   "text": "An L1 contract's address arrives aliased (L1 address plus an offset) on rollups that alias; an EOA's does not, and some message services do not alias — sender checks must undo any alias; `tx.origin == msg.sender` does not prove the sender is an EOA"
   },
   {
    "family": "common",
