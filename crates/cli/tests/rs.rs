@@ -123,7 +123,8 @@ fn a_worker_whose_scan_is_gone_ends() {
     use std::time::{Duration, Instant};
 
     // A parent that starts a worker and is then killed. The worker waits
-    // on a request that never comes: its input stays open here.
+    // on a request that never comes: its input is held open here to the
+    // end of the test, since waiting on the parent would close it.
     let worker = env!("CARGO_BIN_EXE_isonomic-audit");
     let mut parent = std::process::Command::new("/bin/sh")
         // An asynchronous command's input is `/dev/null` before its own
@@ -143,6 +144,7 @@ fn a_worker_whose_scan_is_gone_ends() {
     };
     std::thread::sleep(Duration::from_millis(300));
     assert!(running(), "the worker waits for its request");
+    let _input = parent.stdin.take();
     parent.kill().unwrap();
     parent.wait().unwrap();
     let killed = Instant::now();
