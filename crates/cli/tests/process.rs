@@ -78,6 +78,7 @@ async fn process_against_the_fake_server() {
     assert_eq!(code, 0, "{s}");
     assert!(s.contains("Processing complete."), "{s}");
     assert!(s.contains("Findings: 1"), "{s}");
+    assert!(s.contains("Lenses: all"), "a full run defaults to all lenses: {s}");
     assert!(s.contains("tool: read_file: src/a.ts"), "{s}");
     assert_eq!(server.remaining(), 0);
 
@@ -134,4 +135,13 @@ fn rejects_bad_flags_before_any_model_call() {
     let (code, s) = run(bin(&repo).args(["process", "--max-duration", "soon"]));
     assert_ne!(code, 0);
     assert!(s.contains("--max-duration"), "{s}");
+    let (code, s) = run(bin(&repo).args(["process", "--lenses", "some"]));
+    assert_ne!(code, 0);
+    assert!(s.contains("--lenses must be one of none, changed, all"), "{s}");
+    let cfg = repo.join(".isonomic-audit/audit.toml");
+    let text = fs::read_to_string(&cfg).unwrap();
+    fs::write(&cfg, format!("{text}\n[process]\nlenses = \"every\"\n")).unwrap();
+    let (code, s) = run(bin(&repo).arg("process"));
+    assert_ne!(code, 0);
+    assert!(s.contains("lenses"), "an unknown [process] lenses value is refused: {s}");
 }

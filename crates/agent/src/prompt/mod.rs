@@ -7,6 +7,7 @@
 
 mod data;
 mod language;
+mod lens;
 mod revalidate;
 
 use std::collections::HashSet;
@@ -20,6 +21,7 @@ pub use data::{
     WRAPPER_DIFFERENCES, highlight_for_tag, note_for_slug, slug_note_count,
 };
 pub use language::{language_for_file, languages_for_batch};
+pub use lens::{Lens, LensEntry, builtin_lenses, lens_prompt, load_lenses, validate_lenses};
 pub use revalidate::{
     RevalidatePrompt, build_revalidate_prompt, id_repair_prompt, revalidate_json_repair_prompt,
 };

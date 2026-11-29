@@ -2,6 +2,23 @@
 
 Newest first.
 
+## 2026-11-29: Track B5 started (lens mechanism, issue #37)
+
+- Lenses in `process`: after the default pass, one pass per lens that
+  applies to the file (project tech tag and file language), with the lens
+  text appended to the prompt and the lens name in the entry's
+  `modelConfig.lens`. Findings merge additively, so a lens adds findings
+  and never removes one; same-issue findings with other titles are left
+  to revalidation's duplicate verdict.
+- `[process] lenses` and `process --lenses` (`none`, `changed`, `all`).
+  Default: `changed` over a diff, `all` in a full run, `none` over listed
+  files. `changed` is the direct-mode file list, so in direct mode it
+  selects what `all` does.
+- The built-in catalog (`crates/agent/prompts/lenses/catalog.json`) is
+  empty; the Solidity and Rust lens sets come with #38 and #39.
+- Tests: `crates/pipeline/tests/lenses.rs`, the lens prompt snapshots in
+  `crates/agent/tests/lens_prompt.rs`, the scope defaults in the CLI.
+
 ## 2026-11-29: Solidity parity run (issue #35)
 
 - `fixtures/sol/`: the Solidity fixture corpus, a project with a library

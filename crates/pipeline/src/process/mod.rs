@@ -22,9 +22,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use isonomic_audit_agent::prompt::{
-    AssembleParams, PROMPT_VERSION, assemble_prompt, batch_slugs, languages_for_batch,
+    AssembleParams, Lens, PROMPT_VERSION, assemble_prompt, batch_slugs, builtin_lenses,
+    languages_for_batch,
 };
-use isonomic_audit_core::config::ProjectLocalConfig;
+use isonomic_audit_core::config::{LensScope, ProjectLocalConfig};
 use isonomic_audit_core::registry::{AgentProgress, CancelToken, Investigator, NoiseTier};
 use isonomic_audit_core::run::{NewRun, create_run_meta, default_concurrency};
 use isonomic_audit_core::shutdown::register_active_run;
@@ -122,6 +123,11 @@ pub struct ProcessParams {
     /// `enrichFileRecord`); a failure is logged and ignored.
     pub enrich: Option<EnrichFn>,
     pub budgets: Budgets,
+    /// Which files get lens passes on top of the default pass. `Changed`
+    /// means the direct-mode file list; a standard run has none.
+    pub lenses: LensScope,
+    /// The lenses to choose from; the built-in catalog by default.
+    pub lens_catalog: Vec<Lens>,
     /// Cancels in-flight work and stops new batches.
     pub cancel: CancelToken,
     pub on_progress: Option<ProgressFn>,
@@ -158,6 +164,8 @@ impl ProcessParams {
             noise_tier: Arc::new(|_| NoiseTier::Normal),
             enrich: None,
             budgets: Budgets::default(),
+            lenses: LensScope::None,
+            lens_catalog: builtin_lenses().to_vec(),
             cancel: CancelToken::new(),
             on_progress: None,
             heartbeat: Duration::from_secs(5 * 60),
@@ -168,8 +176,11 @@ impl ProcessParams {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProcessOutcome {
     pub run_id: String,
+    /// Default-pass analyses, one per file.
     pub analysis_count: usize,
-    /// Net-new findings only.
+    /// Lens-pass analyses, one per file and lens.
+    pub lens_pass_count: usize,
+    /// Net-new findings only, from every pass.
     pub finding_count: usize,
     /// Batches whose investigator failed; CI gates on this.
     pub error_batch_count: usize,

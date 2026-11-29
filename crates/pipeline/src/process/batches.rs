@@ -1,8 +1,10 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The batch phase of `process`: workers, per-batch investigation and
-//! persistence, claim renewal, quota and budget stops.
+//! The batch phase of `process`: workers, claim renewal, quota and budget
+//! stops. Each batch's passes and their persistence are in `passes.rs`.
+
+mod passes;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -10,19 +12,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use isonomic_audit_core::merge::append_new_findings;
-use isonomic_audit_core::registry::{
-    AgentProgress, CancelToken, InvestigateError, InvestigateParams, TokenMeter,
-};
-use isonomic_audit_core::types::{
-    AnalysisEntry, AnalysisPhase, FileRecord, FileStatus, RunPhase, RunStats, Usage,
-};
+use isonomic_audit_core::registry::{CancelToken, InvestigateError, TokenMeter};
+use isonomic_audit_core::types::{FileRecord, FileStatus, RunPhase, RunStats};
 use isonomic_audit_core::{Num, Store, StoreError};
 use serde_json::{Map, Value};
 
 use super::{
-    ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType, Prompts,
-    Reinvestigate, emit,
+    ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType, Prompts, emit,
 };
 use crate::join::join_all;
 
@@ -33,6 +29,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 struct Totals {
     analyses: usize,
+    lens_passes: usize,
     findings: usize,
     cost_usd: f64,
     input_tokens: f64,
@@ -80,6 +77,8 @@ struct Shared<'a> {
     root: &'a Path,
     prompts: &'a Prompts,
     config: Map<String, Value>,
+    /// Direct mode's file list, the change set for `lenses = "changed"`.
+    changed: Option<HashSet<String>>,
     total: usize,
     cancel: CancelToken,
     tokens: TokenMeter,
@@ -154,117 +153,6 @@ impl Shared<'_> {
         }
     }
 
-    /// Runs the investigator over `batch` and persists its results. Files
-    /// the investigator left out are marked `error`.
-    async fn investigate(
-        &self,
-        batch: &mut [FileRecord],
-        i: usize,
-    ) -> Result<(usize, usize), BatchError> {
-        let p = self.p;
-        let sink = |ap: AgentProgress| {
-            emit(
-                &p.on_progress,
-                ProcessProgress {
-                    kind: ProgressType::AgentProgress,
-                    message: ap.message.clone(),
-                    batch_index: Some(i),
-                    total_batches: Some(self.total),
-                    agent_progress: Some(ap),
-                },
-            )
-        };
-        let out = p
-            .investigator
-            .investigate(InvestigateParams {
-                batch,
-                project_root: self.root.to_path_buf(),
-                prompt_template: self.prompts.build(batch),
-                project_info: self.prompts.info_for_agent().to_owned(),
-                config: self.config.clone(),
-                cancel: self.cancel.clone(),
-                project_id: p.project_id.clone(),
-                on_progress: &sink,
-                tokens: self.tokens.clone(),
-            })
-            .await
-            .map_err(BatchError::Agent)?;
-        let meta = &out.meta;
-        {
-            let mut t = lock(&self.t);
-            t.cost_usd += meta.cost_usd.unwrap_or(0.0);
-            if let Some(u) = &meta.usage {
-                t.input_tokens += u.input_tokens.get();
-                t.output_tokens += u.output_tokens.get();
-            }
-            t.duration_ms += meta.duration_ms;
-        }
-
-        // Batch-level numbers are split evenly over the files that get an
-        // entry, so summing per-file entries gives the run total.
-        let n = out
-            .results
-            .iter()
-            .filter(|r| batch.iter().any(|b| b.file_path == r.file_path))
-            .count()
-            .max(1) as f64;
-        let usage = meta.usage.as_ref().map(|u| Usage {
-            input_tokens: Num(u.input_tokens.get() / n),
-            output_tokens: Num(u.output_tokens.get() / n),
-            cache_read_input_tokens: Num(u.cache_read_input_tokens.get() / n),
-            cache_creation_input_tokens: Num(u.cache_creation_input_tokens.get() / n),
-            extra: u.extra.clone(),
-        });
-        let marker = match p.reinvestigate {
-            Reinvestigate::Marker(m) => Some(Num::from(m)),
-            _ => None,
-        };
-
-        for res in &out.results {
-            let Some(record) = batch.iter_mut().find(|r| r.file_path == res.file_path) else {
-                continue;
-            };
-            let added = append_new_findings(record, res.findings.clone(), self.run_id);
-            record.analysis_history.push(AnalysisEntry {
-                run_id: self.run_id.to_owned(),
-                investigated_at: self.store.now_iso(),
-                duration_ms: Num(meta.duration_ms / n),
-                duration_api_ms: meta.duration_api_ms.map(|d| Num(d / n)),
-                agent_type: p.investigator.agent_type().to_owned(),
-                model: p.model.clone(),
-                model_config: self.config.clone(),
-                agent_session_id: meta.agent_session_id.clone(),
-                finding_count: Num::from(added),
-                num_turns: meta.num_turns.map(|t| Num(t / n)),
-                phase: Some(AnalysisPhase::Process),
-                cost_usd: meta.cost_usd.map(|c| Num(c / n)),
-                usage: usage.clone(),
-                refusal: meta.refusal.clone(),
-                reinvestigate_marker: marker,
-                extra: Default::default(),
-            });
-            record.status = FileStatus::Analyzed;
-            record.locked_by_run_id = None;
-            record.locked_at = None;
-            if let Some(enrich) = &p.enrich
-                && let Err(e) = enrich(record, self.root)
-            {
-                eprintln!("[isonomic-audit] enrich failed for {}: {e}", record.file_path);
-            }
-            self.write(record).map_err(BatchError::Store)?;
-            let mut t = lock(&self.t);
-            t.analyses += 1;
-            t.findings += added; // net-new only
-        }
-
-        for record in batch.iter_mut() {
-            if !out.results.iter().any(|r| r.file_path == record.file_path) {
-                self.release(record, FileStatus::Error).map_err(BatchError::Store)?;
-            }
-        }
-        Ok((out.results.len(), out.results.iter().map(|r| r.findings.len()).sum()))
-    }
-
     async fn process_batch(&self, full: Vec<FileRecord>, i: usize) {
         let total = self.total;
         // A queued file the heartbeat found taken over is that run's now.
@@ -330,8 +218,9 @@ impl Shared<'_> {
                     self.note_quota(m);
                 }
                 self.check_limits();
+                // Files a pass already finished keep their status.
                 for record in &mut batch {
-                    if !self.is_lost(&record.file_path) {
+                    if record.status == FileStatus::Processing && !self.is_lost(&record.file_path) {
                         let _ = self.release(record, FileStatus::Error);
                     }
                 }
@@ -415,6 +304,7 @@ pub(super) async fn run_batches(
         root,
         prompts,
         config,
+        changed: p.file_paths.as_ref().map(|f| f.iter().map(|x| x.replace('\\', "/")).collect()),
         total,
         cancel: CancelToken::new(),
         tokens: TokenMeter::with_limit(p.budgets.max_tokens),
@@ -494,6 +384,7 @@ pub(super) async fn run_batches(
     Ok(ProcessOutcome {
         run_id: run_id.to_owned(),
         analysis_count: t.analyses,
+        lens_pass_count: t.lens_passes,
         finding_count: t.findings,
         error_batch_count: t.failed,
         quota_exhausted: t.quota,
