@@ -53,6 +53,7 @@ fn lints_become_candidates() {
             "project/src/Vault.sol:15 sol-unchecked-call",
             "project/src/Vault.sol:2 sol-push-zero-opcode",
             "project/src/Vault.sol:22 sol-missing-zero-check",
+            "project/src/Vault.sol:9 sol-state-change-without-event",
         ],
         "the suppressed call on line 24, the test and the dependency are left alone"
     );

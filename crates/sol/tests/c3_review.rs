@@ -8,17 +8,14 @@
 
 mod c3_common;
 
-use c3_common::instances;
-use isonomic_audit_sol::host::config::lint::Severity;
-use isonomic_audit_sol::run::{Options, lint, lint_syntax};
+use c3_common::{Case, check};
 
 /// Cases from review, beyond C3's own tests: lines where C3 reports (or
 /// does not) and the port must agree.
 #[test]
 fn review_cases() {
     let dir = std::env::temp_dir().join(format!("c3-review-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let cases: &[(&str, &str, &str, &[u64])] = &[
+    let cases: &[Case<'_>] = &[
         (
             "OldCtor.sol",
             "pragma solidity ^0.4.20;\ncontract H {\n    function H() public {\n        function() internal g;\n    }\n}\n",
@@ -246,23 +243,5 @@ fn review_cases() {
             &[1],
         ),
     ];
-    let mut failures = Vec::new();
-    for (name, source, id, want) in cases {
-        let file = dir.join(name);
-        std::fs::write(&file, source).unwrap();
-        let mut options = Options::new(dir.canonicalize().unwrap());
-        options.severity = Some(vec![Severity::High, Severity::Med, Severity::Low, Severity::Info]);
-        let mut output = lint(std::slice::from_ref(&file), &options);
-        if output.error.is_some() {
-            output = lint_syntax(&[file], &options);
-        }
-        let root = dir.canonicalize().unwrap();
-        let got: Vec<u64> =
-            instances(&output.json, &root, id).into_iter().map(|(_, l)| l).collect();
-        if got != *want {
-            failures.push(format!("{id} on {name}: want {want:?}, got {got:?}"));
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    check(&dir, cases);
 }
