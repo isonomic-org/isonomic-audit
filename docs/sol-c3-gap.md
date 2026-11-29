@@ -16,7 +16,10 @@ C2 already covers and which ones B2 ports onto C2's framework.
 - Expected instances for each port come from C3's own committed output on
   its test project at the pin (`reports/playground-json-report.json`),
   which gives file and line for every instance, and from each detector's
-  unit test, which gives the count on its own test contract.
+  unit test, which gives the count on its own test contract. A unit test
+  that reads another of C3's test projects is checked against C3's
+  committed report on that project (state-variable-init-order: its
+  via-IR project and `reports/viair-report.md`).
 
 ## Covered by C2 (46)
 
@@ -181,8 +184,8 @@ rule used above:
 - Low stays low; checks that are about style or hygiene go to Info, which
   is off by default, as C2 does with its own.
 
-C3's own severity is kept in this list (the tables above), which each port's help text points to. Changing a
-port's level is a one-line change.
+C3's own severity is kept in this list (the tables above), which each
+port's help text points to. Changing a port's level is a one-line change.
 
 ## Close calls
 
@@ -230,7 +233,9 @@ These C3 detectors are listed as gaps although a C2 lint looks related:
   resolve or that fails semantic analysis.
 - `tests/c3_parity.rs` lints each of C3's unit-test cases as a scan does
   (every lint on, the syntax-level fallback when the run fails) and
-  compares the detector's instances, file and line, with C3's.
+  compares the detector's instances, file and line, with C3's. The test
+  that checks C2's own test contracts against C2's expected output leaves
+  the ports out.
 
 ## Differences from C3
 
@@ -241,4 +246,9 @@ These C3 detectors are listed as gaps although a C2 lint looks related:
 | pre-declared-local-variable-usage (scope) | The version gate is the port's own: C3 has none, but on 0.5 and later its resolver binds such a name to an outer declaration, so C3 reports nothing there. With a wide pragma such as `>=0.4.0 <0.9.0` the port reports the use, since some allowed compiler accepts it |
 | Ports with a version test | The version test reads the first `pragma solidity`. C3 reads the first pragma of any kind, so a file that opens with `pragma experimental` fails its version parse and is skipped; the port checks it |
 | state-variable-shadowing | C1 rejects such a file in semantic analysis, so the port resolves bases by name among the contracts of the same file; a base in another file is not seen |
-| state-variable-init-order | Moved to PR 2: it needs a call-graph walk over initializers and constructors, and C3 runs it only on projects compiled through the IR pipeline |
+| Late ports on old files | storage-array-memory-edit, incorrect-caret-operator, signed-integer-storage-array, nested-struct-in-mapping, dynamic-array-length-assignment, constant-function-changes-state, constant-function-contains-assembly and state-variable-init-order read types or resolved names, so they run on C1's semantic model. C3's test contracts for them all pass C1's analysis; a pre-0.5 file that does not (an old-style constructor, for one) gets the syntax-level ports only |
+| constant-function-changes-state, constant-function-contains-assembly | C1 does not parse the pre-0.5 `constant` function keyword, so a file that marks a function `constant` is not analysed at all; a function marked `view` or `pure` is. C3's test contracts use `view` and `pure` |
+| storage-array-memory-edit | Named arguments are matched to parameters by name; C3 pairs the argument types with the parameters by position |
+| push-zero-opcode | C3 reports only when the build targets Shanghai or later. The lints are given no build settings (the project's `evm_version` is not passed to them), so the port applies C3's pragma test alone, as C3 writes it. With one comparator it reports `^` or `~` on 0.8 or later, any `>` or `>=`, and exactly `0.8.20`, so `0.8.24` is not reported. With two it reports a second bound `<` or `<=` above 0.8.19, whatever the first, so `>=0.8.0 <0.8.20` is reported. A `\|\|` or a hyphen range is not |
+| push-zero-opcode (other pragmas) | The port reads each `pragma solidity` and no other pragma. C3 parses every pragma as a version, so a `pragma experimental` or `pragma abicoder` fails the parse and stops the detector for the whole compilation unit |
+| state-variable-init-order | C3 runs it only on a project built through the IR pipeline. The lints are given no build settings (the project's `via_ir` is not passed to them), so the port runs on every project; the difference it reports matters once the code is built that way |

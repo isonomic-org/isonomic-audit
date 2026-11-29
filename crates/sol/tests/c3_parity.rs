@@ -123,13 +123,105 @@ fn review_cases() {
             "pre-declared-local-variable-usage",
             &[],
         ),
+        (
+            "FnTypeArray.sol",
+            "pragma solidity ^0.4.24;\ncontract P {\n    uint x;\n    function f() public {\n        x = 1;\n        function(uint x) internal[] g;\n    }\n}\n",
+            "pre-declared-local-variable-usage",
+            &[],
+        ),
+        (
+            "FnTypeMapping.sol",
+            "pragma solidity ^0.4.24;\ncontract P {\n    uint x;\n    mapping(uint => function(uint x) internal) m;\n    function f() public {\n        x = 1;\n        mapping(uint => function(uint x) internal) storage n = m;\n    }\n}\n",
+            "pre-declared-local-variable-usage",
+            &[],
+        ),
+        (
+            "StoragePointerArg.sol",
+            "pragma solidity 0.8.19;\ncontract S {\n    uint[1] a;\n    function f() external {\n        uint[1] storage p = a;\n        g(p);\n        g(a);\n    }\n    function g(uint[1] memory x) internal pure {}\n}\n",
+            "storage-array-memory-edit",
+            &[7],
+        ),
+        // C3's call graph starts from every function the entry names, a member call too, but follows only bare-name calls past that.
+        (
+            "ThisCall.sol",
+            "pragma solidity ^0.4.24;\ncontract V {\n    uint x;\n    function a() public view returns (uint) { return this.g(); }\n    function b() public view returns (uint) { return inner(); }\n    function inner() internal returns (uint) { return this.g(); }\n    function g() public returns (uint) { x = 1; return 1; }\n}\n",
+            "constant-function-changes-state",
+            &[4],
+        ),
+        (
+            "LibraryCall.sol",
+            "pragma solidity ^0.4.24;\nlibrary L {\n    function f() internal pure returns (uint r) { assembly { r := 1 } }\n}\ncontract A {\n    function a() public pure returns (uint) { return L.f(); }\n    function b() public pure returns (uint) { return inner(); }\n    function inner() internal pure returns (uint) { return L.f(); }\n}\n",
+            "constant-function-contains-assembly",
+            &[6],
+        ),
+        (
+            "SuperCall.sol",
+            "pragma solidity ^0.4.24;\ncontract B {\n    function f() internal pure returns (uint r) { assembly { r := 1 } }\n}\ncontract A is B {\n    function a() public pure returns (uint) { return super.f(); }\n    function b() public pure returns (uint) { return inner(); }\n    function inner() internal pure returns (uint) { return super.f(); }\n}\n",
+            "constant-function-contains-assembly",
+            &[6],
+        ),
+        (
+            "InitThroughMember.sol",
+            "pragma solidity 0.8.19;\ncontract Base {\n    uint public x;\n    constructor() { x = 5; }\n    function read() public view returns (uint) { return x; }\n}\ncontract Child is Base {\n    uint public y = this.read();\n    uint public z = getX();\n    function getX() internal view returns (uint) { return this.read(); }\n}\n",
+            "state-variable-init-order",
+            &[8],
+        ),
+        (
+            "CallResults.sol",
+            "pragma solidity 0.8.19;\ncontract S {\n    struct T { uint[] arr; }\n    T s;\n    uint[] a;\n    function f(bool c) external {\n        h(getRef());\n        h(c ? a : s.arr);\n        h(s.arr);\n        h((a));\n    }\n    function getRef() internal view returns (uint[] storage) { return a; }\n    function h(uint[] memory) internal pure {}\n}\n",
+            "storage-array-memory-edit",
+            &[9, 10],
+        ),
+        (
+            "LengthOfCall.sol",
+            "pragma solidity ^0.4.24;\ncontract D {\n    uint[] a;\n    function f() public {\n        getRef().length = 0;\n        a.length = 1;\n    }\n    function getRef() internal view returns (uint[] storage) { return a; }\n}\n",
+            "dynamic-array-length-assignment",
+            &[6],
+        ),
+        ("PushExact.sol", "pragma solidity 0.8.24;\ncontract A {}\n", "push-zero-opcode", &[]),
+        (
+            "PushBelow.sol",
+            "pragma solidity >=0.8.0 <0.8.20;\ncontract A {}\n",
+            "push-zero-opcode",
+            &[1],
+        ),
+        (
+            "PushOr.sol",
+            "pragma solidity ^0.7.0 || ^0.8.0;\ncontract A {}\n",
+            "push-zero-opcode",
+            &[],
+        ),
+        (
+            "Tilde.sol",
+            "pragma solidity ~0.8.0;\ncontract A {}\n",
+            "unspecific-solidity-pragma",
+            &[],
+        ),
+        (
+            "Hyphen.sol",
+            "pragma solidity 0.8.0 - 0.8.20;\ncontract A {}\n",
+            "unspecific-solidity-pragma",
+            &[],
+        ),
+        (
+            "WithLibrary.sol",
+            "pragma solidity ^0.8.0;\nlibrary L {}\ncontract A {}\n",
+            "unspecific-solidity-pragma",
+            &[],
+        ),
+        (
+            "Caret.sol",
+            "pragma solidity ^0.8.0;\ncontract A {}\n",
+            "unspecific-solidity-pragma",
+            &[1],
+        ),
     ];
     let mut failures = Vec::new();
     for (name, source, id, want) in cases {
         let file = dir.join(name);
         std::fs::write(&file, source).unwrap();
         let mut options = Options::new(dir.canonicalize().unwrap());
-        options.severity = Some(vec![Severity::High, Severity::Med, Severity::Low]);
+        options.severity = Some(vec![Severity::High, Severity::Med, Severity::Low, Severity::Info]);
         let mut output = lint(std::slice::from_ref(&file), &options);
         if output.error.is_some() {
             output = lint_syntax(&[file], &options);

@@ -8,12 +8,12 @@
 //! the wrong code. A function named after its contract counts as a
 //! constructor, as it does in the compiler C3 reads.
 
-use super::{FunctionPointerInConstructor, Severity, SolLint, solidity_pragma};
+use super::{ALL_0_4, FunctionPointerInConstructor, Severity, SolLint, pragma_allows};
 use crate::linter::{EarlyLintPass, LintContext};
 use solar::{
     ast::{
-        FunctionKind, ItemFunction, ItemKind, SemverVersion, SemverVersionNumber, SourceUnit,
-        Type, TypeKind, VariableDefinition, visit::Visit,
+        FunctionKind, ItemFunction, ItemKind, SourceUnit, Type, TypeKind, VariableDefinition,
+        visit::Visit,
     },
     interface::Span,
 };
@@ -28,14 +28,7 @@ declare_c3_lint!(
 
 /// C3's `version_req_allows_below_0_5_9`: 0.4.0 to 0.4.26 and 0.5.0 to 0.5.8.
 fn allows_below_0_5_9(unit: &SourceUnit<'_>) -> bool {
-    let Some(req) = solidity_pragma(unit) else { return false };
-    let version = |minor, patch| SemverVersion {
-        span: Span::DUMMY,
-        major: SemverVersionNumber::Number(0),
-        minor: Some(SemverVersionNumber::Number(minor)),
-        patch: Some(SemverVersionNumber::Number(patch)),
-    };
-    (0..=26).any(|p| req.matches(&version(4, p))) || (0..=8).any(|p| req.matches(&version(5, p)))
+    pragma_allows(unit, &[ALL_0_4, (5, 0..=8)])
 }
 
 impl<'ast> EarlyLintPass<'ast> for FunctionPointerInConstructor {
