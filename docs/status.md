@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2026-11-29: Track B2, third ports
+
+- `crates/sol/src/c3/`: six more of C3's detectors (calls, tokens and
+  chain behaviour): unchecked-send, unsafe-erc20-operation,
+  block-timestamp-deadline, out-of-order-retryable, selfdestruct and
+  centralization-risk. All six match C3 on its test contracts.
+- `crates/sol/src/c3/graph.rs` holds C3's legacy call graph, moved from
+  `c3/mod.rs`, and its per-contract one, which resolves calls and
+  modifiers for each deployable contract (out-of-order-retryable).
+- `xtask/c3/vendor.py` adds back an instance C3's report leaves out
+  because of C3's own suppression comment, which its unit test counts.
+- Lint IDs may contain digits (unsafe-erc20-operation).
+
 ## 2026-11-29: Track B2, second ports
 
 - `crates/sol/src/c3/`: eleven more of C3's detectors (storage, types and

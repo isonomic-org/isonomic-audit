@@ -13,7 +13,8 @@ test code at the pin. The expected instances (file and line) are C3's,
 taken from its committed report on the test project the test reads,
 restricted to those contracts; the count must agree with the copied one,
 so a report that drifted from the tests, or a miscopied count, stops the
-copy. The contracts are copied byte for byte into crates/sol/testdata-c3/,
+copy. SUPPRESSED adds back the instances the report leaves out because of
+C3's inline suppression comment, which its unit tests do not apply. The contracts are copied byte for byte into crates/sol/testdata-c3/,
 those of a project other than the main one under the project's name.
 """
 
@@ -78,6 +79,23 @@ CASES = {
         (["OnlyLibrary.sol"], 0),
     ],
     "state-variable-init-order": [(["SemanticOrdering.sol"], 1, "via-ir-enabled")],
+    "unchecked-send": [(["UncheckedSend.sol"], 1)],
+    "unsafe-erc20-operation": [(["DeprecatedOZFunctions.sol"], 5)],
+    "block-timestamp-deadline": [
+        (["uniswap/UniswapV2Swapper.sol"], 9),
+        (["uniswap/UniswapV3Swapper.sol"], 8),
+    ],
+    "out-of-order-retryable": [(["OutOfOrderRetryable.sol"], 2)],
+    "selfdestruct": [(["UsingSelfdestruct.sol"], 1)],
+    "centralization-risk": [(["AdminContract.sol"], 3)],
+}
+
+# (detector, contract) -> lines that C3's unit test counts and its committed
+# report leaves out, because the line carries C3's inline suppression
+# comment: the report applies it, the unit tests do not. Each line must
+# carry a `//` comment ending in `-ignore` and be missing from the report.
+SUPPRESSED = {
+    ("block-timestamp-deadline", "uniswap/UniswapV2Swapper.sol"): [28],
 }
 
 
@@ -114,11 +132,20 @@ def build(checkout):
             project = project[0] if project else None
             src = checkout / (PROJECTS[project][0] if project else PLAYGROUND) / "src"
             prefix = f"{project}/" if project else ""
-            expect = sorted(
+            expect = [
                 [prefix + path, line]
                 for path, line in found[project].get(detector, [])
                 if path in contracts
-            )
+            ]
+            for c in contracts:
+                lines = (src / c).read_text().splitlines()
+                for line in SUPPRESSED.get((detector, c), []):
+                    if [prefix + c, line] in expect or not re.search(
+                        r"//.*-ignore\b", lines[line - 1]
+                    ):
+                        raise SystemExit(f"{detector}: {c}:{line} is not a suppressed instance")
+                    expect.append([prefix + c, line])
+            expect.sort()
             if len(expect) != count:
                 raise SystemExit(
                     f"{detector} on {contracts}: C3's report has {len(expect)}, its test {count}"

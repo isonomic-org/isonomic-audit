@@ -210,6 +210,61 @@ fn review_cases() {
             &[],
         ),
         (
+            "SendShapes.sol",
+            "pragma solidity 0.8.19;\ncontract S {\n    function f(address payable a, bool c) external {\n        a.send(1);\n        unchecked { a.send(1); }\n        if (c) a.send(1);\n        if (c) { a.send(1); }\n        for (uint i; i < 1; i++) a.send(1);\n        while (c) a.send(1);\n        do a.send(1); while (c);\n        { a.send(1); }\n        (a.send(1));\n        payable(msg.sender).send(1);\n        bool ok = a.send(1);\n        require(a.send(1));\n        try this.g() { a.send(1); } catch { a.send(1); }\n    }\n    function g() external {}\n}\n",
+            "unchecked-send",
+            &[4, 7, 11, 13, 16, 16],
+        ),
+        (
+            "SendLibrary.sol",
+            "pragma solidity 0.8.19;\nlibrary L {\n    function send(uint x, uint y) internal pure returns (uint) { return x + y; }\n}\ncontract S {\n    using L for uint;\n    function f(uint x, address payable a) external {\n        x.send(1);\n        a.send(1);\n    }\n}\n",
+            "unchecked-send",
+            &[9],
+        ),
+        (
+            "Erc20Bases.sol",
+            "pragma solidity 0.8.19;\ninterface IERC20 {\n    function transferFrom(address, address, uint) external returns (bool);\n    function approve(address, uint) external returns (bool);\n}\ninterface IERC721 {\n    function transferFrom(address, address, uint) external;\n}\ncontract T {\n    struct Cfg { IERC20 tok; }\n    IERC20 token;\n    IERC721 nft;\n    IERC20[] tokens;\n    Cfg cfg;\n    function f(address a) external {\n        token.transferFrom(a, a, 1);\n        nft.transferFrom(a, a, 1);\n        IERC20(a).transferFrom(a, a, 1);\n        IERC721(a).transferFrom(a, a, 1);\n        tokens[0].transferFrom(a, a, 1);\n        cfg.tok.transferFrom(a, a, 1);\n        get().transferFrom(a, a, 1);\n        payable(a).transfer(1);\n        bytes4 s = IERC20.approve.selector;\n        bytes4 t = IERC20.transferFrom.selector;\n    }\n    function g(IERC721 token) external {\n        token.transferFrom(msg.sender, msg.sender, 1);\n    }\n    function get() internal view returns (IERC20) { return token; }\n}\n",
+            "unsafe-erc20-operation",
+            &[16, 18, 20, 21, 22, 23, 24, 25],
+        ),
+        (
+            "Deadlines.sol",
+            "pragma solidity 0.8.19;\ninterface R {\n    function swapExactTokensForTokens(uint amountIn, uint amountOutMin, address[] calldata path, address to, uint deadline) external returns (uint[] memory);\n    function swapExactETHForTokens(uint amountOutMin, address[] calldata path, address to, uint deadline) external payable returns (uint[] memory);\n}\nstruct ExactInputParams { bytes path; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; }\nlibrary V3 {\n    struct ExactInputParams { bytes path; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; }\n}\ncontract C {\n    function f(R r, address[] calldata p) external payable {\n        r.swapExactTokensForTokens(1, 1, p, msg.sender, block.timestamp);\n        r.swapExactTokensForTokens(1, 1, p, msg.sender, (block.timestamp));\n        r.swapExactTokensForTokens(1, 1, p, msg.sender, block.timestamp + 1);\n        r.swapExactETHForTokens{value: 1}(1, p, msg.sender, block.timestamp);\n        r.swapExactTokensForTokens({amountIn: 1, amountOutMin: 1, path: p, to: msg.sender, deadline: block.timestamp});\n        r.swapExactTokensForTokens({deadline: block.timestamp, amountIn: 1, amountOutMin: 1, path: p, to: msg.sender});\n        ExactInputParams memory e = ExactInputParams(\"\", msg.sender, block.timestamp, 1, 1);\n        V3.ExactInputParams memory g = V3.ExactInputParams(\"\", msg.sender, block.timestamp, 1, 1);\n        e = ExactInputParams({path: \"\", recipient: msg.sender, deadline: block.timestamp, amountIn: 1, amountOutMinimum: 1});\n    }\n}\n",
+            "block-timestamp-deadline",
+            &[12, 16, 18, 20],
+        ),
+        (
+            "Tickets.sol",
+            "pragma solidity 0.8.19;\ninterface I {\n    function createRetryableTicket() external payable returns (uint);\n    function unsafeCreateRetryableTicket() external payable returns (uint);\n}\nabstract contract A {\n    I i;\n    function twice() external { i.createRetryableTicket(); i.createRetryableTicket(); }\n}\nlibrary L {\n    function t(I i) internal { i.createRetryableTicket(); }\n}\ncontract B {\n    I i;\n    function viaThis() external { i.createRetryableTicket(); this.one(); }\n    function one() public { i.createRetryableTicket(); }\n    function viaInternal() external { i.createRetryableTicket(); one(); }\n    function withOptions() external payable { i.createRetryableTicket{value: 1}(); i.createRetryableTicket{value: 1}(); }\n    function viaModifier() external m { i.createRetryableTicket(); }\n    modifier m() { i.unsafeCreateRetryableTicket(); _; }\n    function viaLibrary() external { i.createRetryableTicket(); L.t(i); }\n    function rec(uint n) public { i.createRetryableTicket(); if (n > 0) rec(n - 1); }\n}\n",
+            "out-of-order-retryable",
+            &[17, 19, 21, 22],
+        ),
+        // The graph is the deployable contract's: `hook()` reaches Child's override, `super.h()` the base's.
+        (
+            "TicketsVirtual.sol",
+            "pragma solidity 0.8.19;\ninterface I {\n    function createRetryableTicket() external payable returns (uint);\n}\ncontract Base {\n    I i;\n    function go() external { i.createRetryableTicket(); hook(); }\n    function hook() internal virtual {}\n}\ncontract Child is Base {\n    function hook() internal override { i.createRetryableTicket(); }\n}\ncontract P {\n    I j;\n    function h() internal virtual { j.createRetryableTicket(); }\n}\ncontract Q is P {\n    function h() internal override { super.h(); }\n    function run() external { j.createRetryableTicket(); h(); }\n}\n",
+            "out-of-order-retryable",
+            &[7, 19],
+        ),
+        (
+            "Destruct.sol",
+            "pragma solidity 0.8.19;\ncontract D {\n    function a(address payable to) external { selfdestruct(to); }\n    function b(address payable to) external { assembly { selfdestruct(to) } }\n}\n",
+            "selfdestruct",
+            &[3],
+        ),
+        (
+            "Roles.sol",
+            "pragma solidity 0.8.19;\ncontract Ownable { modifier onlyOwner() { _; } }\ncontract AccessControl {\n    modifier onlyRole(bytes32 r) { _; }\n    modifier onlyRoleOrAdmin() { _; }\n}\ncontract Auth2 {}\ncontract X is Ownable, AccessControl, Auth2 {\n    constructor() Ownable() {}\n    function a() external onlyOwner {}\n    function b() external onlyRole(0) {}\n    function c() external onlyRoleOrAdmin {}\n    function d() external {}\n}\n",
+            "centralization-risk",
+            &[8, 8, 10, 11, 12],
+        ),
+        (
+            "QualifiedBase.sol",
+            "pragma solidity 0.8.19;\nimport \"./Missing.sol\" as N;\ncontract Z is N.Ownable {\n    function a() external N.onlyRole(0) {}\n}\n",
+            "centralization-risk",
+            &[4],
+        ),
+        (
             "Caret.sol",
             "pragma solidity ^0.8.0;\ncontract A {}\n",
             "unspecific-solidity-pragma",
