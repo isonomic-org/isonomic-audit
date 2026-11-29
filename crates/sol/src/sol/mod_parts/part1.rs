@@ -5,7 +5,7 @@
 mod tests {
     //! Checks the canonical lint documentation against the registered lints and page template.
 
-    use super::{Severity, all_lints};
+    use super::{Severity, c2_lints as all_lints};
     use crate::linter::Lint;
     use crate::host::eyre::{Result, ensure};
     use std::{collections::BTreeSet, fs, path::Path};

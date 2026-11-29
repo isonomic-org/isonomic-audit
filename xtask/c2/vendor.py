@@ -60,8 +60,40 @@ WRITER = """            let writer: Box<dyn std::io::Write + Send> = if self.jso
 """
 
 # origin path -> [(old, new)]
+# The C3 ports (docs/sol-c3-gap.md) live in crates/sol/src/c3, outside the
+# copy, and are wired in here: a child module of `sol` (so they build
+# `SolLint` values), added to the lint list and the registry. C2's own
+# documentation tests keep checking C2's lints only.
+C3_MODULE = (
+    "pub mod naming;\n",
+    "pub mod naming;\n"
+    "\n"
+    "// C3's detectors ported onto this framework (Isonomic addition).\n"
+    '#[path = "../c3/mod.rs"]\n'
+    "pub mod c3;\n",
+)
+C3_LIST = (
+    "static ALL_REGISTERED_LINTS:",
+    "/// C2's lints and the C3 ports.\n"
+    "fn all_lints() -> impl Iterator<Item = &'static SolLint> {\n"
+    "    c2_lints().chain(c3::REGISTERED_LINTS)\n"
+    "}\n"
+    "\n"
+    "static ALL_REGISTERED_LINTS:",
+)
+C3_REGISTRY = (
+    "        codesize::register_lints(&mut registry, &lint_specific);\n",
+    "        codesize::register_lints(&mut registry, &lint_specific);\n"
+    "        c3::register_lints(&mut registry, &lint_specific);\n",
+)
+
 PATCHES = {
     "crates/lint/src/sol/mod.rs": [
+        C3_MODULE,
+        ("fn all_lints() -> impl Iterator", "fn c2_lints() -> impl Iterator"),
+        C3_LIST,
+        C3_REGISTRY,
+        ("use super::{Severity, all_lints};", "use super::{Severity, c2_lints as all_lints};"),
         (
             'std::env::var_os("FOUNDRY_LINT_UI_TESTING").is_some()',
             "crate::host::ui_testing()",
