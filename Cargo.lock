@@ -1700,6 +1700,7 @@ dependencies = [
  "isonomic-audit-rs",
  "isonomic-audit-scanner",
  "isonomic-audit-sol",
+ "isonomic-audit-sol-extra",
  "isonomic-audit-supply",
  "isonomic-audit-testkit",
  "serde_json",
@@ -1842,6 +1843,16 @@ dependencies = [
  "thiserror",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "isonomic-audit-sol-extra"
+version = "0.1.0"
+dependencies = [
+ "isonomic-audit-sol",
+ "serde_json",
+ "solar-compiler",
+ "solar-lint",
 ]
 
 [[package]]

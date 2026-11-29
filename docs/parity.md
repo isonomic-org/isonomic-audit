@@ -179,7 +179,7 @@ required members in `crates/report/tests/sarif.rs`.
 
 ## Solidity (track B)
 
-Three checks, each with its references' output committed, so that none of
+Four checks, each with its references' output committed, so that none of
 them needs a reference, a compiler or the network:
 
 1. **C2's test contracts** (`crates/sol/tests/reference_output.rs`): each of
@@ -187,7 +187,10 @@ them needs a reference, a compiler or the network:
 2. **C3's test contracts** (`crates/sol/tests/c3_parity.rs`): each port
    reports the instances C3's committed report gives on them
    (`docs/sol-c3-gap.md`).
-3. **The parity run** (`crates/sol/tests/parity_sol.rs`): the references
+3. **C4's test contracts** (`crates/sol-extra/tests/c4_parity.rs`): each
+   port reports the instances C4's committed test snapshots give on them
+   (`docs/sol-c4-gap.md`).
+4. **The parity run** (`crates/sol/tests/parity_sol.rs`): the references
    themselves, at their pins, over the fixture corpus.
 
 The corpus, `fixtures/sol/`, is a project of its own: contracts written for
@@ -253,4 +256,6 @@ Where it stands (29 Nov 2026):
   written. Its output file is absent and the test lists it as pending; the
   first run writes it, and the test then fails until it is taken off the
   pending list and every difference is listed.
-- **C4** waits for track B3: there is no port to compare its output with.
+- **C4** has not been run over the corpus: it needs the compiler. Its
+  first six ports (track B3) are checked against its test snapshots
+  (check 3), and the corpus run waits for more of them.

@@ -86,6 +86,8 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    // The C4 ports join every Solidity lint run, the workers' too.
+    isonomic_audit_sol_extra::install();
     // One piece of analysis for a scan in progress; not a command.
     match std::env::args().nth(1).as_deref() {
         Some(isonomic_audit_sol::worker::ARGUMENT) => {
