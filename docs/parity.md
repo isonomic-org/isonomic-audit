@@ -221,7 +221,12 @@ checksum), so it builds offline and the list holds no download. It runs
 with an empty environment apart from `PATH`, `NO_COLOR` and a home
 directory of its own, so nothing installed or configured for the user is
 read. Each build keeps only the locations cargo needs (`PATH`, `HOME`,
-`CARGO_HOME`, `RUSTUP_HOME`) and the proxy and certificate variables.
+`CARGO_HOME`, `RUSTUP_HOME`) and the proxy and certificate variables, and
+the command refuses to build while a cargo configuration file (`config` or
+`config.toml`) exists in `CARGO_HOME`, in `~/.cargo` or in `.cargo/` of a
+directory above the checkout, naming the file; the checkout's own is
+allowed. The C3 run inherits the whole environment, since it needs the
+network to install its compiler.
 C2's own offline option is not used: with it, C2 resolves pragmas against
 installed compilers only and refuses the corpus.
 

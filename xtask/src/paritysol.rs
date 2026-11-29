@@ -30,7 +30,11 @@
 //! directory of its own under `target/parity-sol/`, so no compiler or
 //! setting of the user's is read. Builds keep only `BUILD_ENV`: the tool
 //! and cache locations cargo needs (`HOME`, `CARGO_HOME`, `RUSTUP_HOME`,
-//! `PATH`) and the proxy and certificate variables.
+//! `PATH`) and the proxy and certificate variables. Cargo also reads its
+//! configuration files, so the command refuses to build while one exists
+//! anywhere but in the checkout itself (`foreign_cargo_config`). The C3
+//! run inherits the whole environment, since it needs the network to
+//! install its compiler.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -104,6 +108,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
         let changes = git(&checkout, &["status", "--porcelain", "--untracked-files=all"])?;
         if !changes.trim().is_empty() {
             return Err(format!("{} has local changes:\n{changes}", checkout.display()));
+        }
+        if let Some(file) = foreign_cargo_config(&checkout) {
+            return Err(format!(
+                "{} would change the build of {}; move it away and run again",
+                file.display(),
+                r.id
+            ));
         }
         let binary = build(r, &checkout, &work, toolchain.as_deref())?;
         let corpus = work.join(format!("{}-corpus", r.id));
@@ -182,8 +193,9 @@ fn packages(checkout: &Path, toolchain: Option<&str>) -> Result<Vec<Package>, St
 }
 
 /// What a build keeps of the environment: where the tools and their caches
-/// are, and how to reach the network through a proxy. Nothing else, so no
-/// setting of a reference's own, or of the toolchain's, reaches the build.
+/// are, and how to reach the network through a proxy. No other variable
+/// reaches the build; cargo's configuration files are checked by
+/// `foreign_cargo_config`.
 const BUILD_ENV: &[&str] = &[
     "PATH",
     "HOME",
@@ -200,7 +212,28 @@ const BUILD_ENV: &[&str] = &[
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "CARGO_HTTP_CAINFO",
+    "GIT_SSL_CAINFO",
+    "CURL_CA_BUNDLE",
 ];
+
+/// A cargo configuration file that a build in `checkout` would read and
+/// that is not the checkout's own: in `CARGO_HOME`, in `$HOME/.cargo`, or
+/// in `.cargo/` of a directory above the checkout. Such a file can change
+/// flags, profiles, sources and variables of the build.
+fn foreign_cargo_config(checkout: &Path) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(home) = std::env::var_os("CARGO_HOME") {
+        dirs.push(PathBuf::from(home));
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(Path::new(&home).join(".cargo"));
+    }
+    let canonical = checkout.canonicalize().unwrap_or_else(|_| checkout.to_owned());
+    for above in canonical.ancestors().skip(1) {
+        dirs.push(above.join(".cargo"));
+    }
+    dirs.iter().flat_map(|d| [d.join("config.toml"), d.join("config")]).find(|file| file.is_file())
+}
 
 /// `cargo` in the checkout, under its own toolchain file unless one is
 /// named, with only `BUILD_ENV` of the environment.
