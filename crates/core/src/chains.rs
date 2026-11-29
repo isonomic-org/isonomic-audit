@@ -90,7 +90,7 @@ fn words(key: &str) -> Vec<String> {
         let next = chars.get(i + 1).copied();
         let after_lower = prev.is_some_and(|p| p.is_ascii_lowercase() || p.is_ascii_digit());
         // The last capital of an upper-case run starts the next word
-        // (`OPMainnet` is `op`, `mainnet`).
+        // (`ABCDef` is `abc`, `def`).
         let run_ends = prev.is_some_and(|p| p.is_ascii_uppercase())
             && next.is_some_and(|n| n.is_ascii_lowercase());
         if c.is_ascii_uppercase() && (after_lower || run_ends) {
@@ -180,6 +180,17 @@ mod tests {
     }
 
     #[test]
+    fn single_word_aliases_are_not_short() {
+        // A short word such as a two-letter abbreviation turns up in keys
+        // for other reasons; such a chain's short form needs a second word.
+        for c in known_chains() {
+            for a in c.aliases.iter().filter(|a| !a.contains('-')) {
+                assert!(a.len() >= 3, "{}: single-word alias {a:?} is under three letters", c.name);
+            }
+        }
+    }
+
+    #[test]
     fn key_examples_name_their_chain() {
         let mut n = 0;
         for c in known_chains() {
@@ -218,7 +229,8 @@ mod tests {
         assert_eq!(chains_for_key(&camel), [&l2.name], "{camel}");
         assert_eq!(words("aB_c-dEf9G"), ["a", "b", "c", "d", "ef9", "g"]);
         assert_eq!(words("ABC"), ["abc"]);
-        assert_eq!(words("OPMainnet"), ["op", "mainnet"]);
+        assert_eq!(words("ABCDef"), ["abc", "def"]);
+        assert_eq!(words("XYTestnet"), ["xy", "testnet"]);
         assert_eq!(words("xABCDef1"), ["x", "abc", "def1"]);
         // Every two-word alias is found in camelCase, alone and before a
         // test network's name (`<a><B>`, `<a><B><Testnet>`).
