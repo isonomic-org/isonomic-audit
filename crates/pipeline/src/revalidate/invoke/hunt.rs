@@ -83,6 +83,10 @@ impl Run<'_> {
         res
     }
 
+    pub(in crate::revalidate) fn warn(&self, message: String) {
+        lock(&self.state).notes.push(message);
+    }
+
     pub(in crate::revalidate) fn tally(&self, which: Tally, n: usize) {
         lock(&self.state).variants[which as usize] += n;
     }

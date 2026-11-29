@@ -62,6 +62,8 @@ struct State {
     /// Variant passes run, findings they added, root causes over the cap,
     /// and passes that failed.
     variants: [usize; 4],
+    /// Run warnings from the variant phase.
+    notes: Vec<String>,
 }
 
 pub(super) struct Run<'a> {

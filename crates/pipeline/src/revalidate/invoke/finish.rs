@@ -73,6 +73,7 @@ impl Run<'_> {
             variant_findings: s.variants[1],
             variant_root_causes_skipped: s.variants[2],
             variant_errors: s.variants[3],
+            warnings: s.notes,
         })
     }
 }

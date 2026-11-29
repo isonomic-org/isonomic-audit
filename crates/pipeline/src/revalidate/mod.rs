@@ -139,8 +139,11 @@ pub struct RevalidateOutcome {
     pub variant_findings: usize,
     /// Eligible root causes left without a pass by the cap.
     pub variant_root_causes_skipped: usize,
-    /// Variant passes that failed (other than a quota or a stop).
+    /// Variant passes that failed (other than a quota or a stop), store
+    /// errors in the variant phase included.
     pub variant_errors: usize,
+    /// Warnings from the variant phase.
+    pub warnings: Vec<String>,
 }
 
 /// R1's `SEVERITY_ORDER`: the declaration order.
@@ -273,7 +276,9 @@ async fn run_body(
 ) -> Result<RevalidateOutcome, ProcessError> {
     let store = &o.store;
     let selected = select(o, store.load_all_file_records(&o.project_id)?, manifest);
-    if selected.is_empty() {
+    // A resumed run may still owe variant passes.
+    let resumed = o.run_id.is_some() && o.max_variant_passes > 0;
+    if selected.is_empty() && !resumed {
         emit(
             &o.on_progress,
             progress(ProgressType::AllComplete, "No findings to revalidate".into(), None, 0),
@@ -301,14 +306,17 @@ async fn run_body(
     let work = async {
         join_all((0..concurrency.min(total)).map(|_| worker()).collect()).await;
         if o.max_variant_passes == 0 || run.stop.is_cancelled() {
-            return Ok(());
+            return;
         }
         // Exactly one level: what these passes find is revalidated below
         // and never itself gets a pass.
-        let found = variants::hunt(&run).await?;
+        let found = variants::hunt(&run).await;
         let mut records = Vec::new();
         for path in found.keys() {
-            records.extend(store.read_file_record(&o.project_id, path)?);
+            match store.read_file_record(&o.project_id, path) {
+                Ok(r) => records.extend(r),
+                Err(e) => run.warn(format!("[isonomic-audit] variant revalidation: {e}")),
+            }
         }
         let size = o.batch_size.unwrap_or(DEFAULT_REVALIDATE_BATCH_SIZE).max(1);
         let batches = batch_candidates(records, size);
@@ -319,7 +327,6 @@ async fn run_body(
             invoke::lock(&queue).push_back((first + i, b, Some(only)));
         }
         join_all((0..concurrency.min(n)).map(|_| worker()).collect()).await;
-        Ok::<(), StoreError>(())
     };
     {
         tokio::pin!(work);
@@ -328,7 +335,7 @@ async fn run_body(
         let deadline = tokio::time::Instant::now() + limit.unwrap_or_default();
         loop {
             tokio::select! {
-                r = &mut work => { r?; break }
+                _ = &mut work => break,
                 _ = o.cancel.cancelled() => { run.stop.cancel(); break }
                 _ = tokio::time::sleep_until(deadline), if !timed => {
                     timed = true;
