@@ -194,48 +194,26 @@ In the JSON:
 - `recommendation`: the minimal fix; for a LEAD, what to verify.
 - `confidence`: `high` or `medium` for a FINDING, `low` for a LEAD.
 
-## Target Files
+### Known Solidity slugs
 
-- **src/sample.sol**
-    - [auth-bypass] L3: sample hit
+When one of these fits the root cause, use it as `vulnSlug`; otherwise use
+`other-` as the output rules say. Each is followed by its class and a note
+on what to confirm before flagging.
 
-## Investigation Instructions
-
-For each file:
-1. **Read the file fully** using the read_file tool
-2. **Trace data flows** — where does input come from? Is it user-controlled?
-3. **Follow imports** — read related files (middleware, utils, shared libs) to understand the full picture
-4. **Check for mitigations** — is there sanitization, validation, auth middleware, or framework protection?
-5. **Think broadly** — look for issues beyond what the scanner flagged. The scanner only finds surface patterns; you should reason about logic bugs, race conditions, missing checks, etc.
-
-## Output Format
-
-After your investigation, output a JSON block with your findings for EACH file. Use this exact format:
-
-```json
-[
-  {
-    "filePath": "relative/path/to/file.ts",
-    "findings": [
-      {
-        "severity": "CRITICAL|HIGH|MEDIUM|HIGH_BUG|BUG",
-        "vulnSlug": "the-vuln-slug-or-other",
-        "title": "Brief title of the issue",
-        "description": "Detailed description of the vulnerability, the attack scenario, and evidence from the code",
-        "lineNumbers": [10, 15],
-        "recommendation": "How to fix this vulnerability",
-        "confidence": "high|medium|low"
-      }
-    ]
-  }
-]
-```
-
-**Severity levels:**
-- **CRITICAL / HIGH / MEDIUM** — security vulnerabilities (exploitable by an attacker)
-- **HIGH_BUG** — major non-security bugs that could cause data loss, corruption, outages, or seriously broken behavior
-- **BUG** — notable non-security bugs (logic errors, race conditions, resource leaks) that don't rise to HIGH_BUG
-
-**vulnSlug** can be any of the known categories OR a custom slug for issues not covered by the scanner. Use `"other"` as the slug prefix for novel findings (e.g., `"other-race-condition"`, `"other-logic-bug"`, `"other-info-disclosure"`).
-
-If a file has no real vulnerabilities after thorough investigation, include it with an empty findings array.
+- `sol-arbitrary-storage-location` (Write to Arbitrary Storage Location): Flag only if a caller-controlled index, length or `sstore` slot reaches a storage write with no bounds check; show which slot it can overwrite.
+- `sol-assert-violation` (Assert Violation): `assert` must guard a true invariant; flag one a valid call path can fail, or one used to check inputs or external results where `require` belongs.
+- `sol-asserting-contract-from-code-size` (Asserting contract from Code Size): Code size is zero during construction, so a contract can pass an `extcodesize` or `code.length` EOA check; flag it only where that check gates something sensitive.
+- `sol-authorization-txorigin` (Authorization Through tx.origin): Flag `tx.origin` used for authorization; `tx.origin == msg.sender` as a contract-caller check is a different, weaker pattern.
+- `sol-default-visibility` (Default Visibility): Functions default to public before 0.5.0; flag a sensitive function with no visibility there, or a state variable whose intended privacy is unclear.
+- `sol-delegatecall-untrusted-callee` (Delegatecall to Untrusted Callee): Flag `delegatecall` whose target comes from input or state a non-admin can set; the callee runs with this contract's storage and balance.
+- `sol-dos-gas-limit` (DoS with Block Gas Limit): Look for loops over a list anyone can grow that must finish in one transaction; bounded or paginated loops are fine.
+- `sol-dos-revert` (DoS with (Unexpected) revert): Flag logic one failing external call, a forced balance change or a zero denominator can block for everyone; pull payments avoid it.
+- `sol-floating-pragma` (Floating Pragma): Low impact: flag a floating or range pragma only on contracts meant for deployment, not on libraries published for others to compile.
+- `sol-hash-collision` (Hash Collision when using `abi.encodePacked()` with Multiple Variable-Length Arguments): Flag `abi.encodePacked` with two or more adjacent dynamic arguments whose hash is used for auth, dedup or signatures; `abi.encode` avoids it.
+- `sol-inadherence-to-standards` (Inadherence to Standards): Confirm the deviation from the token standard is real and reachable: missing return values, events, or checks other contracts rely on.
+- `sol-incorrect-constructor` (Incorrect Constructor Name): Before 0.4.22 only: a constructor-named function whose name does not match the contract is a public function anyone can call.
+- `sol-incorrect-inheritance-order` (Incorrect Inheritance Order): With parents that define the same function, confirm the linearized order (right-most wins) gives a different result than intended.
+- `sol-insufficient-access-control` (Insufficient Access Control): Flag a function that changes owners, roles, balances, fees, minting or pausing with no caller check; confirm no modifier or base contract adds one.
+- `sol-insufficient-gas-griefing` (Insufficient Gas Griefing): Relayed calls: flag when the relayer sets the forwarded gas, the nonce is spent whatever the sub-call does, and no minimum gas is enforced.
+- `sol-lack-of-precision` (Lack of Precision): Look for division before multiplication or numerators smaller than denominators; show concrete inputs whose rounding loses value or favours the caller.
+- `sol-missing-protection-signature-replay` (Missing Protection against Signature Replay Attacks): Flag signature checks whose message lacks a nonce, the contract address or the chain ID, or that never record a used signature.

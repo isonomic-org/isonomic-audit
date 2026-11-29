@@ -11,6 +11,7 @@ mod write;
 
 use std::collections::HashSet;
 
+use isonomic_audit_core::sc_label::sc_label;
 use isonomic_audit_core::types::{AnalysisEntry, FileRecord, Finding, Severity, Verdict};
 use isonomic_audit_core::{Num, Store};
 use serde_json::{Map, Value, json};
@@ -224,6 +225,7 @@ pub fn collect(store: &Store, project_ids: &[String], o: &ExportFilters) -> Expo
                     format!("slug:{}", f.vuln_slug),
                     format!("confidence:{}", confidence(f)),
                 ];
+                labels.extend(sc_label(&f.vuln_slug).map(|sc| format!("sc:{sc}")));
                 if let Some(r) = &f.revalidation {
                     labels.push(format!("revalidation:{}", r.verdict.as_str()));
                 }

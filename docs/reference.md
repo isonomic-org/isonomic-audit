@@ -88,6 +88,7 @@ names appear, because they are kept unchanged.
 | `scan` direct mode with `--summary-out`: scans only the named files and writes matcher slugs and counts as markdown. Isonomic addition (spec 8); R1's `scan` has no file sources | `crates/cli/src/commands/scan_direct.rs` |
 | The PR comment's severity badges are plain text and its footer names the tool without a link | `crates/report/src/pr_comment.rs` |
 | `export --format sarif` writes SARIF 2.1.0: rule per vulnSlug, level and `security-severity` from severity, `isonomicFindingId/v1` as the partial fingerprint, paths under `%SRCROOT%`. It takes the same filters as the JSON export | `crates/report/src/sarif.rs` |
+| Solidity slug catalogue (spec 5.10): C7's classes are `sol-*` slugs with notes in R1's format, listed in every Solidity lens; each carries an SC label shown in `report.md`, export labels and SARIF (`docs/slugs.md`) | `xtask/c7/slugs.py`, `crates/core/src/sc_label.rs`, `crates/report/` |
 | `report` and `metrics` print to stderr; `export` writes JSON and SARIF to stdout when there is no `--out`, and its progress to stderr | `crates/cli/src/commands/` |
 
 ## Matcher data

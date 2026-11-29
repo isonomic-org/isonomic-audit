@@ -69,7 +69,8 @@ HAND = [
     ("rs-constant-time", "Constant-time handling of secrets", ["rust-chain"], ["rust"],
      "c6/rs-constant-time.md", [SHARED], [CHAIN]),
     ("sol-token-integration", "Token integration", ["solidity"], ["solidity"],
-     "c6/sol-token-integration.md", ["sol-shared-rules.md"], ["external-erc20-call"]),
+     "c6/sol-token-integration.md", ["sol-shared-rules.md", "sol-slugs.md"],
+     ["external-erc20-call"]),
 ]
 HAND_FILES = {"rs-shared-rules.md", "rs-zeroization.md", "rs-constant-time.md",
               "sol-token-integration.md"}

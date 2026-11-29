@@ -18,6 +18,7 @@ pub mod num;
 pub mod paths;
 pub mod registry;
 pub mod run;
+pub mod sc_label;
 pub mod schema;
 pub mod shutdown;
 pub mod store;

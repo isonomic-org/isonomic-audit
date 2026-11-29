@@ -22,7 +22,8 @@ changes, the first three where the text assumes C5's own orchestrator
 The shared rules (`sol-shared-rules.md`) are adapted by hand and are not
 written here; `docs/reference.md` lists what differs from C5's. The
 catalog lists the lenses in the spec's order with the shared rules after
-each. The pin is checked by the SHA-256 of every file read, and C5's lens
+each, then C7's slug list (`sol-slugs.md`, written by `xtask/c7/slugs.py`).
+The pin is checked by the SHA-256 of every file read, and C5's lens
 directory is found in the checkout as the one directory that holds all
 twelve files at those hashes.
 """
@@ -35,6 +36,8 @@ PIN = "eacfc09b365d"
 REPO = Path(__file__).resolve().parents[2]
 DEST = REPO / "crates" / "agent" / "prompts" / "lenses"
 SHARED = "sol-shared-rules.md"
+# C7's slug list (`xtask/c7/slugs.py`), appended after the shared rules.
+SLUGS = "sol-slugs.md"
 
 # (C5 file stem, lens name, title, SHA-256 at the pin), in the spec's order.
 LENSES = [
@@ -163,7 +166,7 @@ def build(checkout):
         out[f"{name}.md"] = rename(stem, adapt(raw.decode())).encode()
         catalog.append({
             "name": name, "title": title, "tags": ["solidity"],
-            "languages": ["solidity"], "file": f"{name}.md", "shared": [SHARED],
+            "languages": ["solidity"], "file": f"{name}.md", "shared": [SHARED, SLUGS],
         })
     out["catalog.json"] = (json.dumps(catalog, indent=2) + "\n").encode()
     return out
@@ -178,7 +181,7 @@ def main():
         stale = [n for n, b in want.items() if not (DEST / n).is_file()
                  or (DEST / n).read_bytes() != b]
         stale += [p.name for p in DEST.glob("sol-*.md")
-                  if p.name not in want and p.name != SHARED]
+                  if p.name not in want and p.name not in (SHARED, SLUGS)]
         if stale:
             raise SystemExit("out of date: " + ", ".join(sorted(stale)))
         print(f"{len(want)} files match")

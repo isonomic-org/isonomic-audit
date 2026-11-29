@@ -11,7 +11,8 @@
 //! appended after it, and what the lens requires of a file beyond its
 //! language ([`super::lens_facts`]); [`LENS_FILES`] embeds the files. The
 //! Solidity set is C5's twelve attack lenses with its shared rules
-//! (`catalog.json`, `xtask/c5/lenses.py`). C6's catalog (`c6/catalog.json`,
+//! (`catalog.json`, `xtask/c5/lenses.py`), then C7's Solidity slugs
+//! (`sol-slugs.md`, `xtask/c7/slugs.py`). C6's catalog (`c6/catalog.json`,
 //! `xtask/c6/lenses.py`) holds the Rust set (its fifteen review clusters),
 //! the two key-material lenses and the token-integration lens.
 
@@ -39,6 +40,7 @@ macro_rules! lens_files {
 /// The text files the catalog names, by file name.
 const LENS_FILES: &[(&str, &str)] = lens_files![
     "sol-shared-rules.md",
+    "sol-slugs.md",
     "sol-execution-trace.md",
     "sol-flow-gap.md",
     "sol-economic-security.md",
