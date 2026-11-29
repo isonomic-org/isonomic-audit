@@ -51,6 +51,7 @@ pub fn run(o: Options) -> Result<i32> {
     }
 
     let ws = Workspace::load()?;
+    let lenses = common::lens_scope(&ws, o.lenses.as_deref(), &sources)?;
     let (project_id, root, auto_created) =
         direct_project(&ws, o.project_id.as_deref(), o.root.as_deref())?;
     ws.store.ensure_project(&project_id, &root)?;
@@ -78,6 +79,7 @@ pub fn run(o: Options) -> Result<i32> {
     eprintln!("  Files: {}", resolved.file_paths.len());
     eprintln!("  Agent: isonomic ({})", agent.model);
     eprintln!("  Root: {}", root.display());
+    eprintln!("  Lenses: {}", lenses.as_str());
     eprintln!();
     if resolved.file_paths.is_empty() {
         let label = if o.public { "the file source" } else { resolved.source_label.as_str() };
@@ -122,6 +124,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
     p.noise_tier = agent.noise_tier;
     p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
+    p.lenses = lenses;
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.
     p.on_progress = if o.public { None } else { Some(Arc::new(log_progress)) };
@@ -148,6 +151,9 @@ pub fn run(o: Options) -> Result<i32> {
     }
     eprintln!("{}Processing complete.{r} Run: {b}{}{r}", GREEN(), out.run_id);
     eprintln!("  Analyses: {}", out.analysis_count);
+    if out.lens_pass_count > 0 {
+        eprintln!("  Lens passes: {}", out.lens_pass_count);
+    }
     eprintln!("  Findings: {}", out.finding_count);
     if out.error_batch_count > 0 {
         eprintln!("  {}Errored batches: {}{r}", RED(), out.error_batch_count);

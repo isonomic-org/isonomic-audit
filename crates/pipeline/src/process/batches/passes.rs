@@ -1,0 +1,247 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! One batch's passes. The default pass investigates the batch with the
+//! assembled prompt, as R1 does. Then each lens that applies to some of
+//! the batch's files (spec 5.10) runs one more pass over just those files,
+//! with its fragment appended to the prompt and its name in the pass's
+//! `modelConfig.lens`. Every pass merges additively: findings are appended
+//! (one with the slug and title of a finding already on the record is not
+//! added again) and each pass adds its own analysis entry.
+//!
+//! A file with lens passes to come stays claimed (`processing`) until its
+//! last pass; it is then marked `analyzed`. A pass that fails, or a run
+//! stopped between passes, fails the batch and its unfinished files are
+//! marked `error`, findings kept, so the next run takes them again.
+
+use std::collections::HashSet;
+
+use isonomic_audit_agent::prompt::{Lens, lens_prompt};
+use isonomic_audit_core::Num;
+use isonomic_audit_core::config::LensScope;
+use isonomic_audit_core::merge::append_new_findings;
+use isonomic_audit_core::registry::{
+    AgentProgress, InvestigateError, InvestigateOutput, InvestigateParams,
+};
+use isonomic_audit_core::types::{AnalysisEntry, AnalysisPhase, FileRecord, FileStatus, Usage};
+use serde_json::{Map, Value};
+
+use super::super::{ProcessProgress, ProgressType, Reinvestigate, emit};
+use super::{BatchError, Shared, lock};
+
+impl Shared<'_> {
+    /// The lenses that run on this batch, each with the files it runs on.
+    fn lens_plan(&self, batch: &[FileRecord]) -> Vec<(&Lens, HashSet<String>)> {
+        let in_scope = |path: &str| match self.p.lenses {
+            LensScope::None => false,
+            LensScope::All => true,
+            LensScope::Changed => self.changed.as_ref().is_some_and(|c| c.contains(path)),
+        };
+        self.p
+            .lens_catalog
+            .iter()
+            .filter_map(|lens| {
+                let files: HashSet<String> = batch
+                    .iter()
+                    .filter(|r| in_scope(&r.file_path))
+                    .filter(|r| lens.applies(&self.prompts.detected_tags, &r.file_path))
+                    .map(|r| r.file_path.clone())
+                    .collect();
+                (!files.is_empty()).then_some((lens, files))
+            })
+            .collect()
+    }
+
+    async fn call(
+        &self,
+        batch: &[FileRecord],
+        prompt_template: String,
+        config: Map<String, Value>,
+        i: usize,
+    ) -> Result<InvestigateOutput, BatchError> {
+        let p = self.p;
+        let sink = |ap: AgentProgress| {
+            emit(
+                &p.on_progress,
+                ProcessProgress {
+                    kind: ProgressType::AgentProgress,
+                    message: ap.message.clone(),
+                    batch_index: Some(i),
+                    total_batches: Some(self.total),
+                    agent_progress: Some(ap),
+                },
+            )
+        };
+        p.investigator
+            .investigate(InvestigateParams {
+                batch,
+                project_root: self.root.to_path_buf(),
+                prompt_template,
+                project_info: self.prompts.info_for_agent().to_owned(),
+                config,
+                cancel: self.cancel.clone(),
+                project_id: p.project_id.clone(),
+                on_progress: &sink,
+                tokens: self.tokens.clone(),
+            })
+            .await
+            .map_err(BatchError::Agent)
+    }
+
+    /// Merges one pass's results for the files in `wanted` into the
+    /// batch's records and writes them. A file in `open` stays claimed;
+    /// the others are finished.
+    fn merge(
+        &self,
+        batch: &mut [FileRecord],
+        out: &InvestigateOutput,
+        config: &Map<String, Value>,
+        wanted: &HashSet<String>,
+        open: &HashSet<String>,
+    ) -> Result<(), BatchError> {
+        let p = self.p;
+        let meta = &out.meta;
+        {
+            let mut t = lock(&self.t);
+            t.cost_usd += meta.cost_usd.unwrap_or(0.0);
+            if let Some(u) = &meta.usage {
+                t.input_tokens += u.input_tokens.get();
+                t.output_tokens += u.output_tokens.get();
+            }
+            t.duration_ms += meta.duration_ms;
+        }
+
+        // Batch-level numbers are split evenly over the files that get an
+        // entry, so summing per-file entries gives the run total.
+        let n = out.results.iter().filter(|r| wanted.contains(&r.file_path)).count().max(1) as f64;
+        let usage = meta.usage.as_ref().map(|u| Usage {
+            input_tokens: Num(u.input_tokens.get() / n),
+            output_tokens: Num(u.output_tokens.get() / n),
+            cache_read_input_tokens: Num(u.cache_read_input_tokens.get() / n),
+            cache_creation_input_tokens: Num(u.cache_creation_input_tokens.get() / n),
+            extra: u.extra.clone(),
+        });
+        let marker = match p.reinvestigate {
+            Reinvestigate::Marker(m) => Some(Num::from(m)),
+            _ => None,
+        };
+
+        for res in out.results.iter().filter(|r| wanted.contains(&r.file_path)) {
+            let Some(record) = batch.iter_mut().find(|r| r.file_path == res.file_path) else {
+                continue;
+            };
+            let added = append_new_findings(record, res.findings.clone(), self.run_id);
+            record.analysis_history.push(AnalysisEntry {
+                run_id: self.run_id.to_owned(),
+                investigated_at: self.store.now_iso(),
+                duration_ms: Num(meta.duration_ms / n),
+                duration_api_ms: meta.duration_api_ms.map(|d| Num(d / n)),
+                agent_type: p.investigator.agent_type().to_owned(),
+                model: p.model.clone(),
+                model_config: config.clone(),
+                agent_session_id: meta.agent_session_id.clone(),
+                finding_count: Num::from(added),
+                num_turns: meta.num_turns.map(|t| Num(t / n)),
+                phase: Some(AnalysisPhase::Process),
+                cost_usd: meta.cost_usd.map(|c| Num(c / n)),
+                usage: usage.clone(),
+                refusal: meta.refusal.clone(),
+                reinvestigate_marker: marker,
+                extra: Default::default(),
+            });
+            if open.contains(&record.file_path) {
+                self.write(record).map_err(BatchError::Store)?;
+            } else {
+                self.finish(record)?;
+            }
+            lock(&self.t).findings += added; // net-new only
+        }
+        Ok(())
+    }
+
+    /// Marks a file analyzed, runs the enrich hook, and writes it.
+    fn finish(&self, record: &mut FileRecord) -> Result<(), BatchError> {
+        record.status = FileStatus::Analyzed;
+        record.locked_by_run_id = None;
+        record.locked_at = None;
+        if let Some(enrich) = &self.p.enrich
+            && let Err(e) = enrich(record, self.root)
+        {
+            eprintln!("[isonomic-audit] enrich failed for {}: {e}", record.file_path);
+        }
+        self.write(record).map_err(BatchError::Store)
+    }
+
+    /// Files of `batch` in `wanted` that `out` left out are marked `error`.
+    fn release_missing(
+        &self,
+        batch: &mut [FileRecord],
+        out: &InvestigateOutput,
+        wanted: &HashSet<String>,
+    ) -> Result<(), BatchError> {
+        for record in batch.iter_mut() {
+            if wanted.contains(&record.file_path)
+                && !out.results.iter().any(|r| r.file_path == record.file_path)
+            {
+                self.release(record, FileStatus::Error).map_err(BatchError::Store)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Runs every pass over `batch` and persists the results. Returns the
+    /// default pass's analysis count and the findings all passes reported.
+    pub(super) async fn investigate(
+        &self,
+        batch: &mut [FileRecord],
+        i: usize,
+    ) -> Result<(usize, usize), BatchError> {
+        let plan = self.lens_plan(batch);
+        let open: HashSet<String> = plan.iter().flat_map(|(_, f)| f.iter().cloned()).collect();
+        let out = self.call(batch, self.prompts.build(batch), self.config.clone(), i).await?;
+        let all: HashSet<String> = batch.iter().map(|r| r.file_path.clone()).collect();
+        self.merge(batch, &out, &self.config, &all, &open)?;
+        self.release_missing(batch, &out, &all)?;
+        lock(&self.t).analyses += out.results.iter().filter(|r| all.contains(&r.file_path)).count();
+        let mut reported: usize = out.results.iter().map(|r| r.findings.len()).sum();
+
+        for (lens, files) in &plan {
+            // Only files the earlier passes reported on are still claimed;
+            // one another run has taken over is that run's now.
+            let sub: Vec<FileRecord> = batch
+                .iter()
+                .filter(|r| files.contains(&r.file_path) && r.status == FileStatus::Processing)
+                .filter(|r| !self.is_lost(&r.file_path))
+                .cloned()
+                .collect();
+            if sub.is_empty() {
+                continue;
+            }
+            self.check_limits();
+            if self.cancel.is_cancelled() {
+                return Err(BatchError::Agent(InvestigateError::Cancelled));
+            }
+            let mut config = self.config.clone();
+            config.insert("lens".into(), Value::String(lens.name.clone()));
+            let prompt = lens_prompt(&self.prompts.build(&sub), lens);
+            let out = self.call(&sub, prompt, config.clone(), i).await?;
+            let wanted: HashSet<String> = sub.iter().map(|r| r.file_path.clone()).collect();
+            self.merge(batch, &out, &config, &wanted, &open)?;
+            self.release_missing(batch, &out, &wanted)?;
+            let got = out.results.iter().filter(|r| wanted.contains(&r.file_path));
+            let (files, found) = got.fold((0, 0), |(n, f), r| (n + 1, f + r.findings.len()));
+            lock(&self.t).lens_passes += files;
+            reported += found;
+        }
+
+        for record in batch.iter_mut() {
+            if record.status == FileStatus::Processing
+                && open.contains(&record.file_path)
+                && !self.is_lost(&record.file_path)
+            {
+                self.finish(record)?;
+            }
+        }
+        Ok((out.results.len(), reported))
+    }
+}

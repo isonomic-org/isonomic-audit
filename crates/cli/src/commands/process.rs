@@ -70,6 +70,9 @@ pub struct Options {
     /// Stop after this long, such as 900, 15m or 2h
     #[arg(long, value_name = "DURATION")]
     pub max_duration: Option<String>,
+    /// Lens passes on top of the default pass: none, changed or all (default: [process] lenses in audit.toml, else changed with --diff*, all in a full run, none with --files*)
+    #[arg(long, value_name = "SCOPE")]
+    pub lenses: Option<String>,
     /// Recorded exchanges to answer from (ai.mode = "replay")
     #[arg(long, value_name = "PATH", hide = true)]
     pub replay: Option<String>,
@@ -160,6 +163,7 @@ pub fn run(o: Options) -> Result<i32> {
     let only_slugs = parse_csv(o.only_slugs.as_deref());
     let skip_slugs = parse_csv(o.skip_slugs.as_deref());
     let max_duration = o.max_duration.as_deref().map(parse_duration).transpose()?;
+    let lenses = common::lens_scope(&ws, o.lenses.as_deref(), &o.sources())?;
     let project = ws.store.read_project_config(&project_id).with_context(|| {
         format!("project \"{project_id}\" has no data yet; run `isonomic-audit scan` first")
     })?;
@@ -204,6 +208,7 @@ pub fn run(o: Options) -> Result<i32> {
     if !skip_slugs.is_empty() {
         eprintln!("  Skip slugs: {}", skip_slugs.join(", "));
     }
+    eprintln!("  Lenses: {}", lenses.as_str());
     eprintln!();
 
     let mut p = ProcessParams::new(Arc::clone(&ws.store), &project_id, agent.investigator);
@@ -224,6 +229,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
     p.noise_tier = agent.noise_tier;
     p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
+    p.lenses = lenses;
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     p.on_progress = Some(Arc::new(log_progress));
 
@@ -249,6 +255,9 @@ pub fn run(o: Options) -> Result<i32> {
     }
     eprintln!("{}Processing complete.{r} Run: {b}{}{r}", GREEN(), out.run_id);
     eprintln!("  Analyses: {}", out.analysis_count);
+    if out.lens_pass_count > 0 {
+        eprintln!("  Lens passes: {}", out.lens_pass_count);
+    }
     eprintln!("  Findings: {}", out.finding_count);
     if out.error_batch_count > 0 {
         eprintln!("  {}Errored batches: {}{r}", RED(), out.error_batch_count);

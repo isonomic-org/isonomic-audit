@@ -10,10 +10,10 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
-use isonomic_audit_core::config::ProjectDeclaration;
+use isonomic_audit_core::config::{LensScope, ProjectDeclaration};
 use isonomic_audit_core::registry::{NoiseTier, ProgressKind};
 use isonomic_audit_model::{ClientConfig, ModelClient, build_client};
-use isonomic_audit_pipeline::{ProcessProgress, ProgressType};
+use isonomic_audit_pipeline::{FileSources, ProcessProgress, ProgressType};
 use serde_json::{Map, Value};
 
 use crate::style::{BOLD, CYAN, DIM, GREEN, RED, RESET};
@@ -24,6 +24,35 @@ pub const THINKING_LEVELS: [&str; 5] = ["minimal", "low", "medium", "high", "xhi
 pub fn parse_csv(v: Option<&str>) -> Vec<String> {
     v.map(|s| s.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// Which files get lens passes: `--lenses`, else `[process] lenses`, else
+/// the mode's default (spec 5.10): `changed` for a run over a diff (the
+/// pull request job), `all` for a full run (a hand-run audit), `none` for
+/// a run over listed files.
+pub fn lens_scope(ws: &Workspace, flag: Option<&str>, sources: &FileSources) -> Result<LensScope> {
+    pick_lens_scope(flag, ws.config.as_ref().and_then(|c| c.config.process.lenses), sources)
+}
+
+fn pick_lens_scope(
+    flag: Option<&str>,
+    configured: Option<LensScope>,
+    sources: &FileSources,
+) -> Result<LensScope> {
+    if let Some(f) = flag {
+        return LensScope::parse(f)
+            .with_context(|| format!("--lenses must be one of none, changed, all, got \"{f}\""));
+    }
+    if let Some(s) = configured {
+        return Ok(s);
+    }
+    Ok(if sources.diff.is_some() || sources.diff_staged || sources.diff_working {
+        LensScope::Changed
+    } else if sources.is_direct() {
+        LensScope::None
+    } else {
+        LensScope::All
+    })
 }
 
 /// The investigator and what goes with it.
@@ -154,5 +183,26 @@ pub async fn interrupted() -> bool {
     {
         let _ = tokio::signal::ctrl_c().await;
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lens_scope_precedence_and_defaults() {
+        let standard = FileSources::default();
+        let diff = FileSources { diff: Some("origin/main".into()), ..Default::default() };
+        let staged = FileSources { diff_staged: true, ..Default::default() };
+        let files = FileSources { files: vec!["a.sol".into()], ..Default::default() };
+        let pick = |f, c, s| pick_lens_scope(f, c, s).unwrap();
+        assert_eq!(pick(None, None, &standard), LensScope::All);
+        assert_eq!(pick(None, None, &diff), LensScope::Changed);
+        assert_eq!(pick(None, None, &staged), LensScope::Changed);
+        assert_eq!(pick(None, None, &files), LensScope::None);
+        assert_eq!(pick(None, Some(LensScope::None), &standard), LensScope::None);
+        assert_eq!(pick(Some("all"), Some(LensScope::None), &diff), LensScope::All);
+        assert!(pick_lens_scope(Some("some"), None, &diff).is_err());
     }
 }

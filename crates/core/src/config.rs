@@ -137,6 +137,50 @@ pub struct SolConfig {
     pub memory_limit_mib: Option<u64>,
 }
 
+/// Which files get the lens passes on top of the default pass (spec 5.10,
+/// cost control).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LensScope {
+    /// The default pass only.
+    #[default]
+    None,
+    /// The files of a direct-mode run's change set; none in standard mode.
+    Changed,
+    /// Every file the run investigates.
+    All,
+}
+
+impl LensScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LensScope::None => "none",
+            LensScope::Changed => "changed",
+            LensScope::All => "all",
+        }
+    }
+
+    /// `none`, `changed` or `all`.
+    pub fn parse(s: &str) -> Option<LensScope> {
+        match s {
+            "none" => Some(LensScope::None),
+            "changed" => Some(LensScope::Changed),
+            "all" => Some(LensScope::All),
+            _ => None,
+        }
+    }
+}
+
+/// `[process]`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcessConfig {
+    /// Overrides the mode's default: `changed` for a run over a diff,
+    /// `all` for a full run, `none` for a run over listed files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lenses: Option<LensScope>,
+}
+
 /// The whole config file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -157,6 +201,8 @@ pub struct AuditConfig {
     pub ai: AiConfig,
     #[serde(default, skip_serializing_if = "is_default")]
     pub sol: SolConfig,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub process: ProcessConfig,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -298,6 +344,18 @@ mod tests {
     fn unknown_keys_are_refused() {
         assert!(AuditConfig::parse("[ai]\napiKey = \"x\"\n", Path::new("a")).is_err());
         assert!(AuditConfig::parse("provider = \"x\"\n", Path::new("a")).is_err());
+    }
+
+    #[test]
+    fn process_lenses() {
+        let c = AuditConfig::parse("[process]\nlenses = \"changed\"\n", Path::new("a")).unwrap();
+        assert_eq!(c.process.lenses, Some(LensScope::Changed));
+        assert_eq!(AuditConfig::parse("", Path::new("a")).unwrap().process.lenses, None);
+        assert!(AuditConfig::parse("[process]\nlenses = \"some\"\n", Path::new("a")).is_err());
+        assert!(AuditConfig::parse("[process]\nlens = \"all\"\n", Path::new("a")).is_err());
+        for s in [LensScope::None, LensScope::Changed, LensScope::All] {
+            assert_eq!(LensScope::parse(s.as_str()), Some(s));
+        }
     }
 
     #[test]
