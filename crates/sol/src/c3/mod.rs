@@ -102,4 +102,28 @@ mod tests {
             assert!(seen.contains(id), "{id} is not registered");
         }
     }
+
+    /// `SYNTAX_LINTS` is kept by hand: it must list exactly the early passes
+    /// registered above, read from this file's `register_lints!` call.
+    #[test]
+    fn syntax_lints_are_the_early_passes() {
+        let source = include_str!("mod.rs");
+        let start = source.find("register_lints!(\n").unwrap();
+        let block = &source[start..start + source[start..].find("\n);").unwrap()];
+        let mut early: Vec<String> = block
+            .split(';')
+            .filter(|entry| entry.contains(", early, ("))
+            .map(|entry| {
+                let name = entry.rsplit(", early, (").next().unwrap();
+                name.trim_end_matches(|c: char| !c.is_ascii_alphanumeric())
+                    .to_ascii_lowercase()
+                    .replace('_', "-")
+            })
+            .collect();
+        early.sort();
+        let mut listed: Vec<String> = SYNTAX_LINTS.iter().map(|s| s.to_string()).collect();
+        listed.sort();
+        assert!(!early.is_empty());
+        assert_eq!(early, listed);
+    }
 }

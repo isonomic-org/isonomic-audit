@@ -9,14 +9,17 @@
 //! resolve, so the port works on the syntax tree, in files whose pragma
 //! allows a compiler older than 0.5 (C3's version test, `first_pragma_below`;
 //! on later compilers such a use cannot compile). In each implemented
-//! function, an identifier that names a local declared later in the same
-//! function, with no parameter or earlier declaration of that name, is
-//! reported at the use.
+//! function (not modifiers, which C3 does not read), an identifier that
+//! names a local declared later in the same function, with no parameter or
+//! earlier declaration of that name, is reported at the use.
 
 use super::{PreDeclaredLocalVariableUsage, Severity, SolLint, first_pragma_below};
 use crate::linter::{EarlyLintPass, LintContext};
 use solar::{
-    ast::{Expr, ExprKind, ItemFunction, ItemKind, SourceUnit, VariableDefinition, visit::Visit},
+    ast::{
+        Expr, ExprKind, FunctionKind, ItemFunction, ItemKind, SourceUnit, TypeKind,
+        VariableDefinition, visit::Visit,
+    },
     interface::{BytePos, Span, Symbol},
 };
 use std::{collections::HashMap, ops::ControlFlow};
@@ -42,7 +45,9 @@ impl<'ast> EarlyLintPass<'ast> for PreDeclaredLocalVariableUsage {
                 ItemKind::Function(f) => check_function(ctx, f),
                 ItemKind::Contract(c) => {
                     for inner in c.body.iter() {
-                        if let ItemKind::Function(f) = &inner.kind {
+                        if let ItemKind::Function(f) = &inner.kind
+                            && f.kind != FunctionKind::Modifier
+                        {
                             check_function(ctx, f);
                         }
                     }
@@ -93,6 +98,14 @@ impl<'ast> Visit<'ast> for Walk {
         var: &'ast VariableDefinition<'ast>,
     ) -> ControlFlow<()> {
         self.declare(var);
+        // The parameter names of a function type declare nothing in the
+        // function: skip the type, walk only the initializer.
+        if matches!(var.ty.kind, TypeKind::Function(_)) {
+            return match &var.initializer {
+                Some(init) => self.visit_expr(init),
+                None => ControlFlow::Continue(()),
+            };
+        }
         self.walk_variable_definition(var)
     }
 

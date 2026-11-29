@@ -8,10 +8,11 @@ writes what C3 expects of each, from a C3 checkout at its pin.
     python3 xtask/c3/vendor.py <C3 checkout> --check    fail if it differs
 
 For each ported detector, CASES lists C3's own unit tests: the contracts
-each one loads and the instance count it asserts. The expected instances
-(file and line) are C3's, taken from its committed report on its test
-project, restricted to those contracts; the count must agree with the unit
-test, so a report that drifted from the tests stops the copy. The
+each one loads and the instance count it asserts, copied by hand from the
+test code at the pin. The expected instances (file and line) are C3's,
+taken from its committed report on its test project, restricted to those
+contracts; the count must agree with the copied one, so a report that
+drifted from the tests, or a miscopied count, stops the copy. The
 contracts are copied byte for byte into crates/sol/testdata-c3/.
 """
 
@@ -92,6 +93,9 @@ def main():
         return
     for p in have - set(want):
         (DEST / p).unlink()
+    for d in sorted((d for d in DEST.rglob("*") if d.is_dir()), reverse=True):
+        if not any(d.iterdir()):
+            d.rmdir()
     for p, body in want.items():
         (DEST / p).parent.mkdir(parents=True, exist_ok=True)
         (DEST / p).write_bytes(body)

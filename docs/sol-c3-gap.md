@@ -181,7 +181,7 @@ rule used above:
 - Low stays low; checks that are about style or hygiene go to Info, which
   is off by default, as C2 does with its own.
 
-C3's own severity is kept in each lint's documentation page. Changing a
+C3's own severity is kept in this list (the tables above), which each port's help text points to. Changing a
 port's level is a one-line change.
 
 ## Close calls
@@ -238,5 +238,7 @@ These C3 detectors are listed as gaps although a C2 lint looks related:
 |---|---|
 | multiple-constructors | C1's syntax tree keeps a pre-0.5 constructor (a function named after its contract) a function; the port counts it as a constructor, as the compiler C3 reads does |
 | pre-declared-local-variable-usage | C1 resolves names with today's block scoping, so the port works on the syntax tree and only in files whose first pragma allows a compiler before 0.5, the only ones where such a use compiles |
+| pre-declared-local-variable-usage (scope) | The version gate is the port's own: C3 has none, but on 0.5 and later its resolver binds such a name to an outer declaration, so C3 reports nothing there. With a wide pragma such as `>=0.4.0 <0.9.0` the port reports the use, since some allowed compiler accepts it |
+| Ports with a version test | The version test reads the first `pragma solidity`. C3 reads the first pragma of any kind, so a file that opens with `pragma experimental` fails its version parse and is skipped; the port checks it |
 | state-variable-shadowing | C1 rejects such a file in semantic analysis, so the port resolves bases by name among the contracts of the same file; a base in another file is not seen |
 | state-variable-init-order | Moved to PR 2: it needs a call-graph walk over initializers and constructors, and C3 runs it only on projects compiled through the IR pipeline |

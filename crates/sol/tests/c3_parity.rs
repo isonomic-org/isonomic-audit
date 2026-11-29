@@ -10,14 +10,15 @@
 //! analysis) falls back to the syntax-level lints; then the detector's own
 //! instances are compared.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use isonomic_audit_sol::host::config::lint::Severity;
 use isonomic_audit_sol::run::{Options, lint, lint_syntax};
 
-fn instances(json: &[u8], root: &std::path::Path, id: &str) -> BTreeSet<(String, u64)> {
-    let mut out = BTreeSet::new();
+/// Every instance of `id`, as sorted (file, line) pairs; a line may repeat,
+/// since C3's tests assert counts.
+fn instances(json: &[u8], root: &std::path::Path, id: &str) -> Vec<(String, u64)> {
+    let mut out = Vec::new();
     for line in String::from_utf8_lossy(json).lines() {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         if v["code"]["code"].as_str() != Some(id) {
@@ -36,8 +37,9 @@ fn instances(json: &[u8], root: &std::path::Path, id: &str) -> BTreeSet<(String,
             .unwrap_or(&file)
             .to_string_lossy()
             .into_owned();
-        out.insert((file, span["line_start"].as_u64().unwrap_or_default()));
+        out.push((file, span["line_start"].as_u64().unwrap_or_default()));
     }
+    out.sort();
     out
 }
 
@@ -59,12 +61,13 @@ fn ports_report_what_c3_reports() {
             .iter()
             .map(|c| root.join(c.as_str().unwrap()))
             .collect();
-        let want: BTreeSet<(String, u64)> = case["expect"]
+        let mut want: Vec<(String, u64)> = case["expect"]
             .as_array()
             .unwrap()
             .iter()
             .map(|e| (e[0].as_str().unwrap().to_owned(), e[1].as_u64().unwrap()))
             .collect();
+        want.sort();
         let mut options = Options::new(root.clone());
         options.severity = Some(vec![
             Severity::High,
@@ -93,4 +96,51 @@ fn ports_report_what_c3_reports() {
         cases.len(),
         failures.join("\n")
     );
+}
+
+/// Cases from review, beyond C3's own tests: lines where C3 reports (or
+/// does not) and the port must agree.
+#[test]
+fn review_cases() {
+    let dir = std::env::temp_dir().join(format!("c3-review-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cases: &[(&str, &str, &str, &[u64])] = &[
+        (
+            "OldCtor.sol",
+            "pragma solidity ^0.4.20;\ncontract H {\n    function H() public {\n        function() internal g;\n    }\n}\n",
+            "function-pointer-in-constructor",
+            &[4],
+        ),
+        (
+            "ArrayParam.sol",
+            "pragma solidity ^0.4.24;\ncontract A {\n    constructor(function() internal[] fs) public {}\n}\n",
+            "function-pointer-in-constructor",
+            &[3],
+        ),
+        (
+            "FnTypeParam.sol",
+            "pragma solidity ^0.4.24;\ncontract P {\n    uint x;\n    function f() public {\n        x = 1;\n        function(uint x) internal g;\n    }\n}\n",
+            "pre-declared-local-variable-usage",
+            &[],
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, source, id, want) in cases {
+        let file = dir.join(name);
+        std::fs::write(&file, source).unwrap();
+        let mut options = Options::new(dir.canonicalize().unwrap());
+        options.severity = Some(vec![Severity::High, Severity::Med, Severity::Low]);
+        let mut output = lint(std::slice::from_ref(&file), &options);
+        if output.error.is_some() {
+            output = lint_syntax(&[file], &options);
+        }
+        let root = dir.canonicalize().unwrap();
+        let got: Vec<u64> =
+            instances(&output.json, &root, id).into_iter().map(|(_, l)| l).collect();
+        if got != *want {
+            failures.push(format!("{id} on {name}: want {want:?}, got {got:?}"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
