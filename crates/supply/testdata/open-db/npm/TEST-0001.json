@@ -1,0 +1,11 @@
+{
+  "id": "TEST-0001",
+  "summary": "padder runs code from its input",
+  "references": [{ "type": "ADVISORY", "url": "https://example.org/padder" }],
+  "affected": [
+    {
+      "package": { "ecosystem": "npm", "name": "padder" },
+      "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "0" }, { "fixed": "2.0.0" }] }]
+    }
+  ]
+}

@@ -59,7 +59,8 @@ pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
     };
     let rs =
         isonomic_audit_rs::analyzer::RsAnalyzer::new().with_worker(std::env::current_exe().ok());
-    let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol), Arc::new(rs)];
+    let supply = isonomic_audit_supply::analyzer::SupplyAnalyzer::new();
+    let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol), Arc::new(rs), Arc::new(supply)];
     Ok(all.into_iter().filter(|a| config.is_none_or(|c| c.matchers.allows(a.id()))).collect())
 }
 

@@ -1,0 +1,10 @@
+{
+  "id": "TEST-0006",
+  "summary": "A crate in the open form",
+  "affected": [
+    {
+      "package": { "ecosystem": "crates.io", "name": "shaky" },
+      "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "1.0.0" }, { "fixed": "1.1.0" }] }]
+    }
+  ]
+}

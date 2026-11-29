@@ -1700,6 +1700,7 @@ dependencies = [
  "isonomic-audit-rs",
  "isonomic-audit-scanner",
  "isonomic-audit-sol",
+ "isonomic-audit-supply",
  "isonomic-audit-testkit",
  "serde_json",
  "tempfile",
@@ -1841,6 +1842,18 @@ dependencies = [
  "thiserror",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "isonomic-audit-supply"
+version = "0.1.0"
+dependencies = [
+ "isonomic-audit-core",
+ "proptest",
+ "semver 1.0.28",
+ "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
