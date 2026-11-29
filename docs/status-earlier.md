@@ -1,6 +1,6 @@
 # Status, earlier entries
 
-Newest first; continues `docs/status.md`.
+Newest first; later entries are in `docs/status.md`.
 
 ## 2026-11-28: Track B4 built (Rust analysis)
 

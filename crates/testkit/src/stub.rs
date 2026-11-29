@@ -13,9 +13,9 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use isonomic_audit_core::Num;
 use isonomic_audit_core::registry::{
-    BatchMeta, CancelToken, ContextOutput, ContextParams, InvestigateError, InvestigateOutput,
-    InvestigateParams, InvestigateResult, Investigator, RevalidateOutput, RevalidateParams,
-    RevalidateVerdict,
+    AssessOutput, AssessParams, BatchMeta, CancelToken, ContextOutput, ContextParams,
+    InvestigateError, InvestigateOutput, InvestigateParams, InvestigateResult, Investigator,
+    RevalidateOutput, RevalidateParams, RevalidateVerdict,
 };
 use isonomic_audit_core::types::{Confidence, FileRecord, Finding, Severity, Usage, Verdict};
 use serde_json::{Map, Value};
@@ -44,6 +44,9 @@ type ContextFn = Box<
     dyn Fn(&ContextParams<'_>) -> Result<Option<ContextOutput>, InvestigateError> + Send + Sync,
 >;
 
+type AssessFn =
+    Box<dyn Fn(&AssessParams<'_>) -> Result<Option<AssessOutput>, InvestigateError> + Send + Sync>;
+
 /// What one context-building call received.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StubContextCall {
@@ -56,10 +59,13 @@ pub struct StubInvestigator {
     pub investigate_calls: Mutex<Vec<StubCall>>,
     pub revalidate_calls: Mutex<Vec<StubCall>>,
     pub context_calls: Mutex<Vec<StubContextCall>>,
+    /// The prompt of each assessment call.
+    pub assess_calls: Mutex<Vec<String>>,
     investigate_impl: Option<InvestigateFn>,
     investigate_async: Option<InvestigateAsyncFn>,
     revalidate_impl: Option<RevalidateFn>,
     context_impl: Option<ContextFn>,
+    assess_impl: Option<AssessFn>,
 }
 
 impl Default for StubInvestigator {
@@ -69,10 +75,12 @@ impl Default for StubInvestigator {
             investigate_calls: Mutex::new(Vec::new()),
             revalidate_calls: Mutex::new(Vec::new()),
             context_calls: Mutex::new(Vec::new()),
+            assess_calls: Mutex::new(Vec::new()),
             investigate_impl: None,
             investigate_async: None,
             revalidate_impl: None,
             context_impl: None,
+            assess_impl: None,
         }
     }
 }
@@ -161,6 +169,18 @@ impl StubInvestigator {
         + 'static,
     ) -> Self {
         self.context_impl = Some(Box::new(f));
+        self
+    }
+
+    /// The assessment answer; by default there is no assessment pass.
+    pub fn with_assess(
+        mut self,
+        f: impl Fn(&AssessParams<'_>) -> Result<Option<AssessOutput>, InvestigateError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.assess_impl = Some(Box::new(f));
         self
     }
 }
@@ -259,5 +279,13 @@ impl Investigator for StubInvestigator {
             text: format!("stub context for {}", p.file_path),
             meta: BatchMeta { duration_ms: 1.0, ..Default::default() },
         }))
+    }
+
+    async fn assess(&self, p: AssessParams<'_>) -> Result<Option<AssessOutput>, InvestigateError> {
+        self.assess_calls.lock().expect("calls").push(p.prompt.clone());
+        match &self.assess_impl {
+            Some(f) => f(&p),
+            None => Ok(None),
+        }
     }
 }

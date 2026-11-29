@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `report`: port of R1's `commands/report.ts`. Writes `report.json` and
-//! `report.md` under the project's `reports/` and prints a summary.
+//! `report.md` under the project's `reports/` and prints a summary. With
+//! `--maturity` (Isonomic addition) it writes the readiness report instead
+//! (`maturity.rs`).
 
 use anyhow::{Context, Result};
 use isonomic_audit_report::report::{
@@ -13,7 +15,31 @@ use isonomic_audit_report::report::{
 use crate::style::{BOLD, DIM, RESET, severity_color};
 use crate::workspace::Workspace;
 
-pub fn run(project_id: Option<&str>, run_id: Option<&str>) -> Result<()> {
+/// The flags.
+#[derive(Debug, Default, clap::Args)]
+pub struct Options {
+    /// Project identifier (default: the only project in audit.toml)
+    #[arg(long)]
+    pub project_id: Option<String>,
+    /// Only files a specific run analysed
+    #[arg(long, conflicts_with = "maturity")]
+    pub run_id: Option<String>,
+    /// Write the code-maturity readiness report for a Solidity project instead (one model pass; run by hand)
+    #[arg(long)]
+    pub maturity: bool,
+    #[command(flatten)]
+    pub m: super::maturity::Flags,
+}
+
+/// Runs the command. Returns the process exit code.
+pub fn run(o: Options) -> Result<i32> {
+    if o.maturity {
+        return super::maturity::run(o.project_id.as_deref(), &o.m);
+    }
+    findings(o.project_id.as_deref(), o.run_id.as_deref()).map(|()| 0)
+}
+
+fn findings(project_id: Option<&str>, run_id: Option<&str>) -> Result<()> {
     let ws = Workspace::load()?;
     let project_id = ws.project_id(project_id)?;
     ws.store.read_project_config(&project_id).with_context(|| {

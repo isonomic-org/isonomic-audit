@@ -20,7 +20,7 @@ Newest first.
 - The highlight follows the Solidity one in Solidity batches only, inside
   R1's size cap and fallback; the analyses whose prompt carried it record
   `l2Chains` in `modelConfig`. `docs/solidity.md`, "L2 highlights".
-- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-7`.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-8`.
 - Tests: `crates/core/src/chains.rs`, `crates/core/src/config.rs`,
   `crates/sol/src/chains.rs` (foundry.toml keys, profiles, camelCase,
   nested projects, libraries, jail, caps),
@@ -30,6 +30,38 @@ Newest first.
   (config, `foundry.toml`, precedence, none, `l2Chains` only where the
   notes went, lens passes included), and the CLI from `audit.toml` to
   the prompt, standard and direct mode.
+
+## 2026-11-29: Code-maturity readiness report (issue #46)
+
+- `report --maturity` writes `reports/maturity.md` and `maturity.json`
+  for a project tagged `solidity` (refused otherwise): C6's nine
+  code-maturity categories, rating scale and rules (adapted by hand,
+  `prompts/lenses/c6/code-maturity.md`), filled in from the store and one
+  model pass. A document for the external auditors, never a gate.
+- Deterministic: findings by severity, verdict and slug (each slug hinted
+  to a category), runs, the last scan's matchers and analyzers, lenses
+  run, entry points as `sol_entry_points` lists them (outside tests and
+  `lib/`), test files, fuzz and invariant functions, CI workflows and
+  documents.
+- Model: one pass with the investigator's read-only tools rates each
+  category with justification, evidence and gaps. Facts capped at 12 KiB
+  in the prompt, the answer at 48 KiB; the answer is checked against the
+  categories and the scale, keeping what is usable; an unusable one is
+  dumped in the debug directory (at most 256 KiB, the only file written
+  under the project's data) and the facts are still written. Budgets:
+  tokens and cost wind the pass down to its final answer, duration and
+  Ctrl-C stop it; a spent budget stops it before it starts. What the pass
+  spent is reported however it ended; a cost limit the API cannot price
+  is warned about and noted. Every value in the Markdown is escaped; the
+  two documents are replaced together.
+- Hand-run: refused when `CI` or `GITHUB_ACTIONS` is set, unless
+  `--allow-ci`. Exit 1 only when the pass gave no usable answer; ratings
+  never change the exit code.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-7`.
+- Tests: `crates/pipeline/tests/maturity.rs` (stub model: refusal,
+  facts, rated, salvaged and refused answers, budgets, cancel, quota,
+  prompt and report snapshots) and `crates/cli/tests/maturity.rs` (fake
+  server: refusals, CI, tool turn, token budget, duration stop).
 
 ## 2026-11-29: Variant analysis after revalidation (issue #43)
 
@@ -49,7 +81,7 @@ Newest first.
   A store error in the phase is a warning, not a failed run.
   Provenance is in the analysis entries' `modelConfig` (`variantOf`,
   `variantOfFile`, `variantFindings`); no schema change.
-- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-6`.
+- `PROMPT_VERSION` was `r1-895e0bc6.isonomic-6`.
 - Tests: `crates/pipeline/tests/variants.rs` (stub model: hand-run gate,
   one pass per root cause, one level, cap, budget, quota, cancel, the
   variants revalidated, provenance) and the prompt snapshot.
@@ -283,4 +315,4 @@ Newest first.
 - Working rules for commits, review, merges, `needs-master`, CI runners and
   scanning other repositories added to `CONTRIBUTING.md`.
 
-Earlier entries, 2026-11-26 to 2026-11-28: `docs/status-earlier.md`.
+Earlier entries are in `docs/status-earlier.md`.

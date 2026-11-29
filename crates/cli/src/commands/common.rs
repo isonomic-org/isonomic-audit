@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
 use isonomic_audit_core::config::{LensScope, ProjectDeclaration};
-use isonomic_audit_core::registry::{NoiseTier, ProgressKind};
+use isonomic_audit_core::registry::{AgentProgress, NoiseTier, ProgressKind};
 use isonomic_audit_model::{ClientConfig, ModelClient, build_client};
 use isonomic_audit_pipeline::{FileSources, ProcessProgress, ProgressType};
 use serde_json::{Map, Value};
@@ -143,6 +143,26 @@ pub fn agent(ws: &Workspace, project_id: &str, root: &Path, f: &AgentFlags<'_>) 
     })
 }
 
+/// Whether this runs under CI: `CI` or `GITHUB_ACTIONS` set to anything
+/// but empty, `0` or `false`.
+pub fn under_ci(env: impl Fn(&str) -> Option<String>) -> bool {
+    ["CI", "GITHUB_ACTIONS"].iter().any(|k| {
+        env(k).is_some_and(|v| !matches!(v.trim().to_lowercase().as_str(), "" | "0" | "false"))
+    })
+}
+
+/// One line of an agent's progress.
+pub fn log_agent(ap: &AgentProgress) {
+    let (r, d) = (RESET(), DIM());
+    match ap.kind {
+        ProgressKind::Started => eprintln!("  {}>{r} {}", GREEN(), ap.message),
+        ProgressKind::Thinking => eprintln!("  {d}  {}{r}", ap.message),
+        ProgressKind::ToolUse => eprintln!("  {}  tool:{r} {}", CYAN(), ap.message),
+        ProgressKind::Complete => eprintln!("  {}  {}{r}", GREEN(), ap.message),
+        ProgressKind::Error => eprintln!("  {}  {}{r}", RED(), ap.message),
+    }
+}
+
 pub fn log_progress(p: ProcessProgress) {
     let (b, r, d) = (BOLD(), RESET(), DIM());
     match p.kind {
@@ -153,13 +173,8 @@ pub fn log_progress(p: ProcessProgress) {
             p.message
         ),
         ProgressType::AgentProgress => {
-            let Some(ap) = p.agent_progress else { return };
-            match ap.kind {
-                ProgressKind::Started => eprintln!("  {}>{r} {}", GREEN(), ap.message),
-                ProgressKind::Thinking => eprintln!("  {d}  {}{r}", ap.message),
-                ProgressKind::ToolUse => eprintln!("  {}  tool:{r} {}", CYAN(), ap.message),
-                ProgressKind::Complete => eprintln!("  {}  {}{r}", GREEN(), ap.message),
-                ProgressKind::Error => eprintln!("  {}  {}{r}", RED(), ap.message),
+            if let Some(ap) = &p.agent_progress {
+                log_agent(ap);
             }
         }
         ProgressType::BatchComplete => eprintln!("  {}\n", p.message),

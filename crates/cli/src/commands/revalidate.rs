@@ -289,12 +289,9 @@ pub fn run(o: Options) -> Result<i32> {
     Ok(0)
 }
 
-/// `--max-variant-passes`, else 0 under CI (`CI` or `GITHUB_ACTIONS` set,
-/// other than empty, `0` or `false`), else the default.
+/// `--max-variant-passes`, else 0 under CI, else the default.
 pub(crate) fn variant_passes(flag: Option<usize>, env: impl Fn(&str) -> Option<String>) -> usize {
-    let ci = ["CI", "GITHUB_ACTIONS"].iter().any(|k| {
-        env(k).is_some_and(|v| !matches!(v.trim().to_lowercase().as_str(), "" | "0" | "false"))
-    });
+    let ci = common::under_ci(env);
     flag.unwrap_or(if ci { 0 } else { isonomic_audit_pipeline::DEFAULT_MAX_VARIANT_PASSES })
 }
 

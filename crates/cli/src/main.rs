@@ -58,14 +58,7 @@ enum Command {
     /// Add git history and ownership to files with findings
     Enrich(Box<commands::enrich::Options>),
     /// Generate a markdown and JSON report from the current analysis state
-    Report {
-        /// Project identifier (default: the only project in audit.toml)
-        #[arg(long)]
-        project_id: Option<String>,
-        /// Only files a specific run analysed
-        #[arg(long)]
-        run_id: Option<String>,
-    },
+    Report(Box<commands::report::Options>),
     /// Export findings as JSON, a directory of markdown files, or SARIF
     Export(Box<commands::export::Options>),
     /// Findings, cost and token metrics across projects
@@ -119,9 +112,7 @@ fn main() -> ExitCode {
         Command::Revalidate(a) => exit(commands::revalidate::run(*a)),
         Command::Triage(a) => exit(commands::triage::run(*a)),
         Command::Enrich(a) => commands::enrich::run(*a),
-        Command::Report { project_id, run_id } => {
-            commands::report::run(project_id.as_deref(), run_id.as_deref())
-        }
+        Command::Report(a) => exit(commands::report::run(*a)),
         Command::Export(a) => commands::export::run(*a),
         Command::Metrics { project_id, min_severity } => {
             commands::metrics::run(project_id.as_deref(), min_severity.as_deref())
