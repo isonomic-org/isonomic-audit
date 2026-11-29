@@ -7,9 +7,11 @@
 //! reports to `testdata-parity/<reference>.json`. Here the corpus is
 //! scanned as `scan` scans it, every severity on, and the instances are
 //! compared per detector: C2's lints with C2's output, the C3 ports with
-//! C3's. Every difference must be listed, with its reason, in
-//! `testdata-parity/allowed.json`, and every listed difference must still
-//! occur. No reference, compiler or network is needed here.
+//! C3's. Every detector a reference reports is compared or listed as not
+//! compared, with its reason, in `testdata-parity/allowed.json`; every
+//! difference is listed there with its reason and the number of instances
+//! it covers; and every entry there must still apply, at that count. No
+//! reference, compiler or network is needed here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -17,7 +19,7 @@ use std::path::{Path, PathBuf};
 use isonomic_audit_core::registry::ProjectAnalyzer;
 use isonomic_audit_sol::analyzer::{PREFIX, SolAnalyzer};
 use isonomic_audit_sol::linter::Lint;
-use isonomic_audit_sol::sol::c3;
+use isonomic_audit_sol::sol::{SolLint, c3};
 use serde_json::Value;
 
 /// (file, line), sorted; a line repeats when it is reported twice.
@@ -97,11 +99,22 @@ fn reference(name: &str) -> Option<BTreeMap<String, Instances>> {
 /// One difference: (reference, detector, file, line, the side that has it).
 type Difference = (String, String, String, u64, String);
 
-fn allowed() -> BTreeMap<Difference, String> {
+/// What `allowed.json` lists: differences with the number of instances
+/// each covers, and the reference detectors that are not compared.
+#[derive(Default)]
+struct Allowed {
+    differences: BTreeMap<Difference, u64>,
+    not_compared: BTreeSet<(String, String)>,
+}
+
+fn allowed() -> Allowed {
     let path = here().join("testdata-parity/allowed.json");
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let mut out = BTreeMap::new();
-    for d in v.as_array().unwrap() {
+    let mut out = Allowed::default();
+    let why =
+        |d: &Value| assert!(!d["why"].as_str().unwrap_or_default().is_empty(), "{d}: no reason");
+    for d in v["differences"].as_array().unwrap() {
+        why(d);
         let key = (
             d["reference"].as_str().unwrap().to_owned(),
             d["detector"].as_str().unwrap().to_owned(),
@@ -109,10 +122,18 @@ fn allowed() -> BTreeMap<Difference, String> {
             d["line"].as_u64().unwrap(),
             d["side"].as_str().unwrap().to_owned(),
         );
-        let why = d["why"].as_str().unwrap_or_default();
-        assert!(!why.is_empty(), "{key:?} carries no reason");
+        let count = d["count"].as_u64().unwrap();
+        assert!(count > 0, "{key:?}: count");
         assert!(["ours", "reference"].contains(&key.4.as_str()), "{key:?}: side");
-        assert!(out.insert(key.clone(), why.to_owned()).is_none(), "{key:?} listed twice");
+        assert!(out.differences.insert(key.clone(), count).is_none(), "{key:?} listed twice");
+    }
+    for d in v["notCompared"].as_array().unwrap() {
+        why(d);
+        let key = (
+            d["reference"].as_str().unwrap().to_owned(),
+            d["detector"].as_str().unwrap().to_owned(),
+        );
+        assert!(out.not_compared.insert(key.clone()), "{key:?} listed twice");
     }
     out
 }
@@ -132,37 +153,117 @@ fn missing(from: &Instances, other: &Instances) -> Instances {
     out
 }
 
-/// Our ID for each of a reference's detectors that we compare, and the
-/// detectors of ours that answer to it.
-fn compared(name: &str) -> BTreeMap<String, String> {
-    let ports: BTreeSet<&str> = c3::REGISTERED_LINTS.iter().map(|l| l.id()).collect();
+fn ports() -> BTreeSet<&'static str> {
+    c3::REGISTERED_LINTS.iter().map(|l| l.id()).collect()
+}
+
+/// Our ID for one of a reference's detectors, when we have it: for C2 a
+/// lint of ours that is not a C3 port, for C3 a port (under its own ID
+/// where it has one).
+fn our_id(name: &str, detector: &str) -> Option<String> {
+    let ports = ports();
     match name {
-        // Every lint of ours that is C2's own, under its own ID.
-        "c2" => c2_ids(&ports).into_iter().map(|id| (id.clone(), id)).collect(),
-        // Every C3 detector that is ported, under the port's ID.
-        "c3" => ports
-            .iter()
-            .map(|id| {
-                let c3 = RENAMED.iter().find(|(_, p)| p == id).map_or(*id, |(d, _)| *d);
-                (c3.to_owned(), (*id).to_owned())
-            })
-            .collect(),
+        "c2" => (detector.parse::<SolLint>().is_ok() && !ports.contains(detector))
+            .then(|| detector.to_owned()),
+        "c3" => {
+            let id = RENAMED.iter().find(|(d, _)| *d == detector).map_or(detector, |(_, p)| *p);
+            ports.contains(id).then(|| id.to_owned())
+        }
         other => panic!("unknown reference {other}"),
     }
 }
 
-/// C2's lint IDs, from its documentation in the copy.
-fn c2_ids(ports: &BTreeSet<&str>) -> Vec<String> {
-    let mut out = Vec::new();
-    for entry in std::fs::read_dir(here().join("docs")).unwrap() {
-        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        if let Some(id) = name.strip_suffix(".md")
-            && !id.starts_with(['_', 'R'])
-            && !ports.contains(id)
-        {
-            out.push(id.to_owned());
+/// The reference detector one of our IDs answers to, when it answers to
+/// this reference at all.
+fn their_id(name: &str, id: &str) -> Option<String> {
+    let ports = ports();
+    match name {
+        "c2" => (!ports.contains(id)).then(|| id.to_owned()),
+        "c3" => ports
+            .contains(id)
+            .then(|| RENAMED.iter().find(|(_, p)| *p == id).map_or(id, |(d, _)| *d).to_owned()),
+        other => panic!("unknown reference {other}"),
+    }
+}
+
+/// Compares one reference's output with ours. Returns the failures, and
+/// marks in `used` the entries of `allowed` that applied.
+fn check(
+    name: &str,
+    theirs: &BTreeMap<String, Instances>,
+    found: &BTreeMap<String, Instances>,
+    allowed: &Allowed,
+    used: &mut (BTreeSet<Difference>, BTreeSet<(String, String)>),
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    // (reference detector, our ID): every detector the reference reports,
+    // and every one of ours that answers to it.
+    let mut pairs = BTreeSet::new();
+    for detector in theirs.keys() {
+        match our_id(name, detector) {
+            Some(id) => {
+                pairs.insert((detector.clone(), id));
+            }
+            None => {
+                let key = (name.to_owned(), detector.clone());
+                if allowed.not_compared.contains(&key) {
+                    used.1.insert(key);
+                } else {
+                    failures.push(format!(
+                        "{name} reports {detector}, which is neither ours nor listed as not compared"
+                    ));
+                }
+            }
         }
     }
+    for id in found.keys() {
+        if let Some(detector) = their_id(name, id) {
+            pairs.insert((detector, id.clone()));
+        }
+    }
+    let empty = Vec::new();
+    for (detector, id) in pairs {
+        let want = theirs.get(&detector).unwrap_or(&empty);
+        let got = found.get(&id).unwrap_or(&empty);
+        for (side, list) in [("reference", missing(want, got)), ("ours", missing(got, want))] {
+            let mut counts: BTreeMap<(String, u64), u64> = BTreeMap::new();
+            for i in list {
+                *counts.entry(i).or_default() += 1;
+            }
+            for ((file, line), count) in counts {
+                let key = (name.to_owned(), detector.clone(), file, line, side.to_owned());
+                match allowed.differences.get(&key) {
+                    Some(listed) if *listed == count => {}
+                    Some(listed) => {
+                        failures.push(format!("{key:?}: {count} instances, {listed} listed"))
+                    }
+                    None => failures.push(format!("{key:?}: {count} instances, not listed")),
+                }
+                used.0.insert(key);
+            }
+        }
+    }
+    failures
+}
+
+/// The entries of `allowed` for `references` that did not apply.
+fn stale(
+    allowed: &Allowed,
+    used: &(BTreeSet<Difference>, BTreeSet<(String, String)>),
+) -> Vec<String> {
+    let mut out: Vec<String> = allowed
+        .differences
+        .keys()
+        .filter(|k| !used.0.contains(*k))
+        .map(|k| format!("listed but not a difference: {k:?}"))
+        .collect();
+    out.extend(
+        allowed
+            .not_compared
+            .iter()
+            .filter(|k| !used.1.contains(*k))
+            .map(|k| format!("listed as not compared but not reported, or compared: {k:?}")),
+    );
     out
 }
 
@@ -182,7 +283,7 @@ fn the_corpus_is_linted_in_full() {
     );
     // The corpus is there to be reported on, by both C2's lints and the
     // C3 ports.
-    let ports: BTreeSet<&str> = c3::REGISTERED_LINTS.iter().map(|l| l.id()).collect();
+    let ports = ports();
     let c2 = found.keys().filter(|id| !ports.contains(id.as_str())).count();
     let c3 = found.keys().filter(|id| ports.contains(id.as_str())).count();
     assert!(c2 >= 40 && c3 >= 15, "{c2} of C2's lints and {c3} ports fire: {found:?}");
@@ -192,7 +293,7 @@ fn the_corpus_is_linted_in_full() {
 fn ours_match_each_reference_per_detector() {
     let (found, _) = ours();
     let allowed = allowed();
-    let mut seen = BTreeSet::new();
+    let mut used = Default::default();
     let mut failures = Vec::new();
     let mut runs = 0;
     for (name, pending) in REFERENCES {
@@ -202,28 +303,57 @@ fn ours_match_each_reference_per_detector() {
         };
         assert!(!pending, "{name} has output now: take it off the pending list");
         runs += 1;
-        for (detector, id) in compared(name) {
-            let empty = Vec::new();
-            let want = theirs.get(&detector).unwrap_or(&empty);
-            let got = found.get(&id).unwrap_or(&empty);
-            for (side, list) in [("reference", missing(want, got)), ("ours", missing(got, want))] {
-                for (file, line) in list {
-                    let key = ((*name).to_owned(), detector.clone(), file, line, side.to_owned());
-                    if !allowed.contains_key(&key) {
-                        failures.push(format!("{key:?}"));
-                    }
-                    seen.insert(key);
-                }
-            }
-        }
+        failures.extend(check(name, &theirs, &found, &allowed, &mut used));
     }
     assert!(runs > 0, "no reference output is committed");
-    let stale: Vec<_> = allowed.keys().filter(|k| !seen.contains(*k)).collect();
-    assert!(stale.is_empty(), "listed but no longer different: {stale:?}");
+    failures.extend(stale(&allowed, &used));
     assert!(
         failures.is_empty(),
-        "{} differences not listed in testdata-parity/allowed.json:\n{}",
+        "{} problems with testdata-parity/allowed.json:\n{}",
         failures.len(),
         failures.join("\n")
     );
+}
+
+/// The checks themselves, on made-up output: a detector we do not have,
+/// a repeat beyond the listed count, and entries that no longer apply.
+#[test]
+fn the_comparison_catches_what_it_should() {
+    let at = |f: &str, l: u64, n: usize| vec![(f.to_owned(), l); n];
+    let ours: BTreeMap<String, Instances> =
+        [("boolean-cst".to_owned(), at("a.sol", 3, 1))].into_iter().collect();
+    let run = |theirs: &BTreeMap<String, Instances>, allowed: &Allowed| {
+        let mut used = Default::default();
+        let mut out = check("c2", theirs, &ours, allowed, &mut used);
+        out.extend(stale(allowed, &used));
+        out
+    };
+    let same = ours.clone();
+    assert!(run(&same, &Allowed::default()).is_empty());
+
+    // A reference detector that is not ours, also under a port's ID.
+    for unknown in ["made-up-lint", "yul-return"] {
+        let mut theirs = same.clone();
+        theirs.insert(unknown.to_owned(), at("a.sol", 1, 1));
+        let failures = run(&theirs, &Allowed::default());
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        let mut listed = Allowed::default();
+        listed.not_compared.insert(("c2".to_owned(), unknown.to_owned()));
+        assert!(run(&theirs, &listed).is_empty());
+        assert_eq!(run(&same, &listed).len(), 1, "a stale not-compared entry");
+    }
+
+    // One listed repeat covers one instance, not more.
+    let mut listed = Allowed::default();
+    let key = ("c2".into(), "boolean-cst".into(), "a.sol".into(), 3, "reference".into());
+    listed.differences.insert(key, 1);
+    for (n, ok) in [(1, false), (2, true), (3, false), (5, false)] {
+        let theirs: BTreeMap<String, Instances> =
+            [("boolean-cst".to_owned(), at("a.sol", 3, n))].into_iter().collect();
+        assert_eq!(run(&theirs, &listed).is_empty(), ok, "{n} instances");
+    }
+
+    // A lint of ours the reference does not report is a difference too.
+    let failures = run(&BTreeMap::new(), &Allowed::default());
+    assert_eq!(failures.len(), 1, "{failures:?}");
 }

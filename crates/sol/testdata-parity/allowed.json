@@ -1,18 +1,23 @@
-[
-  {
-    "reference": "c2",
-    "detector": "literal-instead-of-constant",
-    "file": "src/Bridge.sol",
-    "line": 31,
-    "side": "reference",
-    "why": "Two literals on one line (100000 and 1 gwei) are two diagnostics with the same message and the same line; a scan keeps one candidate per lint, message and lines, as R1 merges candidates"
-  },
-  {
-    "reference": "c2",
-    "detector": "literal-instead-of-constant",
-    "file": "src/Bridge.sol",
-    "line": 34,
-    "side": "reference",
-    "why": "As for line 31: one candidate for the two literals on the line"
-  }
-]
+{
+  "differences": [
+    {
+      "reference": "c2",
+      "detector": "literal-instead-of-constant",
+      "file": "src/Bridge.sol",
+      "line": 31,
+      "side": "reference",
+      "count": 1,
+      "why": "Two literals on one line (100000 and 1 gwei) are two diagnostics with the same message and the same line; a scan keeps one candidate per lint, message and lines, as R1 merges candidates"
+    },
+    {
+      "reference": "c2",
+      "detector": "literal-instead-of-constant",
+      "file": "src/Bridge.sol",
+      "line": 34,
+      "side": "reference",
+      "count": 1,
+      "why": "As for line 31: one candidate for the two literals on the line"
+    }
+  ],
+  "notCompared": []
+}

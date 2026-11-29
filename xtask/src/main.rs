@@ -11,8 +11,9 @@
 //! - `prompts <R1 checkout>`: re-extracts R1's prompt data and the prompt
 //!   samples (docs/parity.md).
 //! - `repair-vectors <R1 checkout>`: rebuilds the JSON repair parity vectors.
-//! - `parity-sol [--c2=<C2 checkout>] [--c3=<C3 checkout>] [--check]`: runs the
-//!   Solidity references over the fixture corpus (docs/parity.md). Local only.
+//! - `parity-sol [--c2=<C2 checkout>] [--c3=<C3 checkout>] [--toolchain=<name>]
+//!   [--check]`: runs the Solidity references over the fixture corpus
+//!   (docs/parity.md). Local only.
 
 mod checks;
 mod paritysol;

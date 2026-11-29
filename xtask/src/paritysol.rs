@@ -16,11 +16,17 @@
 //! unless `--toolchain` names one, into `target/parity-sol/`, so its
 //! checkout is not written to. Building and running C3 needs what C3 needs:
 //! its dependencies and a compiler release for the corpus's pragmas, which
-//! it installs itself when the network allows. C2 runs no compiler, but its
-//! build fetches the list of compiler releases, which it then uses to pick
-//! the sources to lint; when `SVM_RELEASES_LIST_JSON` is unset,
-//! `target/parity-sol/` supplies a stand-in (`release_list`), so that C2
-//! builds offline and cannot install a compiler from it.
+//! it installs itself when the network allows; C3's toolchain file names a
+//! nightly toolchain, which the toolchain manager may download unless
+//! `--toolchain` names an installed one. C2 runs no compiler, but its build
+//! embeds a list of compiler releases, fetched at build time, and its run
+//! resolves the corpus's pragmas against it to pick the sources to lint.
+//! C2 is always built with the stand-in list in `release_list`, so it
+//! builds offline, and the list names no download and no checksum, so the
+//! binary cannot install a compiler from it. C2's own offline option cannot
+//! be used: it resolves against installed compilers only and then refuses
+//! the corpus. C2 runs with a home directory of its own under
+//! `target/parity-sol/`, so no compiler or setting of the user's is read.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -87,9 +93,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let mut problems = Vec::new();
     for (r, checkout) in checkouts {
-        let head = git_head(&checkout)?;
-        if head != r.pin {
+        let head = git(&checkout, &["rev-parse", "HEAD"])?;
+        if head.trim() != r.pin {
             return Err(format!("{} is at {head}, not at the pin {}", checkout.display(), r.pin));
+        }
+        let changes = git(&checkout, &["status", "--porcelain", "--untracked-files=all"])?;
+        if !changes.trim().is_empty() {
+            return Err(format!("{} has local changes:\n{changes}", checkout.display()));
         }
         let binary = build(r, &checkout, &work, toolchain.as_deref())?;
         let corpus = work.join(format!("{}-corpus", r.id));
@@ -116,17 +126,17 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
     std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn git_head(checkout: &Path) -> Result<String, String> {
+fn git(checkout: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(checkout)
-        .args(["rev-parse", "HEAD"])
+        .args(args)
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
-        return Err(format!("{} is not a git checkout", checkout.display()));
+        return Err(format!("{}: git {}: not a git checkout?", checkout.display(), args.join(" ")));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// The checkout's workspace packages: (name, directory, bin targets, the
@@ -214,7 +224,7 @@ fn build(
     let target = work.join(format!("{}-build", r.id));
     let mut cmd = cargo(checkout, toolchain);
     cmd.args(["build", "--locked", "-p", package, "--bin", bin, "--target-dir"]).arg(&target);
-    if r.id == "c2" && std::env::var_os("SVM_RELEASES_LIST_JSON").is_none() {
+    if r.id == "c2" {
         let list = work.join("compiler-releases.json");
         std::fs::write(&list, release_list()).map_err(|e| e.to_string())?;
         cmd.env("SVM_RELEASES_LIST_JSON", &list);
@@ -226,10 +236,10 @@ fn build(
     Ok(target.join("debug").join(bin))
 }
 
-/// The stand-in list of compiler releases C2 is built with offline: every
-/// 0.8 release up to 0.8.30, with no checksum and no build, so that C2's
-/// version resolution, which picks the sources to lint, sees releases and
-/// no compiler can be installed from the list.
+/// The stand-in list of compiler releases C2 is built with: every 0.8
+/// release up to 0.8.30, with a checksum of zeros and no download name, so
+/// that C2's version resolution, which picks the sources to lint, sees
+/// releases and no compiler can be installed from the list.
 fn release_list() -> String {
     let zero = "0".repeat(64);
     let versions: Vec<String> = (0..=30).map(|p| format!("0.8.{p}")).collect();
@@ -263,10 +273,20 @@ fn relative(file: &str, corpus: &Path) -> String {
 }
 
 /// C2's lint command with every severity, as JSON diagnostics on stdout.
-fn run_c2(binary: &Path, corpus: &Path, _work: &Path) -> Result<Instances, String> {
-    let out = Command::new(binary)
+fn run_c2(binary: &Path, corpus: &Path, work: &Path) -> Result<Instances, String> {
+    let home = work.join("c2-home");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(binary);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("XDG_") {
+            cmd.env_remove(key);
+        }
+    }
+    let out = cmd
         .current_dir(corpus)
         .args(["lint", "--json", "--severity", "high", "med", "low", "info", "gas", "code-size"])
+        .env("HOME", &home)
         .env("NO_COLOR", "1")
         .output()
         .map_err(|e| format!("{}: {e}", binary.display()))?;
@@ -302,15 +322,22 @@ fn run_c2(binary: &Path, corpus: &Path, _work: &Path) -> Result<Instances, Strin
 fn run_c3(binary: &Path, corpus: &Path, work: &Path) -> Result<Instances, String> {
     let report = work.join("c3-report.json");
     let _ = std::fs::remove_file(&report);
-    let status = Command::new(binary)
+    let out = Command::new(binary)
         .arg(corpus)
         .arg("--output")
         .arg(&report)
         .args(["--skip-update-check", "--skip-cloc", "--no-snippets"])
-        .status()
+        .output()
         .map_err(|e| format!("{}: {e}", binary.display()))?;
+    if !out.status.success() {
+        return Err(format!(
+            "C3 exited with {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
     let text = std::fs::read_to_string(&report)
-        .map_err(|e| format!("C3 exited with {status} and wrote no report: {e}"))?;
+        .map_err(|e| format!("C3 exited with {} and wrote no report: {e}", out.status))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let mut found = Instances::new();
     for group in ["high_issues", "low_issues"] {

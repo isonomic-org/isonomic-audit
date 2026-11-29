@@ -203,8 +203,8 @@ cargo xtask parity-sol --c2=<C2 checkout> --c3=<C3 checkout> [--toolchain=<name>
 cargo xtask parity-sol --c2=<C2 checkout> --check    # compare, do not write
 ```
 
-For each reference named, the command refuses a checkout not at the pin,
-builds the reference's own binary with its lock file into
+For each reference named, the command refuses a checkout not at the pin
+or with local changes (untracked files included), builds the reference's own binary with its lock file into
 `target/parity-sol/` (the checkout is not written to), runs it over a copy
 of the corpus with every severity on, and writes what it reports, file and
 line per detector, to `crates/sol/testdata-parity/<reference>.json`. It is
@@ -212,13 +212,25 @@ a local command, run by hand when the corpus or a pin changes; CI runs the
 test, not the command. A C2 checkout must be a whole one: the copy's
 directory alone does not build. C3 compiles the corpus first, so it needs a
 compiler release for the corpus's pragmas, which it installs itself when
-the network allows.
+the network allows. C3's checkout names a nightly toolchain in its
+toolchain file, so without `--toolchain` the run may download that
+toolchain. C2 is built with a stand-in list of compiler releases (every
+0.8 release, with no download and no checksum), so it builds offline and
+cannot install a compiler; it runs with a home directory of its own, so
+nothing installed or configured for the user is read. C2's own offline
+option is not used: with it, C2 resolves pragmas against installed
+compilers only and refuses the corpus.
 
 The test compares per detector: C2's lints with C2's output, the C3 ports
-with C3's (under the port's ID where it has its own). Every difference,
-in either direction, must be listed in
-`crates/sol/testdata-parity/allowed.json` with its reason, and every
-listed difference must still occur.
+with C3's (under the port's ID where it has its own). Every detector in a
+reference's output is compared, or listed under `notCompared` in
+`crates/sol/testdata-parity/allowed.json` with its reason (for C3, the
+detectors C2's lints cover); a lint of ours that the reference does not
+report is compared with nothing. Every difference, in either direction, is
+listed under `differences` with its reason and the number of instances at
+that file and line, and must occur exactly that many times; an entry that
+no longer applies fails the test. A test of the comparison itself checks
+that an unknown detector, a repeat beyond its count and a stale entry fail.
 
 Where it stands (29 Nov 2026):
 
@@ -226,9 +238,7 @@ Where it stands (29 Nov 2026):
   Ours match all but two, both listed: two literals on one line are two
   diagnostics with one message, and a scan keeps one candidate per lint,
   message and lines. C2 has no toolchain file and needs Rust 1.100, so it
-  was built with `--toolchain=1.100.1`. Its build fetches the list of
-  compiler releases; offline, the command supplies a stand-in list of the
-  0.8 releases with no download in it.
+  was built with `--toolchain=1.100.1`.
 - **C3** has not been run: its build fetches the list of compiler releases
   and its run downloads a compiler, and neither was possible where this was
   written. Its output file is absent and the test lists it as pending; the
