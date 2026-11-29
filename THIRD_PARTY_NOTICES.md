@@ -156,6 +156,52 @@ Ported, with changes:
 `docs/reference.md` lists each change. These files are distributed as part
 of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.
 
+## C6
+
+- Project: skills, https://github.com/trailofbits/skills, made by Trail of
+  Bits. Plugins used: `rust-review` (by Andrea Cappa, Aptos Labs, and
+  Paweł Płatek, Trail of Bits), `zeroize-audit` (Trail of Bits),
+  `constant-time-analysis` (Scott Arciszewski, Trail of Bits) and
+  `building-secure-contracts`, skill `token-integration-analyzer` (Omar
+  Inuwa and Paweł Płatek, Trail of Bits).
+- Commit adapted from: `149d7b21f4067765b82e67029730b42d228ef4b4`
+  (12 Nov 2026)
+- Licence: Creative Commons Attribution-ShareAlike 4.0 International
+  (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/; the
+  full text is in
+  [`licenses/C6-CC-BY-SA-4.0.txt`](licenses/C6-CC-BY-SA-4.0.txt). The
+  licensor provides the material as-is and as-available, with no
+  warranties, as sections 5 and 6 of that licence say.
+
+Adapted, with changes (`docs/reference.md` lists each one):
+
+- `crates/agent/prompts/lenses/c6/`, except the four hand-adapted files
+  below: C6's `rust-review` cluster prompts, per-class prompts and cluster
+  manifest, and sections A, B and D of `zeroize-audit`'s Rust
+  zeroization pattern reference, written by `xtask/c6/lenses.py`, which is
+  the record of what changed, including the outside names replaced with
+  neutral descriptions (`xtask/c6/names.json`).
+- `crates/agent/prompts/lenses/c6/rs-shared-rules.md`: `rust-review`'s
+  worker agent, adapted to this tool's output.
+- `crates/agent/prompts/lenses/c6/rs-zeroization.md`: `zeroize-audit`'s
+  skill and detection strategy, source-level parts only.
+- `crates/agent/prompts/lenses/c6/rs-constant-time.md`:
+  `constant-time-analysis`'s skill and its compiled-language reference,
+  the triage and constant-time patterns only, adapted to reading source.
+- `crates/agent/prompts/lenses/c6/sol-token-integration.md`:
+  `token-integration-analyzer`'s skill and assessment categories, the
+  integration parts only, with named tokens and products described
+  instead.
+- `crates/agent/prompts/revalidate/rust-judges.md`: `rust-review`'s dedup
+  judge and its false-positive and severity judge, mapped onto this tool's
+  verdicts.
+
+These adaptations are licensed under GPL-3.0-or-later (`LICENSE`), which
+Creative Commons lists as a BY-SA Compatible Licence for CC BY-SA 4.0
+(section 3(b) of that licence). Whether that compatibility covers this use
+goes to the attorney review the licensing record requires (architecture
+v0.4, section 10).
+
 ## C8
 
 - Project: Scout, https://github.com/CoinFabrik/scout-audit, directory

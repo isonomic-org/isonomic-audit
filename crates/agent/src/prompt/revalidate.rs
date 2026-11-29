@@ -9,7 +9,10 @@
 //! Isonomic addition (spec 5.10): when the batch has findings in Solidity
 //! files, C5's four judging gates and its deduplication rules
 //! (`prompts/revalidate/solidity-gates.md`) go in ahead of the output
-//! format, mapped onto R1's verdicts. Other batches get R1's prompt
+//! format, mapped onto R1's verdicts. When it has findings in Rust files,
+//! C6's dedup judge and its false-positive and severity judge
+//! (`prompts/revalidate/rust-judges.md`) go in the same place, after the
+//! Solidity gates when there are both. Other batches get R1's prompt
 //! unchanged.
 
 use std::collections::{HashMap, HashSet};
@@ -30,8 +33,9 @@ const ID_REPAIR: &str = include_str!("../../prompts/revalidate/id-repair.md");
 const ID_REPAIR_UNKNOWN: &str = include_str!("../../prompts/revalidate/id-repair-unknown.md");
 const ID_REPAIR_NEAR_MISS: &str = include_str!("../../prompts/revalidate/id-repair-near-miss.md");
 const SOLIDITY_GATES: &str = include_str!("../../prompts/revalidate/solidity-gates.md");
+const RUST_JUDGES: &str = include_str!("../../prompts/revalidate/rust-judges.md");
 
-/// Where the Solidity gates go in R1's template.
+/// Where the Solidity gates and the Rust judges go in R1's template.
 const OUTPUT_FORMAT: &str = "## Output Format";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -93,7 +97,7 @@ pub fn build_revalidate_prompt(
     let alias: HashMap<&str, &str> =
         expected.iter().map(|e| (e.finding_id.as_str(), e.alias.as_str())).collect();
     let mut sections = Vec::new();
-    let mut solidity = false;
+    let (mut solidity, mut rust) = (false, false);
     for file in &batch {
         let findings: Vec<String> = file
             .findings
@@ -107,7 +111,9 @@ pub fn build_revalidate_prompt(
         if findings.is_empty() {
             continue;
         }
-        solidity |= language_for_file(&file.file_path) == Some("solidity");
+        let language = language_for_file(&file.file_path);
+        solidity |= language == Some("solidity");
+        rust |= language == Some("rust");
         let git = tools
             .and_then(|t| t.recent_history(&file.file_path))
             .map(|log| format!("\n**Recent git history:**\n```\n{log}\n```\n"))
@@ -119,10 +125,17 @@ pub fn build_revalidate_prompt(
     } else {
         format!("## Project Context\n\n{project_info}\n")
     };
-    let template = if solidity {
-        REVALIDATE.replacen(OUTPUT_FORMAT, &format!("{SOLIDITY_GATES}{OUTPUT_FORMAT}"), 1)
-    } else {
+    let mut added = String::new();
+    if solidity {
+        added.push_str(SOLIDITY_GATES);
+    }
+    if rust {
+        added.push_str(RUST_JUDGES);
+    }
+    let template = if added.is_empty() {
         REVALIDATE.to_owned()
+    } else {
+        REVALIDATE.replacen(OUTPUT_FORMAT, &format!("{added}{OUTPUT_FORMAT}"), 1)
     };
     let prompt = fill(
         &template,

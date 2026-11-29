@@ -1,0 +1,1 @@
+If a file has no real vulnerabilities after thorough investigation, include it with an empty findings array.

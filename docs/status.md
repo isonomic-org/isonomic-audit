@@ -2,6 +2,23 @@
 
 Newest first.
 
+## 2026-11-29: Rust lenses, judges, key-material and token-integration lenses (issue #39)
+
+- C6's fifteen Rust review clusters are built-in lenses (`rs-*`), with
+  the zeroization and constant-time lenses for key material, on Rust
+  files of crates tagged `rust-chain` only (`xtask/c6/lenses.py` writes
+  and checks them). Gated clusters run only where the crate's code has
+  what they need (unsafe, FFI, concurrency, async, packed layouts,
+  filesystem).
+- The token-integration lens runs on Solidity files that call an ERC-20
+  they do not define.
+- Revalidation batches with Rust findings get C6's dedup and
+  false-positive and severity judges mapped onto R1's verdicts.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-3`. C6 is CC BY-SA 4.0; its
+  notice and licence are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
+- Tests: lens selection by crate, capability and ERC-20 call, the lens
+  prompt snapshots (long ones in parts), the Rust revalidation prompt.
+
 ## 2026-11-29: Solidity lenses, revalidation gates and sol_entry_points (issue #38, part 1)
 
 - C5's twelve attack lenses with its shared rules are the built-in lens

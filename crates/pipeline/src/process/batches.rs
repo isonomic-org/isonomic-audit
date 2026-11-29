@@ -4,6 +4,7 @@
 //! The batch phase of `process`: workers, claim renewal, quota and budget
 //! stops. Each batch's passes and their persistence are in `passes.rs`.
 
+mod facts;
 mod passes;
 
 use std::collections::HashSet;
@@ -79,6 +80,8 @@ struct Shared<'a> {
     config: Map<String, Value>,
     /// Direct mode's file list, the change set for `lenses = "changed"`.
     changed: Option<HashSet<String>>,
+    /// What files have, for lenses that require something of them.
+    facts: facts::FactCache,
     total: usize,
     cancel: CancelToken,
     tokens: TokenMeter,
@@ -305,6 +308,7 @@ pub(super) async fn run_batches(
         prompts,
         config,
         changed: p.file_paths.as_ref().map(|f| f.iter().map(|x| x.replace('\\', "/")).collect()),
+        facts: facts::FactCache::default(),
         total,
         cancel: CancelToken::new(),
         tokens: TokenMeter::with_limit(p.budgets.max_tokens),

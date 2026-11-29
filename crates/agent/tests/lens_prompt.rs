@@ -6,6 +6,8 @@
 //! is committed under `tests/fixtures/lens-prompts/<lens>.md`. A built-in
 //! lens without a snapshot, or a snapshot without a lens, fails. Set
 //! `ISONOMIC_UPDATE_SNAPSHOTS=1` to rewrite them after a deliberate change.
+//! A prompt longer than [`PART_BYTES`] is committed in parts split at line
+//! ends, `<lens>.md`, `<lens>.2.md` and on, to keep files small.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -16,6 +18,9 @@ use isonomic_audit_agent::prompt::{
     languages_for_batch, lens_prompt,
 };
 use isonomic_audit_core::types::{CandidateMatch, FileRecord};
+
+/// The most bytes in one snapshot file.
+const PART_BYTES: usize = 19 * 1024;
 
 /// Exercises the mechanism on its own, apart from any built-in lens.
 const FIXTURE: &str = "fixture";
@@ -59,16 +64,55 @@ fn render(lens: &Lens) -> String {
     build_investigate_prompt(&template, "", &batch)
 }
 
+/// `text` in parts of at most [`PART_BYTES`], each ending at a line end
+/// where the text has one.
+fn parts(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while rest.len() > PART_BYTES {
+        let mut cut = PART_BYTES;
+        while !rest.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        let cut = rest[..cut].rfind('\n').map_or(cut, |i| i + 1);
+        out.push(&rest[..cut]);
+        rest = &rest[cut..];
+    }
+    out.push(rest);
+    out
+}
+
+fn part_path(name: &str, i: usize) -> PathBuf {
+    dir().join(if i == 0 { format!("{name}.md") } else { format!("{name}.{}.md", i + 1) })
+}
+
 fn check(name: &str, got: &str) {
-    let path = dir().join(format!("{name}.md"));
+    let want_parts = parts(got);
     if std::env::var_os("ISONOMIC_UPDATE_SNAPSHOTS").is_some() {
         fs::create_dir_all(dir()).unwrap();
-        fs::write(&path, got).unwrap();
+        for (i, part) in want_parts.iter().enumerate() {
+            fs::write(part_path(name, i), part).unwrap();
+        }
+        let mut stale = want_parts.len();
+        while part_path(name, stale).is_file() {
+            fs::remove_file(part_path(name, stale)).unwrap();
+            stale += 1;
+        }
         return;
     }
-    let want = fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{}: {e} (set ISONOMIC_UPDATE_SNAPSHOTS=1)", path.display()));
+    let mut want = String::new();
+    let mut i = 0;
+    while let Ok(part) = fs::read_to_string(part_path(name, i)) {
+        want.push_str(&part);
+        i += 1;
+    }
+    assert!(
+        i > 0,
+        "{}: no snapshot (set ISONOMIC_UPDATE_SNAPSHOTS=1)",
+        part_path(name, 0).display()
+    );
     assert_eq!(got, want, "{name}: the assembled lens prompt changed");
+    assert_eq!(i, want_parts.len(), "{name}: the snapshot's parts are not split as they would be");
 }
 
 fn fixture_lens() -> Lens {
@@ -77,6 +121,7 @@ fn fixture_lens() -> Lens {
         title: "Fixture lens".into(),
         tags: vec!["solidity".into()],
         languages: vec!["solidity".into()],
+        requires: vec![],
         prompt: "\nTrace every external call to its callee before judging it.\n".into(),
     }
 }
@@ -90,7 +135,13 @@ fn every_assembled_lens_prompt_matches_its_snapshot() {
     }
     let on_disk: BTreeSet<String> = fs::read_dir(dir())
         .unwrap()
-        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".md").map(str::to_owned))
+        .filter_map(|e| {
+            let stem = e.ok()?.file_name().to_str()?.strip_suffix(".md")?.to_owned();
+            Some(match stem.rsplit_once('.') {
+                Some((name, n)) if n.parse::<usize>().is_ok() => name.to_owned(),
+                _ => stem,
+            })
+        })
         .collect();
     assert_eq!(on_disk, names, "a snapshot without a lens, or a lens without one");
 }

@@ -36,7 +36,8 @@ use super::super::{ProcessProgress, ProgressType, Reinvestigate, emit};
 use super::{BatchError, Shared, lock};
 
 impl Shared<'_> {
-    /// The lenses that run on this batch, each with the files it runs on.
+    /// The lenses that run on this batch, each with the files it runs on:
+    /// in scope, of the lens's tech and language, with what it requires.
     fn lens_plan(&self, batch: &[FileRecord]) -> Vec<(&Lens, HashSet<String>)> {
         let in_scope = |path: &str| match self.p.lenses {
             LensScope::None => false,
@@ -51,6 +52,12 @@ impl Shared<'_> {
                     .iter()
                     .filter(|r| in_scope(&r.file_path))
                     .filter(|r| lens.applies(&self.prompts.detected_tags, &r.file_path))
+                    .filter(|r| {
+                        lens.requires.is_empty() || {
+                            let facts = self.facts.of(self.root, &r.file_path);
+                            lens.requirements_met(|req| facts.contains(req))
+                        }
+                    })
                     .map(|r| r.file_path.clone())
                     .collect();
                 (!files.is_empty()).then_some((lens, files))

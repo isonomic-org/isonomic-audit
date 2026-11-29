@@ -1,0 +1,372 @@
+[
+  {
+    "name": "rs-unsafe-boundary",
+    "title": "Unsafe boundary",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-unsafe-boundary.md",
+    "shared": [
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-memory-safety",
+    "title": "Memory safety (unsafe code)",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-memory-safety.md",
+    "shared": [
+      "c6/rs-class-uninitialized-read.md",
+      "c6/rs-class-vec-set-len-uninit.md",
+      "c6/rs-class-invalid-free.md",
+      "c6/rs-class-use-after-free.md",
+      "c6/rs-class-double-free.md",
+      "c6/rs-class-buffer-overflow-unsafe.md",
+      "c6/rs-class-union-ub.md",
+      "c6/rs-class-panic-unwind-unsafe.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-unsafe"
+    ]
+  },
+  {
+    "name": "rs-concurrency-locking",
+    "title": "Concurrency — locking & blocking",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-concurrency-locking.md",
+    "shared": [
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-concurrency"
+    ]
+  },
+  {
+    "name": "rs-concurrency-data-race",
+    "title": "Concurrency — data races",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-concurrency-data-race.md",
+    "shared": [
+      "c6/rs-class-atomic-race.md",
+      "c6/rs-class-unsafe-sync-impl.md",
+      "c6/rs-class-send-sync-bounds.md",
+      "c6/rs-class-shared-memory-race.md",
+      "c6/rs-class-static-mut-race.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-concurrency"
+    ]
+  },
+  {
+    "name": "rs-panic-dos",
+    "title": "Panic-induced DoS and availability",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-panic-dos.md",
+    "shared": [
+      "c6/rs-class-resource-exhaustion.md",
+      "c6/rs-class-unwrap-on-untrusted.md",
+      "c6/rs-class-arithmetic-overflow.md",
+      "c6/rs-class-assertion-reachable.md",
+      "c6/rs-class-out-of-bounds-index.md",
+      "c6/rs-class-str-slice-boundary.md",
+      "c6/rs-class-refcell-borrow-panic.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-recursion-dos",
+    "title": "Recursion-induced stack overflow",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-recursion-dos.md",
+    "shared": [
+      "c6/rs-class-recursive-deserialize-stack-overflow.md",
+      "c6/rs-class-recursive-format-stack-overflow.md",
+      "c6/rs-class-recursive-drop-stack-overflow.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-error-handling",
+    "title": "Error handling flow",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-error-handling.md",
+    "shared": [
+      "c6/rs-class-result-discarded.md",
+      "c6/rs-class-drop-panic.md",
+      "c6/rs-class-lossy-from-into.md",
+      "c6/rs-class-lossy-str-conversion.md",
+      "c6/rs-class-bufwriter-unflushed.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-logic-correctness",
+    "title": "Logic correctness",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-logic-correctness.md",
+    "shared": [
+      "c6/rs-class-ord-eq-hash.md",
+      "c6/rs-class-adversarial-trait.md",
+      "c6/rs-class-closure-panic.md",
+      "c6/rs-class-float-edge.md",
+      "c6/rs-class-string-comparison.md",
+      "c6/rs-class-serialize-struct-mismatch.md",
+      "c6/rs-class-nondeterminism.md",
+      "c6/rs-class-collection-key-mutation.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-ffi-cross-language",
+    "title": "FFI cross-language",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-ffi-cross-language.md",
+    "shared": [
+      "c6/rs-class-cstring-dangling.md",
+      "c6/rs-class-abi-mismatch.md",
+      "c6/rs-class-repr-c-padding.md",
+      "c6/rs-class-opaque-pointer.md",
+      "c6/rs-class-foreign-drop.md",
+      "c6/rs-class-closure-ffi.md",
+      "c6/rs-class-dyn-trait-ffi.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-ffi"
+    ]
+  },
+  {
+    "name": "rs-layout-safety",
+    "title": "Type layout safety",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-layout-safety.md",
+    "shared": [
+      "c6/rs-class-packed-field-ref.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-packed-repr"
+    ]
+  },
+  {
+    "name": "rs-async-runtime",
+    "title": "Async runtime hazards",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-async-runtime.md",
+    "shared": [
+      "c6/rs-class-async-blocking.md",
+      "c6/rs-class-cancel-safety.md",
+      "c6/rs-class-select-bias.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-async"
+    ]
+  },
+  {
+    "name": "rs-static-hygiene",
+    "title": "Static hygiene",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-static-hygiene.md",
+    "shared": [
+      "c6/rs-class-cargo-lint-config.md",
+      "c6/rs-class-msrv-mismatch.md",
+      "c6/rs-class-deprecated-api.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-resource-handling",
+    "title": "Resource and destructor handling",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-resource-handling.md",
+    "shared": [
+      "c6/rs-class-raw-fd-lifecycle.md",
+      "c6/rs-class-destructor-skip.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-input-os-safety",
+    "title": "Input & OS-interaction safety",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-input-os-safety.md",
+    "shared": [
+      "c6/rs-class-path-traversal-join.md",
+      "c6/rs-class-toctou.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate",
+      "has-fs-io"
+    ]
+  },
+  {
+    "name": "rs-info-disclosure",
+    "title": "Information disclosure",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-info-disclosure.md",
+    "shared": [
+      "c6/rs-class-pointer-exposure.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-zeroization",
+    "title": "Zeroization of key material",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-zeroization.md",
+    "shared": [
+      "c6/rs-zeroization-types.md",
+      "c6/rs-zeroization-apis.md",
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "rs-constant-time",
+    "title": "Constant-time handling of secrets",
+    "tags": [
+      "rust-chain"
+    ],
+    "languages": [
+      "rust"
+    ],
+    "file": "c6/rs-constant-time.md",
+    "shared": [
+      "c6/rs-shared-rules.md"
+    ],
+    "requires": [
+      "rust-chain-crate"
+    ]
+  },
+  {
+    "name": "sol-token-integration",
+    "title": "Token integration",
+    "tags": [
+      "solidity"
+    ],
+    "languages": [
+      "solidity"
+    ],
+    "file": "c6/sol-token-integration.md",
+    "shared": [
+      "sol-shared-rules.md"
+    ],
+    "requires": [
+      "external-erc20-call"
+    ]
+  }
+]
