@@ -6,7 +6,7 @@
 //! on the changed files of a run over a diff; C6's gated clusters run
 //! only where the crate has what they need; the key-material lenses come
 //! with the rest; the token-integration lens runs only on Solidity files
-//! that call an ERC-20 they do not define. With the stub investigator.
+//! that call ERC-20 functions on another contract. With the stub investigator.
 
 mod common;
 

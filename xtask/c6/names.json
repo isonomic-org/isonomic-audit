@@ -84,5 +84,11 @@
    "70416334efa6633a6c6113ed4b62d5628dc994492f5c453a6eb6197a147a626e",
    "**Why it's dangerous**: B10 covers secret locals live across `.await` / yield points. The remaining gap is *cancellation safety*: when a `Future` is dropped mid-poll (e.g., by `tokio::select!` dropping the losing branch), any secrets stored in the compiler-generated state-machine struct are freed without zeroing. The generated struct type is anonymous — not written in source."
   ]
+ ],
+ "rs-class-result-discarded": [
+  [
+   "2e075d1bbe50f5ea0e4df1f42505789645a7d43b03dc03a410c308db941bc5c1",
+   "1. `let _ = expr;` OR a `Result`-returning expression in statement position without `?`, `match`, `if let`, or `unwrap`/`expect` (the compiler's built-in `unused_must_use` lint — on by default, not one of the separate linter's lints — warns on the bare-statement form, but it does **not** fire on `let _ = expr`, which is the more common silent discard)."
+  ]
  ]
 }

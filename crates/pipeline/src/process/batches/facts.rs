@@ -17,8 +17,10 @@ use std::sync::Mutex;
 use isonomic_audit_agent::prompt::lens_facts::{
     EXTERNAL_ERC20_CALL, HAS_ASYNC, RUST_CHAIN_CRATE, calls_external_erc20, rust_capabilities,
 };
-use isonomic_audit_core::paths::assert_safe_file_path;
-use isonomic_audit_scanner::rust_crate::{crate_sources, rust_crate};
+use isonomic_audit_core::paths::{assert_safe_file_path, jail};
+use isonomic_audit_scanner::rust_crate::{
+    MAX_CRATE_BYTES, MAX_CRATE_FILES, RustCrate, crate_of_dir, crate_sources, file_dir,
+};
 
 use super::lock;
 
@@ -27,15 +29,18 @@ const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 pub(super) type Facts = BTreeSet<&'static str>;
 
-/// Per-run cache of a crate's facts, by its directory.
+/// Per-run cache: the crate of each directory, and each crate's facts by
+/// its directory.
 #[derive(Default)]
 pub(super) struct FactCache {
+    dirs: Mutex<HashMap<String, Option<RustCrate>>>,
     crates: Mutex<HashMap<String, Facts>>,
+    notes: Mutex<Vec<String>>,
 }
 
 fn read_capped(root: &Path, rel: &str) -> Option<String> {
     assert_safe_file_path(rel).ok()?;
-    let path = root.join(rel);
+    let path = jail(root, rel).ok()?;
     if !fs::symlink_metadata(&path).ok()?.is_file() {
         return None;
     }
@@ -59,11 +64,26 @@ impl FactCache {
         facts
     }
 
+    /// Warnings for the run: crates whose sources were not all read.
+    pub(super) fn notes(&self) -> Vec<String> {
+        lock(&self.notes).clone()
+    }
+
     fn of_rust(&self, root: &Path, file: &str) -> Facts {
         if assert_safe_file_path(file).is_err() {
             return Facts::new();
         }
-        let Some(krate) = rust_crate(root, file) else { return Facts::new() };
+        let Some(dir) = file_dir(file) else { return Facts::new() };
+        let cached = lock(&self.dirs).get(&dir).cloned();
+        let krate = match cached {
+            Some(k) => k,
+            None => {
+                let k = crate_of_dir(root, &dir);
+                lock(&self.dirs).insert(dir, k.clone());
+                k
+            }
+        };
+        let Some(krate) = krate else { return Facts::new() };
         if let Some(f) = lock(&self.crates).get(&krate.dir) {
             return f.clone();
         }
@@ -75,14 +95,30 @@ impl FactCache {
             facts.insert(HAS_ASYNC);
         }
         // Only a rust-chain crate gets Rust lenses, so only its sources are read.
+        let mut note = None;
         if krate.rust_chain {
-            for src in crate_sources(root, &krate) {
+            let sources = crate_sources(root, &krate);
+            if sources.capped {
+                let name = if krate.dir.is_empty() { "." } else { krate.dir.as_str() };
+                note = Some(format!(
+                    "[isonomic-audit] lenses: crate {name} has more than {MAX_CRATE_FILES} \
+                     source files or {} MiB of them; its capability flags come from the first {}",
+                    MAX_CRATE_BYTES / (1024 * 1024),
+                    sources.files.len()
+                ));
+            }
+            for src in sources.files {
                 if let Some(text) = read_capped(root, &src) {
                     facts.extend(rust_capabilities(&text));
                 }
             }
         }
-        lock(&self.crates).insert(krate.dir.clone(), facts.clone());
+        // Two workers may get here for one crate; it is noted once.
+        if lock(&self.crates).insert(krate.dir.clone(), facts.clone()).is_none()
+            && let Some(n) = note
+        {
+            lock(&self.notes).push(n);
+        }
         facts
     }
 }

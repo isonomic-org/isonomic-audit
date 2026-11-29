@@ -1,4 +1,4 @@
-The target files call ERC-20 tokens they do not define. Analyze how the protocol handles those tokens, including weird and non-standard ones: the token integration checklist below lists the known weird token patterns and the safe integration patterns. For each pattern, search for the code that handles it, assess the risk, check integration safety, and give the mitigation. The token's own documentation and reputation are not evidence of standard behaviour.
+The target files call ERC-20 functions on other contracts. Analyze how the protocol handles those tokens, including weird and non-standard ones: the token integration checklist below lists the known weird token patterns and the safe integration patterns. For each pattern, search for the code that handles it, assess the risk, check integration safety, and give the mitigation. The token's own documentation and reputation are not evidence of standard behaviour.
 
 #### ERC-20 conformity the integration relies on
 

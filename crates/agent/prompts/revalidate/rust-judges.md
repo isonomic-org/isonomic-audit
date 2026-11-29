@@ -29,7 +29,7 @@ Judge the whole merged group as one finding: read every member, since a duplicat
 
 Be conservative: when uncertain whether it is reachable, prefer `uncertain` over `false-positive`.
 
-**Defense-in-depth and hardening-gap findings** — a *valid* observation that is not itself an exploitable vulnerability (a missing `forbid(unsafe_code)` or `[lints]` table, a missing `rust-version`, a deprecated-API call with no attacker data flow, a `// SAFETY:`-less but currently-correct `unsafe`) — are `true-positive` with severity `LOW`, not `false-positive`. Reserve `false-positive` for findings whose *premise is wrong*.
+**Defense-in-depth and hardening-gap findings** — a *valid* observation that is not itself an exploitable vulnerability (a missing `forbid(unsafe_code)` or `[lints]` table, a missing `rust-version`, a deprecated-API call with no attacker data flow, a `// SAFETY:`-less but currently-correct `unsafe`) — are `true-positive` with the table's LOW tier (`adjustedSeverity` `BUG`), not `false-positive`. Reserve `false-positive` for findings whose *premise is wrong*.
 
 ### Severity (survivors only)
 
@@ -42,6 +42,8 @@ Set `adjustedSeverity` for `true-positive` and `uncertain` primaries. Severity i
 | MEDIUM | Remote DoS requiring narrow conditions (race window, large allocation); discarded `Result` that downgrades correctness on a hot path; cancellation-unsafe `.await` that observably corrupts shared state | Local DoS, disclosure of system data, limited privilege-boundary crossing |
 | LOW | Theoretical UB, defense-in-depth (missing `// SAFETY:`, missing `[lints]` config), or a remotely-reachable issue with negligible impact | A privilege-boundary crossing with minimal impact |
 
+Write the tier in `adjustedSeverity` as the output format below allows: CRITICAL, HIGH and MEDIUM as themselves, LOW as `BUG`. Do not write `LOW`; `HIGH_BUG` is not used for these tiers.
+
 Adjustments:
 
 - `unsafe { }` finding gated behind a real `// SAFETY:` invariant that holds → reduce one level. A pro-forma or wrong `// SAFETY:` comment → keep.
@@ -52,7 +54,7 @@ Adjustments:
 - Widely reachable entry point (public API of a published crate) → increase one level.
 - Panic inside `Drop` during cleanup → MEDIUM at least (double panic = process abort).
 
-Keep this rough; a coarse Critical/High/Medium/Low is fine. Be consistent: similar bugs get similar severities. When uncertain, err toward the higher severity.
+Keep this rough; a coarse CRITICAL/HIGH/MEDIUM/LOW tier is fine. Be consistent: similar bugs get similar severities. When uncertain, err toward the higher severity.
 
 Avoid: Critical on every `unsafe` finding without regard to reachability (`transmute` alone is not HIGH unless attacker bytes reach it); under-weighting panic-induced DoS on long-running servers; demoting every `unwrap()` finding to LOW because "Rust is memory-safe" — panic = process abort on most server topologies.
 

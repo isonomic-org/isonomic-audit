@@ -10,8 +10,9 @@ Newest first.
   and checks them). Gated clusters run only where the crate's code has
   what they need (unsafe, FFI, concurrency, async, packed layouts,
   filesystem).
-- The token-integration lens runs on Solidity files that call an ERC-20
-  they do not define.
+- The token-integration lens runs on Solidity files that call ERC-20
+  functions on another contract; the check is bounded (linear in the
+  file) and crate facts are worked out off the async workers.
 - Revalidation batches with Rust findings get C6's dedup and
   false-positive and severity judges mapped onto R1's verdicts.
 - `PROMPT_VERSION` is `r1-895e0bc6.isonomic-3`. C6 is CC BY-SA 4.0; its

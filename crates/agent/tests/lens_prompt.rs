@@ -4,12 +4,13 @@
 //! Snapshots of every assembled lens prompt (spec section 9, "lenses"):
 //! the whole prompt a lens pass sends, for one file the lens applies to,
 //! is committed under `tests/fixtures/lens-prompts/<lens>.md`. A built-in
-//! lens without a snapshot, or a snapshot without a lens, fails. Set
-//! `ISONOMIC_UPDATE_SNAPSHOTS=1` to rewrite them after a deliberate change.
+//! lens without a snapshot, a snapshot without a lens, or a part out of
+//! sequence, fails. Set `ISONOMIC_UPDATE_SNAPSHOTS=1` to rewrite them
+//! after a deliberate change.
 //! A prompt longer than [`PART_BYTES`] is committed in parts split at line
 //! ends, `<lens>.md`, `<lens>.2.md` and on, to keep files small.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -86,19 +87,23 @@ fn part_path(name: &str, i: usize) -> PathBuf {
     dir().join(if i == 0 { format!("{name}.md") } else { format!("{name}.{}.md", i + 1) })
 }
 
-fn check(name: &str, got: &str) {
+/// Checks `name`'s snapshot and returns how many parts it has.
+fn check(name: &str, got: &str) -> usize {
     let want_parts = parts(got);
     if std::env::var_os("ISONOMIC_UPDATE_SNAPSHOTS").is_some() {
         fs::create_dir_all(dir()).unwrap();
         for (i, part) in want_parts.iter().enumerate() {
             fs::write(part_path(name, i), part).unwrap();
         }
-        let mut stale = want_parts.len();
-        while part_path(name, stale).is_file() {
-            fs::remove_file(part_path(name, stale)).unwrap();
-            stale += 1;
+        // Any later part goes, after a gap too.
+        for e in fs::read_dir(dir()).unwrap() {
+            let file = e.unwrap().file_name().into_string().unwrap_or_default();
+            let n = file.strip_prefix(&format!("{name}.")).and_then(|f| f.strip_suffix(".md"));
+            if n.and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| n > want_parts.len()) {
+                fs::remove_file(dir().join(file)).unwrap();
+            }
         }
-        return;
+        return want_parts.len();
     }
     let mut want = String::new();
     let mut i = 0;
@@ -113,6 +118,7 @@ fn check(name: &str, got: &str) {
     );
     assert_eq!(got, want, "{name}: the assembled lens prompt changed");
     assert_eq!(i, want_parts.len(), "{name}: the snapshot's parts are not split as they would be");
+    i
 }
 
 fn fixture_lens() -> Lens {
@@ -128,22 +134,28 @@ fn fixture_lens() -> Lens {
 
 #[test]
 fn every_assembled_lens_prompt_matches_its_snapshot() {
-    let mut names = BTreeSet::new();
+    let mut want: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     for lens in builtin_lenses().iter().chain(std::iter::once(&fixture_lens())) {
-        assert!(names.insert(lens.name.clone()), "{} is listed twice", lens.name);
-        check(&lens.name, &render(lens));
+        let count = check(&lens.name, &render(lens));
+        let fresh = want.insert(lens.name.clone(), (1..=count).collect()).is_none();
+        assert!(fresh, "{} is listed twice", lens.name);
     }
-    let on_disk: BTreeSet<String> = fs::read_dir(dir())
-        .unwrap()
-        .filter_map(|e| {
-            let stem = e.ok()?.file_name().to_str()?.strip_suffix(".md")?.to_owned();
-            Some(match stem.rsplit_once('.') {
-                Some((name, n)) if n.parse::<usize>().is_ok() => name.to_owned(),
-                _ => stem,
-            })
-        })
-        .collect();
-    assert_eq!(on_disk, names, "a snapshot without a lens, or a lens without one");
+    // Every file on disk is part 1 (`<lens>.md`) or part N >= 2
+    // (`<lens>.N.md`) of a lens, and a lens's parts run 1 to its count with
+    // no gap and nothing after: an orphan part fails.
+    let mut on_disk: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    for e in fs::read_dir(dir()).unwrap() {
+        let file = e.unwrap().file_name().into_string().unwrap();
+        let stem = file.strip_suffix(".md").unwrap_or_else(|| panic!("{file}: not a snapshot"));
+        let (name, n) = match stem.rsplit_once('.') {
+            Some((name, n)) if n.parse::<usize>().is_ok_and(|n| n >= 2) => {
+                (name, n.parse().unwrap())
+            }
+            _ => (stem, 1),
+        };
+        on_disk.entry(name.to_owned()).or_default().insert(n);
+    }
+    assert_eq!(on_disk, want, "a snapshot part without a lens, or a lens part missing");
 }
 
 #[test]

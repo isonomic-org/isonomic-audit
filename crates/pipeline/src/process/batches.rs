@@ -81,7 +81,7 @@ struct Shared<'a> {
     /// Direct mode's file list, the change set for `lenses = "changed"`.
     changed: Option<HashSet<String>>,
     /// What files have, for lenses that require something of them.
-    facts: facts::FactCache,
+    facts: Arc<facts::FactCache>,
     total: usize,
     cancel: CancelToken,
     tokens: TokenMeter,
@@ -308,7 +308,7 @@ pub(super) async fn run_batches(
         prompts,
         config,
         changed: p.file_paths.as_ref().map(|f| f.iter().map(|x| x.replace('\\', "/")).collect()),
-        facts: facts::FactCache::default(),
+        facts: Arc::default(),
         total,
         cancel: CancelToken::new(),
         tokens: TokenMeter::with_limit(p.budgets.max_tokens),
@@ -397,6 +397,6 @@ pub(super) async fn run_batches(
         cost_limit_reached: t.cost_limit,
         token_limit_reached: t.token_limit,
         duration_limit_reached: t.duration_limit,
-        warnings: Vec::new(),
+        warnings: s.facts.notes(),
     })
 }

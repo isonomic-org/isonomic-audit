@@ -11,8 +11,9 @@
 //!   review clusters, true when any `.rs` file of the crate matches C6's
 //!   probe (`rust_capabilities`); `has-async` also when the crate depends
 //!   on an async runtime.
-//! - `external-erc20-call`: a Solidity file that calls an ERC-20 it does
-//!   not define (spec 5.10, the token-integration lens).
+//! - `external-erc20-call`: a Solidity file that calls ERC-20 functions
+//!   on another contract (spec 5.10, the token-integration lens); see
+//!   `calls_external_erc20` for what is matched and what is missed.
 //!
 //! The pipeline works the facts out for each file; these functions only
 //! read text.
@@ -83,7 +84,7 @@ const ERC20_CALLS: &[(&str, &[usize])] = &[
 static MEMBER_CALL: LazyLock<Regex> = LazyLock::new(|| {
     let names: Vec<&str> = ERC20_CALLS.iter().map(|c| c.0).collect();
     Regex::new(&format!(
-        r"([A-Za-z_$][A-Za-z0-9_$]*|[)\]])\s*\.\s*({})\s*(\{{[^{{}}]*\}}\s*)?\(",
+        r"([A-Za-z_$][A-Za-z0-9_$]*|[)\]])\s*\.\s*({})\s*(\{{[^{{}}]{{0,256}}\}}\s*)?\(",
         names.join("|")
     ))
     .expect("static pattern")
@@ -130,12 +131,24 @@ fn code_only(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The most bytes read of one call's argument list, and the most member
+/// calls looked at in one file: the scan is linear in the file whatever
+/// its contents.
+const MAX_ARG_BYTES: usize = 2048;
+const MAX_CALLS: usize = 4096;
+
 /// The number of arguments of the call whose `(` is at `open`, or `None`
-/// when it is not closed.
-fn arg_count(code: &[u8], open: usize) -> Option<usize> {
+/// when the list is not closed before a `;`, a `{` outside any bracket
+/// (a named-argument call, which is missed) or `MAX_ARG_BYTES`. `work`
+/// counts the bytes read.
+fn arg_count(code: &[u8], open: usize, work: &mut usize) -> Option<usize> {
     let (mut depth, mut commas, mut any) = (0usize, 0usize, false);
-    for &c in &code[open + 1..] {
+    let end = code.len().min(open + 1 + MAX_ARG_BYTES);
+    for &c in &code[open + 1..end] {
+        *work += 1;
         match c {
+            b';' => return None,
+            b'{' if depth == 0 => return None,
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' if depth > 0 => depth -= 1,
             b')' => return Some(if any { commas + 1 } else { 0 }),
@@ -147,21 +160,32 @@ fn arg_count(code: &[u8], open: usize) -> Option<usize> {
     None
 }
 
-/// Whether a Solidity source calls an ERC-20 it does not define: a member
-/// call, on something other than `this` or `super`, to an ERC-20 function
-/// (or a safe-transfer wrapper) with that function's argument count.
+/// Whether a Solidity source makes an external ERC-20 call: a member call,
+/// on something other than `this` or `super`, to an ERC-20 function (or a
+/// safe-transfer wrapper) with that function's positional argument count.
 /// `payable(to).transfer(amount)` moves ether, not a token, and has one
 /// argument; a token's calls to its own functions are not member calls.
+/// Named-argument calls (`f({to: a, amount: b})`) are missed, and only the
+/// first `MAX_CALLS` candidate calls of a file are looked at.
 pub fn calls_external_erc20(text: &str) -> bool {
+    erc20_scan(text).0
+}
+
+/// `calls_external_erc20`, with the number of candidate calls looked at and
+/// argument bytes read.
+fn erc20_scan(text: &str) -> (bool, usize) {
     let code = code_only(text);
-    MEMBER_CALL.captures_iter(&code).any(|c| {
+    let mut work = 0;
+    let found = MEMBER_CALL.captures_iter(&code).take(MAX_CALLS).any(|c| {
+        work += 1;
         let receiver = &c[1];
         let arity = ERC20_CALLS.iter().find(|e| e.0 == &c[2]).map_or(&[][..], |e| e.1);
         let open = c.get(0).map_or(0, |m| m.end() - 1);
         receiver != "this"
             && receiver != "super"
-            && arg_count(code.as_bytes(), open).is_some_and(|n| arity.contains(&n))
-    })
+            && arg_count(code.as_bytes(), open, &mut work).is_some_and(|n| arity.contains(&n))
+    });
+    (found, work)
 }
 
 #[cfg(test)]
@@ -208,6 +232,8 @@ mod tests {
             ("payToken.transfer(to, f(a, b));", true),
             ("payToken.transfer(to, amount", false),
             ("x.transferFrom(a, b);", false),
+            ("payToken.transfer({to: a, amount: b});", false),
+            ("payToken.transfer(to; amount)", false),
         ] {
             assert_eq!(calls_external_erc20(src), want, "{src}");
         }
@@ -217,6 +243,23 @@ mod tests {
     fn hostile_text_does_not_panic() {
         for src in ["\"", "/*", "a.transfer(", "'\\", "x.approve(\"", "\u{e9}.transfer(a,b)"] {
             let _ = calls_external_erc20(src);
+        }
+    }
+
+    #[test]
+    fn hostile_text_is_scanned_in_linear_work() {
+        // Every call is unclosed, so an unbounded scan reads to the end of
+        // the file for each one: quadratic.
+        let src = "a.transfer((".repeat(100_000);
+        let start = std::time::Instant::now();
+        let (found, work) = erc20_scan(&src);
+        assert!(!found);
+        assert!(work <= MAX_CALLS * (MAX_ARG_BYTES + 1), "{work}");
+        assert!(start.elapsed() < std::time::Duration::from_secs(20));
+        for unit in ["a.transfer(x,", "a.transfer{gas: 1", "a.approve(f(", "a.transfer({to: b"] {
+            let src = unit.repeat(1_000_000 / unit.len());
+            let (_, work) = erc20_scan(&src);
+            assert!(work <= MAX_CALLS * (MAX_ARG_BYTES + 1), "{unit}: {work}");
         }
     }
 }
