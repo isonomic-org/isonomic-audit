@@ -1,0 +1,11 @@
+{
+  "id": "TEST-0004",
+  "summary": "Withdrawn",
+  "withdrawn": "2026-02-01T00:00:00Z",
+  "affected": [
+    {
+      "package": { "ecosystem": "npm", "name": "padder" },
+      "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "0" }] }]
+    }
+  ]
+}

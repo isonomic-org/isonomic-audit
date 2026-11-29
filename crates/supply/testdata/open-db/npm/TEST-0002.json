@@ -1,0 +1,25 @@
+[
+  {
+    "id": "TEST-0002",
+    "summary": "Contracts library signature check can be bypassed",
+    "affected": [
+      {
+        "package": { "ecosystem": "npm", "name": "@lib/contracts" },
+        "ranges": [
+          { "type": "SEMVER", "events": [{ "introduced": "4.0.0" }, { "last_affected": "4.8.0" }] }
+        ],
+        "versions": ["3.4.0"]
+      }
+    ]
+  },
+  {
+    "id": "TEST-0005",
+    "summary": "A commit range, which needs the upstream's history",
+    "affected": [
+      {
+        "package": { "ecosystem": "npm", "name": "padder" },
+        "ranges": [{ "type": "GIT", "repo": "https://example.org/padder.git", "events": [{ "introduced": "0" }] }]
+      }
+    ]
+  }
+]

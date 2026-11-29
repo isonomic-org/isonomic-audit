@@ -1,0 +1,11 @@
+{
+  "id": "TEST-0003",
+  "summary": "oldpkg is no longer maintained",
+  "database_specific": { "informational": "unmaintained" },
+  "affected": [
+    {
+      "package": { "ecosystem": "npm", "name": "oldpkg" },
+      "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }] }]
+    }
+  ]
+}

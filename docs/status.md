@@ -2,6 +2,21 @@
 
 Newest first.
 
+## 2026-11-29: Track B4, supply-chain analyzer (issue #45)
+
+- `crates/supply`: a project analyzer, `supply`, over `Cargo.lock`,
+  `package-lock.json` and `npm-shrinkwrap.json` (lockfile versions 1 to
+  3) and the contract libraries a `.gitmodules` pins, with the commit and
+  tag from a `foundry.lock`. Three slugs: `supply-known-vulnerability`,
+  `supply-unmaintained` and `supply-install-script` (`docs/supply-chain.md`).
+- Offline: advisories come from the data shipped in the crate (empty for
+  now), the crate advisory database (`ISONOMIC_AUDIT_ADVISORY_DB`) and a
+  directory in the open form (`ISONOMIC_AUDIT_SUPPLY_DB`). Nothing is
+  fetched.
+- Not yet: the shipped data's source, `yarn.lock`, `pnpm-lock.yaml`,
+  `bun.lock`, and Cargo build scripts.
+- Tests: `crates/supply/tests/` and `crates/cli/tests/supply.rs`.
+
 ## 2026-11-29: Solidity scan bounds (issue #51, items 1, 3, 4 and 5)
 
 - A lint run that cannot be started fails the scan (`ProjectAnalyzer::error`,

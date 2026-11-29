@@ -9,6 +9,6 @@
 | M4 Release, action, rollout | In progress. Release workflow, action and reusable workflow written; no release cut and no consumer rollout yet. |
 | B1 Solidity analysis | Built. Gate met: C2's 115 test contracts reproduce its expected output; the three launch repositories scanned and the results read. |
 | B2 C3 gap detectors | Built. Gap list committed (`docs/sol-c3-gap.md`): 42 detectors to port in five PRs; all 42 ported, each matching C3 on its test contracts. costly-loop and empty-block go by new IDs (`loop-reaches-storage-write`, `empty-block-in-function`), since C3's clash with C2's. |
-| B4 Rust chain analysis | Built. Gate met: C8's ten detectors with a vulnerable and a remediated case each; the two Rust repositories scanned and the results read. |
+| B4 Rust chain analysis | Built. Gate met: C8's ten detectors with a vulnerable and a remediated case each; the two Rust repositories scanned and the results read. Supply-chain analyzer (issue #45): first slice built, offline; shipped advisory data still empty (`docs/supply-chain.md`). |
 | M5 Isonomic AI API | Blocked on the hosted service's decision record. |
 | M6 Guided setup, fan-out | Needs its own spec. |
