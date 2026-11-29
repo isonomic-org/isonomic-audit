@@ -67,7 +67,15 @@ file costs itself and up to two runs' time. The analyzer as a whole stops
 after 10 minutes on one project, and the notes name the files it did not
 reach: enough slow files can keep later ones from being read, never
 silently. The process's memory is not limited beyond what the size of a
-file allows.
+file allows. On Unix each run has a process group of its own, and a
+process it started that still holds its output when it ends is stopped
+with the group; neither worker starts one. A process that left the group
+and still holds the output is given up on, and the run counts as one that
+did not end well. A run in its own group does not see an interrupt from
+the terminal, so it ends itself: it exits when the process that started
+it is gone, and when its 60 seconds have passed, whatever it is reading.
+The Solidity worker uses the same watch (`isolate::watch`), with its
+memory limit and without a time limit of its own (`docs/solidity.md`).
 
 ## Tests
 
@@ -75,5 +83,5 @@ file allows.
 by `xtask/c8/vendor.py` (`--check` compares them with a checkout at the
 pin); `testdata/ours/` holds cases in the same form for the two C8 has
 none for here. `tests/cases.rs` requires every vulnerable case to trip its
-detector and every remediated one not to. `tests/source.rs` pins each rule
-on a function of its own.
+detector on the lines it lists and every remediated one not to.
+`tests/source.rs` pins each rule on a function of its own.

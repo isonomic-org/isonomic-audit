@@ -16,8 +16,7 @@ use isonomic_audit_core::isolate::read_inside;
 use isonomic_audit_core::registry::{MatcherGate, NoiseTier, ProjectAnalyzer};
 
 use crate::detectors::{Hit, Severity, detector};
-use crate::manifest::Advisories;
-use crate::worker::{Answer, BATCH, MAX_SOURCE_BYTES, Request, TIME_LIMIT, answer, wanted};
+use crate::worker::{Answer, BATCH, MAX_SOURCE_BYTES, Memo, Request, TIME_LIMIT, answer, wanted};
 
 /// The prefix of every slug the analyzer produces.
 pub const PREFIX: &str = "rs-";
@@ -78,7 +77,7 @@ impl RsAnalyzer {
         &self,
         request: &Request,
         time_limit: Duration,
-        advisories: &mut Option<Advisories>,
+        memo: &mut Memo,
     ) -> Option<Vec<Answer>> {
         match &self.worker {
             Some(executable) => crate::worker::request(executable, request, time_limit),
@@ -87,7 +86,7 @@ impl RsAnalyzer {
                     .files
                     .iter()
                     .map_while(|rel| {
-                        catch_unwind(AssertUnwindSafe(|| answer(request, rel, advisories))).ok()
+                        catch_unwind(AssertUnwindSafe(|| answer(request, rel, memo))).ok()
                     })
                     .collect(),
             ),
@@ -133,7 +132,7 @@ impl ProjectAnalyzer for RsAnalyzer {
         // In this process a file that panics is caught one at a time.
         let size = if self.worker.is_some() { BATCH } else { 1 };
         let (mut unread, mut capped, mut left_out) = (unnamed, Vec::new(), 0);
-        let mut advisories = None;
+        let mut memo = Memo::default();
         let mut out = Vec::new();
         let mut next = 0;
         let mut stopped = None;
@@ -145,8 +144,7 @@ impl ProjectAnalyzer for RsAnalyzer {
             }
             let batch = &files[next..files.len().min(next + size)];
             let request = Request { files: batch.to_vec(), ..base.clone() };
-            let Some(answers) = self.answers(&request, left.min(TIME_LIMIT), &mut advisories)
-            else {
+            let Some(answers) = self.answers(&request, left.min(TIME_LIMIT), &mut memo) else {
                 stopped = Some("were not analysed: the analysis could not be started");
                 break;
             };

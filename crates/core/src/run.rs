@@ -64,8 +64,9 @@ pub fn is_pid_alive(pid: u64) -> bool {
     if Path::new("/proc/self").exists() {
         return Path::new(&format!("/proc/{pid}")).exists();
     }
-    match Command::new("kill")
-        .args(["-0", &pid.to_string()])
+    // The shell's own `kill`, so that none found on the search path runs.
+    match Command::new("/bin/sh")
+        .args(["-c", "kill -0 \"$1\"", "sh", &pid.to_string()])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .output()

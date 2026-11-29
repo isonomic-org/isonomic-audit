@@ -128,7 +128,11 @@ pub fn perform(request: &Request) -> Output {
 /// Serves the request on standard input: the diagnostics go to standard
 /// output, and the status says whether the run ended with an error.
 pub fn serve() -> i32 {
-    let limit = watchdog::start();
+    let limit = isolate::watch(isolate::Watch {
+        orphaned: ORPHANED,
+        time_limit: None,
+        over_memory: OVER_MEMORY,
+    });
     let mut text = String::new();
     let request = std::io::stdin()
         .read_to_string(&mut text)
@@ -137,7 +141,7 @@ pub fn serve() -> i32 {
     let Some(request) = request else { return 2 };
     if let Some(bytes) = request.memory_limit {
         limit.store(bytes, std::sync::atomic::Ordering::Relaxed);
-        if watchdog::over(bytes) {
+        if isolate::over_memory(bytes) {
             return OVER_MEMORY;
         }
     }
@@ -165,70 +169,5 @@ pub fn request(executable: &Path, request: &Request, limits: &Limits) -> Ended {
         None if outcome.output.len() as u64 >= limits.output => Ended::Stopped,
         None if started.elapsed() >= limits.time => Ended::TimedOut,
         _ => Ended::Stopped,
-    }
-}
-
-/// The run's watch on itself. The limit it is handed is in resident
-/// bytes, 0 for none; it is checked every few milliseconds, so a run can
-/// go past it by what it allocates in that time.
-#[cfg(unix)]
-pub mod watchdog {
-    use std::os::unix::process::parent_id;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::Duration;
-
-    /// Starts the watch: the process ends when its parent changes, which
-    /// is when the one that started it is gone, or when it is
-    /// [`over`] the limit stored in what this returns.
-    pub fn start() -> Arc<AtomicU64> {
-        let limit = Arc::new(AtomicU64::new(0));
-        let parent = parent_id();
-        let watched = limit.clone();
-        std::thread::spawn(move || {
-            loop {
-                if parent_id() != parent {
-                    std::process::exit(super::ORPHANED);
-                }
-                if over(watched.load(Ordering::Relaxed)) {
-                    std::process::exit(super::OVER_MEMORY);
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        });
-        limit
-    }
-
-    /// Whether this process holds more than `limit` bytes resident; never
-    /// for 0, nor where that cannot be read.
-    pub fn over(limit: u64) -> bool {
-        limit > 0 && resident().is_some_and(|bytes| bytes > limit)
-    }
-
-    /// The bytes this process holds resident, on Linux.
-    pub fn resident() -> Option<u64> {
-        let status = std::fs::read_to_string("/proc/self/status").ok()?;
-        let kib = status.lines().find_map(|line| line.strip_prefix("VmRSS:"))?;
-        let kib: u64 = kib.trim().strip_suffix("kB")?.trim().parse().ok()?;
-        Some(kib * 1024)
-    }
-}
-
-/// No watch where there is no way to keep one.
-#[cfg(not(unix))]
-pub mod watchdog {
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicU64;
-
-    pub fn start() -> Arc<AtomicU64> {
-        Arc::new(AtomicU64::new(0))
-    }
-
-    pub fn over(_limit: u64) -> bool {
-        false
-    }
-
-    pub fn resident() -> Option<u64> {
-        None
     }
 }

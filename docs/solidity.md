@@ -115,7 +115,7 @@ when the scan that started it is gone. On Linux it also ends when it
 holds more than its memory limit resident, 4 GiB by default
 (`memoryLimitMib`): far above what linting takes, below a CI runner's
 memory. Both are checked by the run itself every 10 ms, with the standard
-library only, so a run can pass the memory limit by what it allocates in
+library only (`isolate::watch`, which the Rust worker uses too), so a run can pass the memory limit by what it allocates in
 that time; the kernel's own limits still apply. The parent is the one
 the run saw when it started, so a scan that dies before that is not
 noticed (a known gap, left for a follow-up): the run ends when it
