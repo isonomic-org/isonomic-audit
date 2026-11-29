@@ -205,7 +205,7 @@ async fn lens_runs_add_findings_and_record_the_lens() {
     let counts: Vec<Num> = rec.analysis_history.iter().map(|h| h.finding_count).collect();
     assert_eq!(counts, [Num::from(1u32), Num::from(1u32), Num::from(1u32)]);
     for h in &rec.analysis_history {
-        assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-5");
+        assert_eq!(h.model_config["promptVersion"], "r1-895e0bc6.isonomic-6");
     }
     assert_eq!((out.analysis_count, out.lens_pass_count, out.finding_count), (1, 2, 3));
     let meta = fx.store.read_run_meta(&fx.pid, &out.run_id).unwrap();

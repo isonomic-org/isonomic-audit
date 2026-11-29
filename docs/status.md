@@ -2,6 +2,29 @@
 
 Newest first.
 
+## 2026-11-29: Variant analysis after revalidation (issue #43)
+
+- When `revalidate` confirms a finding of a hand-run audit (a full
+  `process` run), one follow-up pass with the investigator's tools looks
+  for the same root cause across the project's files of that language
+  (C6's variant analysis, adapted by hand). Never for findings of a run
+  over a diff or listed files, nor under a `process` run's ID; the CLI
+  default is none when `CI` or `GITHUB_ACTIONS` is set, so the pull
+  request job runs none.
+- One pass per root cause (language and slug, plus title for `other`; no
+  pass for a file of no known language), most severe first, at most
+  `--max-variant-passes` (default 5); budgets, stop and cancel checked
+  before each, cost in the run's totals; at most 10 findings a pass,
+  identical ones merged. Variants are revalidated in the same run and
+  never get a pass of their own; a resumed run does not repeat a pass.
+  A store error in the phase is a warning, not a failed run.
+  Provenance is in the analysis entries' `modelConfig` (`variantOf`,
+  `variantOfFile`, `variantFindings`); no schema change.
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-6`.
+- Tests: `crates/pipeline/tests/variants.rs` (stub model: hand-run gate,
+  one pass per root cause, one level, cap, budget, quota, cancel, the
+  variants revalidated, provenance) and the prompt snapshot.
+
 ## 2026-11-29: Context pass, units, spec-compliance and differential-review lenses (issue #42)
 
 - Before the lens passes, each Solidity file that gets one has a context

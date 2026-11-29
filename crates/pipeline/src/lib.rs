@@ -25,6 +25,7 @@ pub use process::{
     Reinvestigate, process,
 };
 pub use revalidate::{
-    DEFAULT_REVALIDATE_BATCH_SIZE, RevalidateOptions, RevalidateOutcome, revalidate,
+    DEFAULT_MAX_VARIANT_PASSES, DEFAULT_REVALIDATE_BATCH_SIZE, MAX_VARIANT_TARGETS,
+    RevalidateOptions, RevalidateOutcome, revalidate,
 };
 pub use triage::{TriageOptions, TriageOutcome, triage};

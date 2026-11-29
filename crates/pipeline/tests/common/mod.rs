@@ -4,6 +4,8 @@
 //! Fixture for the process tests (R1's `setupProject`).
 #![allow(dead_code)]
 
+pub mod variants;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

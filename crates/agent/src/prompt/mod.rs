@@ -12,6 +12,7 @@ mod language;
 mod lens;
 pub mod lens_facts;
 mod revalidate;
+mod variant;
 
 use std::collections::HashSet;
 
@@ -34,6 +35,7 @@ pub use lens::{
 pub use revalidate::{
     RevalidatePrompt, build_revalidate_prompt, id_repair_prompt, revalidate_json_repair_prompt,
 };
+pub use variant::{MAX_VARIANT_FINDING_BYTES, VARIANT_PROMPT, variant_prompt};
 
 /// R1's `FRAMEWORK_SECTION_CHAR_BUDGET`, in UTF-16 code units as in R1.
 const FRAMEWORK_SECTION_CHAR_BUDGET: usize = 6000;

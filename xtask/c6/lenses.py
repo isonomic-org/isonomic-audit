@@ -37,8 +37,8 @@ rest) runs only on files whose crate has it (`requires`, as `has-unsafe`);
 every Rust lens also requires the file's crate to be tagged `rust-chain`.
 The shared rules, the two key-material lenses, the token-integration
 lens, the three whole-contract Solidity lenses (units and decimals,
-specification compliance, differential review) and the context-building
-prompt are adapted by hand (`HAND`, `HAND_FILES`) and are not written
+specification compliance, differential review), the context-building
+prompt and the variant-analysis prompt are adapted by hand (`HAND`, `HAND_FILES`) and are not written
 here, except the bug patterns the units lens carries (`EXTRACTS`);
 `docs/reference.md` lists what differs from C6. The pin is checked by the
 SHA-256 of every file read, including the files the hand-adapted ones come
@@ -84,10 +84,12 @@ HAND = [
      ["changed-contract"]),
 ]
 # Hand-adapted files that are not lenses: the context-building pass's
-# prompt (`crates/agent/src/prompt/context.rs`).
+# prompt (`crates/agent/src/prompt/context.rs`) and the variant pass's
+# (`crates/agent/src/prompt/variant.rs`).
 HAND_FILES = {"rs-shared-rules.md", "rs-zeroization.md", "rs-constant-time.md",
               "sol-token-integration.md", "sol-units-decimals.md",
-              "sol-spec-compliance.md", "sol-differential-review.md", "sol-context.md"}
+              "sol-spec-compliance.md", "sol-differential-review.md", "sol-context.md",
+              "variant-analysis.md"}
 
 # Parts of C6's text written as they are, after `adapt` and `NAMES`, for the
 # hand-adapted lenses (`rs-` parts go ahead of the zeroization lens's shared

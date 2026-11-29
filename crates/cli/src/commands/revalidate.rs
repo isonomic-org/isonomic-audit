@@ -5,7 +5,9 @@
 //! quota stop or when a requested finding got no verdict. With `--fail-on`
 //! (Isonomic addition) it also exits 1 when a finding at or above that
 //! severity is left standing: not revalidated as false positive, fixed or
-//! duplicate. `--public` keeps paths and titles out of the log.
+//! duplicate. `--public` keeps paths and titles out of the log. After the
+//! verdicts, variant passes look for the root causes the run confirmed
+//! elsewhere in the project, for findings of a hand-run audit only.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -80,6 +82,9 @@ pub struct Options {
     /// Exit 1 when a finding at or above this severity is still standing after revalidation
     #[arg(long, value_name = "SEVERITY")]
     pub fail_on: Option<String>,
+    /// Variant passes per run, one per root cause confirmed in a hand-run audit's findings; 0 turns them off (default: 5, or 0 when CI or GITHUB_ACTIONS is set)
+    #[arg(long, value_name = "N")]
+    pub max_variant_passes: Option<usize>,
     /// Public repository: log counts only, no paths or titles
     #[arg(long)]
     pub public: bool,
@@ -167,6 +172,7 @@ pub fn run(o: Options) -> Result<i32> {
         max_tokens: o.max_tokens,
         max_duration,
     };
+    p.max_variant_passes = variant_passes(o.max_variant_passes, |k| std::env::var(k).ok());
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.
     p.on_progress = if o.public { None } else { Some(Arc::new(log_progress)) };
@@ -213,6 +219,25 @@ pub fn run(o: Options) -> Result<i32> {
         out.uncertain
     );
     eprintln!("  {d}Persisted {}/{} requested verdicts{r}", out.revalidated, out.requested);
+    if out.variant_passes > 0 || out.variant_root_causes_skipped > 0 {
+        let mut extra = String::new();
+        if out.variant_root_causes_skipped > 0 {
+            extra += &format!(", {} root cause(s) over the cap", out.variant_root_causes_skipped);
+        }
+        if out.variant_errors > 0 {
+            extra += &format!(", {} failed", out.variant_errors);
+        }
+        eprintln!(
+            "  {d}Variant passes: {} ({} variant finding(s){extra}){r}",
+            out.variant_passes, out.variant_findings
+        );
+    }
+    // A warning can name a path; a public log gets the count only.
+    match out.warnings.len() {
+        0 => {}
+        n if o.public => eprintln!("  {y}{n} variant-phase warning(s){r}"),
+        _ => out.warnings.iter().for_each(|w| eprintln!("  {y}{w}{r}")),
+    }
     if let Some(why) = &out.budget_reached {
         eprintln!("{}{why}.{r} {d}Verdicts written so far are kept; re-run to finish.{r}", RED());
         return Ok(1);
@@ -264,6 +289,15 @@ pub fn run(o: Options) -> Result<i32> {
     Ok(0)
 }
 
+/// `--max-variant-passes`, else 0 under CI (`CI` or `GITHUB_ACTIONS` set,
+/// other than empty, `0` or `false`), else the default.
+pub(crate) fn variant_passes(flag: Option<usize>, env: impl Fn(&str) -> Option<String>) -> usize {
+    let ci = ["CI", "GITHUB_ACTIONS"].iter().any(|k| {
+        env(k).is_some_and(|v| !matches!(v.trim().to_lowercase().as_str(), "" | "0" | "false"))
+    });
+    flag.unwrap_or(if ci { 0 } else { isonomic_audit_pipeline::DEFAULT_MAX_VARIANT_PASSES })
+}
+
 /// Findings at or above `min` not revalidated as false positive, fixed or
 /// duplicate. A finding with no verdict counts.
 pub(crate) fn standing(records: &[FileRecord], min: Severity) -> usize {
@@ -278,4 +312,23 @@ pub(crate) fn standing(records: &[FileRecord], min: Severity) -> usize {
             )
         })
         .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::variant_passes;
+
+    #[test]
+    fn variant_passes_default_to_off_under_ci() {
+        let env = |set: &'static [(&'static str, &'static str)]| {
+            move |k: &str| set.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+        };
+        assert_eq!(variant_passes(None, env(&[])), 5);
+        assert_eq!(variant_passes(None, env(&[("CI", "true")])), 0);
+        assert_eq!(variant_passes(None, env(&[("GITHUB_ACTIONS", "true")])), 0);
+        assert_eq!(variant_passes(None, env(&[("CI", "1")])), 0);
+        assert_eq!(variant_passes(None, env(&[("CI", "false"), ("GITHUB_ACTIONS", "")])), 5);
+        assert_eq!(variant_passes(Some(2), env(&[("CI", "true")])), 2, "the flag wins");
+        assert_eq!(variant_passes(Some(0), env(&[])), 0);
+    }
 }

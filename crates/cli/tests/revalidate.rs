@@ -13,7 +13,12 @@ use serde_json::{Value, json};
 
 fn bin(cwd: &std::path::Path) -> Command {
     let mut c = Command::cargo_bin("isonomic-audit").unwrap();
-    c.current_dir(cwd).env_remove("ISONOMIC_AUDIT_DATA_ROOT").env("NO_COLOR", "1");
+    // These steps hold no variant pass: run as under CI, where they are
+    // off by default (`variants.rs` tests them).
+    c.current_dir(cwd)
+        .env_remove("ISONOMIC_AUDIT_DATA_ROOT")
+        .env("NO_COLOR", "1")
+        .env("CI", "true");
     c
 }
 

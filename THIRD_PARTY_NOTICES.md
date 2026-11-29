@@ -165,8 +165,8 @@ of a work under GPL-3.0-or-later (`LICENSE`), as the MIT licence permits.
   `building-secure-contracts`, skill `token-integration-analyzer` (Omar
   Inuwa and Paweł Płatek, Trail of Bits), `audit-context-building`,
   `spec-to-code-compliance` and `differential-review` (Omar Inuwa, Trail
-  of Bits) and `dimensional-analysis` (Coriolan Pinhas and Benjamin
-  Samuels, Trail of Bits).
+  of Bits), `dimensional-analysis` (Coriolan Pinhas and Benjamin
+  Samuels, Trail of Bits) and `variant-analysis` (Axel Mierczuk).
 - Commit adapted from: `149d7b21f4067765b82e67029730b42d228ef4b4`
   (12 Nov 2026)
 - Licence: Creative Commons Attribution-ShareAlike 4.0 International
@@ -209,6 +209,10 @@ each one):
 - `crates/agent/prompts/lenses/c6/sol-differential-review.md`:
   `differential-review`'s skill, methodology, patterns and adversarial
   model, over the blast radius this tool works out.
+- `crates/agent/prompts/lenses/c6/variant-analysis.md`:
+  `variant-analysis`'s skill and its root-cause, searching and triage
+  references, as one follow-up pass after revalidation, with the named
+  search products left out.
 - `crates/agent/prompts/revalidate/rust-judges.md`: `rust-review`'s dedup
   judge and its false-positive and severity judge, mapped onto this tool's
   verdicts.
