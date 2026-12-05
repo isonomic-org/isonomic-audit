@@ -154,3 +154,33 @@ fn a_worker_whose_scan_is_gone_ends() {
     }
     assert!(!running(), "the worker outlived its scan");
 }
+
+/// Checked advisory files, as a release's snapshot gives them, reach the
+/// worker process itself: no directory is named, so none can be read in
+/// place of the bytes that were checked.
+#[test]
+fn checked_advisory_files_reach_the_worker() {
+    use isonomic_audit_core::registry::ProjectAnalyzer;
+    use isonomic_audit_rs::analyzer::RsAnalyzer;
+
+    let case =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../rs/testdata/ours/known-vulnerabilities");
+    let text = fs::read_to_string(case.join("db/crates/shaky/RUSTSEC-0000-0001.md")).unwrap();
+    let d = tempfile::tempdir().unwrap();
+    fs::copy(case.join("vulnerable-1.lock"), d.path().join("Cargo.lock")).unwrap();
+    let worker = PathBuf::from(env!("CARGO_BIN_EXE_isonomic-audit"));
+    let analyzer = RsAnalyzer::default()
+        .with_worker(Some(worker))
+        .with_advisory_db(Some(d.path().join("not-read")))
+        .with_advisory_files(vec![text]);
+    let found: Vec<String> = analyzer
+        .analyze(d.path(), &[PathBuf::from("Cargo.lock")])
+        .into_iter()
+        .map(|(path, c)| format!("{}:{} {}", path.display(), c.line_numbers[0], c.vuln_slug))
+        .collect();
+    assert_eq!(found, ["Cargo.lock:10 rs-known-vulnerabilities"]);
+    assert!(analyzer.notes().is_empty(), "{:?}", analyzer.notes());
+    // With no files at all, nothing is found, and the directory is not read.
+    let empty = RsAnalyzer::default().with_advisory_files(Vec::new());
+    assert!(empty.analyze(d.path(), &[PathBuf::from("Cargo.lock")]).is_empty());
+}

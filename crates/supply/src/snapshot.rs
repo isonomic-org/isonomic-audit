@@ -95,15 +95,13 @@ pub struct Snapshot {
     pub crate_commit: String,
     pub crate_date: String,
     pub database: Database,
+    /// The text of each crate database file, as checked, in the order the
+    /// manifest lists them: for readers of that form, so that nothing is
+    /// read from the directory again after the checks.
+    pub crate_files: Vec<String>,
 }
 
 impl Snapshot {
-    /// The crate database's checkout inside the snapshot, for readers
-    /// that take a directory.
-    pub fn crate_db(&self) -> PathBuf {
-        self.dir.join(CRATE_DIR)
-    }
-
     /// One line for the notes.
     pub fn describe(&self) -> String {
         let short = |s: &str| s.chars().take(12).collect::<String>();
@@ -228,6 +226,7 @@ pub fn load(dir: &Path, pin: Option<&str>) -> Result<Snapshot, SnapshotError> {
     }
 
     let mut database = Database::default();
+    let mut crate_files = Vec::new();
     for (name, hash) in files {
         let file_err = |why: &str| SnapshotError::File { path: name.clone(), why: why.to_owned() };
         let Some(hash) = hash.as_str().filter(|h| is_sha256(h)) else {
@@ -251,6 +250,7 @@ pub fn load(dir: &Path, pin: Option<&str>) -> Result<Snapshot, SnapshotError> {
         let Ok(text) = String::from_utf8(bytes) else { continue };
         if name.starts_with(CRATE_DIR) {
             add_crate_advisory(&mut database, &text);
+            crate_files.push(text);
         } else if let Ok(value) = serde_json::from_str::<Value>(&text) {
             add_open(&mut database, &value);
         }
@@ -263,6 +263,7 @@ pub fn load(dir: &Path, pin: Option<&str>) -> Result<Snapshot, SnapshotError> {
         crate_commit,
         crate_date: text(crate_source.and_then(|s| s.get("date"))),
         database,
+        crate_files,
     })
 }
 

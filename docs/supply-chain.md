@@ -112,13 +112,18 @@ open data for npm (the crate database covers the crate registry), with
     python3 xtask/advisories/snapshot.py --out advisory-snapshot
 
 It clones the crate database at its newest commit (or `--commit`, or
-takes a checkout given as `--crate-db`) and downloads the open data's
-archive (or takes one given as `--open-zip npm=FILE`), from the addresses
-in `xtask/advisories/sources.json`. It writes:
+takes a checkout given as `--crate-db`, which it refuses unless the
+checkout is clean: no change, untracked or ignored file, so the files
+taken are those of the commit recorded) and downloads the open data's
+archive (or takes one given as `--open-zip npm=FILE`), from the
+"Snapshot address" lines under A1 and A2 in `THIRD_PARTY_NOTICES.md`. It
+writes:
 
 - `crate-db/crates/<crate>/<id>.md`, the crate database's advisories;
 - `open-db/npm/<id>.json`, the open data's records;
-- `manifest.json`: `format` (1), `created`, `sources` (the crate
+- `manifest.json`: `format` (1), `created` (when the data was taken:
+  the clock as the run starts, not the release tag's commit time;
+  `--now` sets it in tests), `sources` (the crate
   database's `url`, `commit` and commit `date`; for each archive its
   `url`, `sha256` and `Last-Modified` `date`), `skipped` (each file left
   out and why: a name that is not plain, a link, over 1 MiB, or open data
@@ -127,7 +132,8 @@ in `xtask/advisories/sources.json`. It writes:
 It prints the SHA-256 of `manifest.json`. The release binary is built
 with it (`ISONOMIC_AUDIT_SNAPSHOT_SHA256`), the snapshot goes in the
 archive as `advisory-snapshot/` beside the binary, and it is also
-published on its own as `isonomic-audit-advisory-snapshot.tar.gz`, in
+published on its own, with `THIRD_PARTY_NOTICES.md` and `licenses/`, as
+`isonomic-audit-advisory-snapshot.tar.gz`, in
 `SHA256SUMS` and attested with the rest.
 
 A scan takes the snapshot from the directory `ISONOMIC_AUDIT_ADVISORY_SNAPSHOT`
@@ -151,8 +157,9 @@ above for each form, together with the shipped file; the directories
 `ISONOMIC_AUDIT_ADVISORY_DB` and `ISONOMIC_AUDIT_SUPPLY_DB` name are not
 read. The notes name the snapshot by its SHA-256, when it was taken and
 the crate database's commit and date. The Rust analyzer's
-`rs-known-vulnerabilities` reads the snapshot's `crate-db/` directory,
-after the checks, in its worker process. A build from source without a
+`rs-known-vulnerabilities` is handed the crate database files' checked
+texts, which go to its worker process with the request; it does not read
+the snapshot's `crate-db/` directory again. A build from source without a
 pin and without a snapshot reads the operator's directories, as above.
 
 In a project with the `rust-chain` tag, the Rust analyzer's

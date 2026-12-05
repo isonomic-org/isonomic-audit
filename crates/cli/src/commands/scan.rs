@@ -68,7 +68,7 @@ pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
         && let Some(snapshot) = isonomic_audit_supply::snapshot::from_env()
             .map_err(|e| anyhow::anyhow!("advisory snapshot rejected: {e}"))?
     {
-        rs = rs.with_advisory_db(Some(snapshot.crate_db()));
+        rs = rs.with_advisory_files(snapshot.crate_files.clone());
         supply = supply.with_snapshot(&snapshot);
     }
     let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol), Arc::new(rs), Arc::new(supply)];

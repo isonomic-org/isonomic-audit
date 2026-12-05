@@ -2,6 +2,28 @@
 
 Newest first.
 
+## 2026-12-05: Advisory snapshot, review fixes (issue #45)
+
+- The snapshot's addresses are the "Snapshot address" lines under A1
+  and A2 in `THIRD_PARTY_NOTICES.md`, which the script reads;
+  `xtask/advisories/sources.json` is gone. A1's licence now records the
+  CC-BY 4.0 advisories imported into it, and A2's the licences of the
+  npm records' sources, checked against their upstream pages.
+- `rs-known-vulnerabilities` is handed the crate database texts the
+  snapshot checked, sent to its worker with a batch that has a
+  `Cargo.lock`; it no longer reads `crate-db/` from disk again.
+- `created` in the manifest is when the data was taken (the clock as
+  the run starts, `--now` in tests), not the tag's commit time.
+- `--crate-db` refuses a checkout with any change, untracked or ignored
+  file. The snapshot published on its own carries the notices and
+  licence texts.
+- Tests: `crates/supply/tests/snapshot_script.rs` runs the script on a
+  local checkout and archive (the files left out and why, non-JSON data,
+  bad archive names, refused checkouts, bad arguments) and loads the
+  result with `snapshot::load` under its pin;
+  `crates/rs/tests/manifests.rs` and `crates/cli/tests/rs.rs` cover the
+  checked texts.
+
 ## 2026-12-05: Advisory snapshot at each release (issue #45)
 
 - The owner's decision of 2026-12-05: each release takes a pinned
@@ -324,18 +346,3 @@ Newest first.
   which its unit test counts, and takes a contract path as a glob.
 - Lint IDs may contain digits (unsafe-erc20-operation).
 
-## 2026-11-29: Track B2, second ports
-
-- `crates/sol/src/c3/`: eleven more of C3's detectors (storage, types and
-  compiler versions): storage-array-memory-edit, incorrect-caret-operator,
-  signed-integer-storage-array, nested-struct-in-mapping,
-  dynamic-array-length-assignment, experimental-encoder,
-  constant-function-changes-state, constant-function-contains-assembly,
-  push-zero-opcode, unspecific-solidity-pragma and
-  state-variable-init-order. All eleven match C3 on its test contracts.
-- `xtask/c3/vendor.py` also reads C3's via-IR test project and its
-  committed report, for state-variable-init-order.
-- pre-declared-local-variable-usage skips the parameter names of a
-  function type inside an array or mapping type too.
-
-Earlier entries are in `docs/status-earlier.md`.

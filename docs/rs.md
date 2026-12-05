@@ -49,10 +49,12 @@ registry with a checkout of the advisory database the organization's
 dependency job uses. It reads the database from the directory named by
 `ISONOMIC_AUDIT_ADVISORY_DB`, which the operator sets; the scanned
 repository cannot. When the scan has an advisory snapshot, as a release
-does, the detector reads the snapshot's copy of the database instead,
-after it is checked (`docs/supply-chain.md`). Nothing is fetched. Without the variable the detector
-does not run, and the notes say so. It does not replace the dependency job:
-it puts the same result in front of the model as a candidate.
+does, the detector reads the snapshot's copy of the database instead:
+the texts that were checked, handed to it, not the directory read again
+(`docs/supply-chain.md`). Nothing is fetched. Without the variable the
+detector does not run, and the notes say so. It does not replace the
+dependency job: it puts the same result in front of the model as a
+candidate.
 
 ## What the scanned repository controls
 

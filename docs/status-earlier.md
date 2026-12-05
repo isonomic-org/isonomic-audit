@@ -2,6 +2,22 @@
 
 Newest first; later entries are in `docs/status.md`.
 
+## 2026-11-29: Track B2, second ports
+
+- `crates/sol/src/c3/`: eleven more of C3's detectors (storage, types and
+  compiler versions): storage-array-memory-edit, incorrect-caret-operator,
+  signed-integer-storage-array, nested-struct-in-mapping,
+  dynamic-array-length-assignment, experimental-encoder,
+  constant-function-changes-state, constant-function-contains-assembly,
+  push-zero-opcode, unspecific-solidity-pragma and
+  state-variable-init-order. All eleven match C3 on its test contracts.
+- `xtask/c3/vendor.py` also reads C3's via-IR test project and its
+  committed report, for state-variable-init-order.
+- pre-declared-local-variable-usage skips the parameter names of a
+  function type inside an array or mapping type too.
+
+Earlier entries are in `docs/status-earlier.md`.
+
 ## 2026-11-29: Track B2, first ports
 
 - `crates/sol/src/c3/`: eight of C3's detectors on C2's framework

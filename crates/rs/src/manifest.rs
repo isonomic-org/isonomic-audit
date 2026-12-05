@@ -77,52 +77,66 @@ pub struct Advisory {
 /// are left out. The database is the operator's, not the scanned
 /// repository's.
 pub fn advisories(database: &Path) -> Advisories {
-    let mut out = Advisories::new();
-    let Ok(crates) = std::fs::read_dir(database.join("crates")) else { return out };
+    let mut texts = Vec::new();
+    let Ok(crates) = std::fs::read_dir(database.join("crates")) else { return Advisories::new() };
     for dir in crates.flatten() {
         let Ok(files) = std::fs::read_dir(dir.path()) else { continue };
         for file in files.flatten() {
-            let Some(text) =
+            if let Some(text) =
                 read_capped(&file.path(), 1024 * 1024).ok().and_then(|b| String::from_utf8(b).ok())
-            else {
-                continue;
-            };
-            // The file opens with a fenced TOML block.
-            let Some(front) = text.split("```").nth(1) else { continue };
-            let front = front.strip_prefix("toml").unwrap_or(front);
-            let Ok(table) = front.parse::<toml::Table>() else { continue };
-            let Some(advisory) = table.get("advisory") else { continue };
-            let text_of = |key: &str| advisory.get(key).and_then(toml::Value::as_str);
-            let (Some(id), Some(package)) = (text_of("id"), text_of("package")) else { continue };
-            // C8 reports vulnerabilities; a notice that a crate is
-            // unmaintained or unsound is not one.
-            if advisory.get("withdrawn").is_some() || advisory.get("informational").is_some() {
-                continue;
+            {
+                texts.push(text);
             }
-            let reqs = |key: &str| -> Vec<semver::VersionReq> {
-                table
-                    .get("versions")
-                    .and_then(|v| v.get(key))
-                    .and_then(toml::Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|r| r.as_str()?.parse().ok())
-                    .collect()
-            };
-            let mut safe = reqs("patched");
-            safe.extend(reqs("unaffected"));
-            out.entry(package.to_owned()).or_default().push(Advisory {
-                id: id.to_owned(),
-                title: text_of("title").unwrap_or_default().to_owned(),
-                url: text_of("url").map(str::to_owned),
-                safe,
-            });
         }
+    }
+    advisories_from(&texts)
+}
+
+/// The advisories in these files of the database, each the text of one
+/// advisory file, under the same rules as [`advisories`]: for a copy of
+/// the database that was read and checked already.
+pub fn advisories_from(texts: &[String]) -> Advisories {
+    let mut out = Advisories::new();
+    for text in texts {
+        add_advisory(&mut out, text);
     }
     for list in out.values_mut() {
         list.sort_by(|a, b| a.id.cmp(&b.id));
     }
     out
+}
+
+fn add_advisory(out: &mut Advisories, text: &str) {
+    // The file opens with a fenced TOML block.
+    let Some(front) = text.split("```").nth(1) else { return };
+    let front = front.strip_prefix("toml").unwrap_or(front);
+    let Ok(table) = front.parse::<toml::Table>() else { return };
+    let Some(advisory) = table.get("advisory") else { return };
+    let text_of = |key: &str| advisory.get(key).and_then(toml::Value::as_str);
+    let (Some(id), Some(package)) = (text_of("id"), text_of("package")) else { return };
+    // C8 reports vulnerabilities; a notice that a crate is unmaintained or
+    // unsound is not one.
+    if advisory.get("withdrawn").is_some() || advisory.get("informational").is_some() {
+        return;
+    }
+    let reqs = |key: &str| -> Vec<semver::VersionReq> {
+        table
+            .get("versions")
+            .and_then(|v| v.get(key))
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r.as_str()?.parse().ok())
+            .collect()
+    };
+    let mut safe = reqs("patched");
+    safe.extend(reqs("unaffected"));
+    out.entry(package.to_owned()).or_default().push(Advisory {
+        id: id.to_owned(),
+        title: text_of("title").unwrap_or_default().to_owned(),
+        url: text_of("url").map(str::to_owned),
+        safe,
+    });
 }
 
 /// A hit for each advisory that covers a locked package from the public

@@ -89,7 +89,9 @@ fn a_sound_snapshot_is_read_with_its_sources() {
     assert_eq!(s.sha256, hash);
     assert_eq!(s.crate_commit, "0123456789abcdef0123456789abcdef01234567");
     assert_eq!(s.crate_date, "2026-12-04T10:00:00Z");
-    assert_eq!(s.crate_db(), dir.join("crate-db"));
+    // The crate database's checked texts are kept for the Rust analyzer.
+    assert_eq!(s.crate_files.len(), 4);
+    assert!(s.crate_files.iter().any(|t| t.contains("RUSTSEC-0000-0001")));
     // Both forms are read, with the same rules as their directories.
     assert_eq!(ids(&s.database, Ecosystem::Crates, "shaky", "1.1.0"), ["RUSTSEC-0000-0001"]);
     assert!(ids(&s.database, Ecosystem::Crates, "gone", "1.0.0").is_empty(), "withdrawn");

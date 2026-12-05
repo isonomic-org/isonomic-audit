@@ -5,7 +5,9 @@
 
 use std::path::{Path, PathBuf};
 
-use isonomic_audit_rs::manifest::{advisories, known_vulnerabilities, overflow_check};
+use isonomic_audit_rs::manifest::{
+    advisories, advisories_from, known_vulnerabilities, overflow_check,
+};
 
 fn case(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/ours/known-vulnerabilities").join(name)
@@ -92,4 +94,25 @@ fn a_package_says_what_it_builds_from_its_test_directories() {
     // as modules.
     assert!(!leaves_out("[package]\nname = \"a\"\n[lib]\npath = \"lib.rs\"\n", "tests"));
     assert!(!leaves_out("[package]\nname = \"a\"\n[lib]\npath = \"./lib.rs\"\n", "tests"));
+}
+
+#[test]
+fn the_files_of_the_database_read_as_its_directory_does() {
+    let mut texts = Vec::new();
+    for name in ["dusty", "shaky", "steady"] {
+        for file in std::fs::read_dir(case("db/crates").join(name)).unwrap().flatten() {
+            texts.push(std::fs::read_to_string(file.path()).unwrap());
+        }
+    }
+    // Not advisory files at all: left out, as in a directory.
+    texts.push("no fence here".into());
+    texts.push("```toml\nnot [ toml\n```".into());
+    let from_files = advisories_from(&texts);
+    let from_dir = advisories(&case("db"));
+    let ids = |a: &isonomic_audit_rs::manifest::Advisories| -> Vec<(String, Vec<String>)> {
+        a.iter().map(|(k, v)| (k.clone(), v.iter().map(|x| x.id.clone()).collect())).collect()
+    };
+    assert_eq!(ids(&from_files), ids(&from_dir));
+    let lock = std::fs::read_to_string(case("vulnerable-1.lock")).unwrap();
+    assert_eq!(known_vulnerabilities(&lock, &from_files).0.len(), 1);
 }

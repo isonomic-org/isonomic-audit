@@ -41,6 +41,9 @@ pub struct RsAnalyzer {
     /// The executable that serves a batch in a process of its own.
     worker: Option<PathBuf>,
     advisory_db: Option<PathBuf>,
+    /// The advisory database's files, read and checked already; in place
+    /// of `advisory_db`.
+    advisory_files: Option<Vec<String>>,
     budget: Option<Duration>,
     notes: Mutex<Vec<String>>,
 }
@@ -61,6 +64,15 @@ impl RsAnalyzer {
 
     pub fn with_advisory_db(mut self, database: Option<PathBuf>) -> RsAnalyzer {
         self.advisory_db = database;
+        self
+    }
+
+    /// Reads the advisory database from these files, each the text of one
+    /// advisory file that was read and checked already (a release's
+    /// snapshot), and not from any directory.
+    pub fn with_advisory_files(mut self, files: Vec<String>) -> RsAnalyzer {
+        self.advisory_files = Some(files);
+        self.advisory_db = None;
         self
     }
 
@@ -127,6 +139,7 @@ impl ProjectAnalyzer for RsAnalyzer {
             root: root.clone(),
             files: Vec::new(),
             advisory_db: self.advisory_db.clone(),
+            advisory_files: None,
         };
         let deadline = Instant::now() + self.budget.unwrap_or(TIME_BUDGET);
         // In this process a file that panics is caught one at a time.
@@ -143,7 +156,10 @@ impl ProjectAnalyzer for RsAnalyzer {
                 break;
             }
             let batch = &files[next..files.len().min(next + size)];
-            let request = Request { files: batch.to_vec(), ..base.clone() };
+            // The checked files go only to a batch that reads them.
+            let locks = batch.iter().any(|f| f.ends_with("Cargo.lock"));
+            let advisory_files = self.advisory_files.clone().filter(|_| locks);
+            let request = Request { files: batch.to_vec(), advisory_files, ..base.clone() };
             let Some(answers) = self.answers(&request, left.min(TIME_LIMIT), &mut memo) else {
                 stopped = Some("were not analysed: the analysis could not be started");
                 break;
@@ -192,7 +208,10 @@ impl ProjectAnalyzer for RsAnalyzer {
         if !capped.is_empty() {
             notes.push(listed(&capped, "had more hits than are reported; the rest were left out"));
         }
-        if self.advisory_db.is_none() && files.iter().any(|f| f.ends_with("Cargo.lock")) {
+        if self.advisory_db.is_none()
+            && self.advisory_files.is_none()
+            && files.iter().any(|f| f.ends_with("Cargo.lock"))
+        {
             notes.push(format!(
                 "dependencies were not checked for known vulnerabilities: no advisory database \
                  ({ADVISORY_DB_ENV} is not set)"

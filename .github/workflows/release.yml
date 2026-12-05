@@ -29,11 +29,13 @@ jobs:
       - name: Take the snapshot
         id: take
         run: |
-          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          # The manifest records when the data is taken: this run's clock.
           sha="$(python3 -I xtask/advisories/snapshot.py --out advisory-snapshot)"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
-          jq '.sources' advisory-snapshot/manifest.json
-          tar -czf isonomic-audit-advisory-snapshot.tar.gz advisory-snapshot
+          jq '{created, sources}' advisory-snapshot/manifest.json
+          # The notices and licence texts go with the data they cover.
+          tar -czf isonomic-audit-advisory-snapshot.tar.gz advisory-snapshot \
+            THIRD_PARTY_NOTICES.md licenses
       - uses: actions/upload-artifact@v4
         with:
           name: isonomic-audit-advisory-snapshot

@@ -6,9 +6,10 @@ exceptions are source copied unchanged from C2 (`crates/sol`, listed under
 C2 below) and test cases copied unchanged from C8 (`crates/rs/testdata`,
 listed under C8 below), which keep the names their own text uses, and the
 chain names `[sol] chains` accepts, which are config values kept in
-`crates/core/data/l2-chains.json` (listed under C9 below), and the
-addresses the advisory snapshot is taken from, kept in
-`xtask/advisories/sources.json` (listed under A1 and A2 below).
+`crates/core/data/l2-chains.json` (listed under C9 below). The addresses
+the advisory snapshot is taken from are kept here, as the "Snapshot
+address" lines under A1 and A2, and `xtask/advisories/snapshot.py` reads
+them from this file.
 
 ## R1
 
@@ -315,24 +316,43 @@ chain IDs listed there are the networks' public identifiers.
 ## A1
 
 - Project: RustSec advisory database, https://github.com/rustsec/advisory-db
+- Snapshot address: `https://github.com/rustsec/advisory-db.git`
 - Commit used: the newest at each release, recorded in the release's
   `advisory-snapshot/manifest.json` with its date
-- Licence: CC0 1.0 (public domain dedication), as its repository states.
+- Licence: as its README states, all of its content is placed in the
+  public domain under CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/,
+  except the advisories imported from the GitHub Advisory Database, which
+  are under CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/; each
+  of those says so in its own `license` field and links the original
+  advisory in its `url` field.
 
-Each release ships the advisories under its `crates` directory unchanged
-in `advisory-snapshot/crate-db/`, taken by `xtask/advisories/snapshot.py`
-(`docs/supply-chain.md`). The test databases in `crates/supply/testdata/`
-are written for the tests in its form and contain none of it.
+Each release ships the advisories under its `crates` directory unchanged,
+those fields included, in `advisory-snapshot/crate-db/`, taken by
+`xtask/advisories/snapshot.py` (`docs/supply-chain.md`). The test
+databases in `crates/supply/testdata/` and `crates/rs/testdata/ours/` are
+written for the tests in its form and contain none of it.
 
 ## A2
 
 - Project: OSV, https://osv.dev, the npm archive of its data
+- Snapshot address (npm): `https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip`
 - Version used: the archive as served at each release, recorded in the
   release's `advisory-snapshot/manifest.json` with its SHA-256 and date
-- Licence: each record is under the licence of the database it comes
-  from, which the record's ID prefix and `database_specific` name (for
-  the npm archive, chiefly the GitHub Advisory Database, CC-BY 4.0, and
-  the OpenSSF malicious packages, Apache License 2.0).
+- Licence: OSV gives no licence of its own for the archive. Each record
+  stays under the licence of the database it comes from, which its ID
+  prefix and `database_specific` name. Its data sources page,
+  https://google.github.io/osv.dev/data/, lists each source's licence.
+  For npm the records come from the GitHub Advisory Database (`GHSA-`),
+  https://github.com/github/advisory-database, under CC-BY 4.0,
+  https://creativecommons.org/licenses/by/4.0/, and from the OpenSSF
+  Malicious Packages database (`MAL-`), https://github.com/ossf/malicious-packages,
+  under the Apache License 2.0, whose full text is the one in
+  [`licenses/R1-Apache-2.0.txt`](licenses/R1-Apache-2.0.txt). A record
+  from any other source is under the licence that page lists for it.
+  These licences were checked against those pages on 5 Dec 2026.
 
-Each release ships the records unchanged, credits included, in
-`advisory-snapshot/open-db/npm/`, taken by `xtask/advisories/snapshot.py`.
+Each release ships the records unchanged, credits and references
+included, in `advisory-snapshot/open-db/npm/`, taken by
+`xtask/advisories/snapshot.py`. The release archive carries this file and
+the licence texts beside the snapshot, and the snapshot published on its
+own carries them too.

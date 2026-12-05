@@ -1,6 +1,0 @@
-{
-  "crate-db": "https://github.com/rustsec/advisory-db.git",
-  "open-db": {
-    "npm": "https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip"
-  }
-}

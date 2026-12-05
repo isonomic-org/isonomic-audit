@@ -40,6 +40,11 @@ pub struct Request {
     pub files: Vec<PathBuf>,
     /// A checkout of the advisory database, when the operator gave one.
     pub advisory_db: Option<PathBuf>,
+    /// The advisory database's files themselves, already read and checked
+    /// (a release's snapshot), read in place of `advisory_db`. Sent only
+    /// with a batch that has a `Cargo.lock`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_files: Option<Vec<String>>,
 }
 
 /// What one file of a request came to.
@@ -130,11 +135,16 @@ pub fn answer(request: &Request, rel: &Path, memo: &mut Memo) -> Answer {
         let hits = read.then(|| manifest::overflow_check(&text)).flatten().into_iter().collect();
         Answer { hits, ..Answer::default() }
     } else if name == "Cargo.lock" {
-        let (hits, capped) = match &request.advisory_db {
-            Some(database) => manifest::known_vulnerabilities(
-                &text,
-                memo.advisories.get_or_insert_with(|| manifest::advisories(database)),
-            ),
+        let read = || match (&request.advisory_files, &request.advisory_db) {
+            (Some(files), _) => Some(manifest::advisories_from(files)),
+            (None, Some(database)) => Some(manifest::advisories(database)),
+            (None, None) => None,
+        };
+        if memo.advisories.is_none() {
+            memo.advisories = read();
+        }
+        let (hits, capped) = match &memo.advisories {
+            Some(advisories) => manifest::known_vulnerabilities(&text, advisories),
             None => (Vec::new(), false),
         };
         Answer { hits, capped, ..Answer::default() }
@@ -207,7 +217,12 @@ mod tests {
         for name in ["a.rs", "b.rs"] {
             std::fs::write(root.join("tests").join(name), "fn f() {}\n").unwrap();
         }
-        let request = Request { root: root.clone(), files: Vec::new(), advisory_db: None };
+        let request = Request {
+            root: root.clone(),
+            files: Vec::new(),
+            advisory_db: None,
+            advisory_files: None,
+        };
         let mut memo = Memo::default();
         assert!(answer(&request, Path::new("tests/a.rs"), &mut memo).left_out);
         // A manifest that now builds its library from `tests` is not read
