@@ -17,6 +17,7 @@ pub mod lock;
 pub mod merge;
 pub mod num;
 pub mod paths;
+pub mod profiles;
 pub mod registry;
 pub mod run;
 pub mod sc_label;

@@ -15,16 +15,14 @@
 //! not classify (spec 3, model route).
 
 mod batches;
+mod prompts;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use isonomic_audit_agent::prompt::{
-    AssembleParams, L2_HIGHLIGHT, Lens, PROMPT_VERSION, assemble_prompt, batch_slugs,
-    builtin_lenses, language_for_file, languages_for_batch,
-};
+use isonomic_audit_agent::prompt::{Lens, PROMPT_VERSION, builtin_lenses};
 use isonomic_audit_core::config::{LensScope, ProjectLocalConfig};
 use isonomic_audit_core::registry::{AgentProgress, CancelToken, Investigator, NoiseTier};
 use isonomic_audit_core::run::{NewRun, create_run_meta, default_concurrency};
@@ -34,13 +32,13 @@ use isonomic_audit_core::types::{
 };
 use isonomic_audit_core::{Num, Store, StoreError};
 use isonomic_audit_scanner::tech::read_tech_json;
-use isonomic_audit_sol::chains::foundry_chains;
 use serde_json::{Map, Value};
 
 use crate::batch::{DEFAULT_BATCH_SIZE, batch_candidates};
 use crate::files::DiffBase;
 pub use crate::select::Reinvestigate;
 use crate::select::{Selection, narrow, select_work};
+pub(crate) use prompts::Prompts;
 
 /// R1's `ProcessProgress.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +135,12 @@ pub struct ProcessParams {
     /// them from the project's `foundry.toml` files instead. An L2 among
     /// them adds the L2 highlight to Solidity batches.
     pub l2_chains: Option<Vec<String>>,
+    /// `[sol] profiles`: C5's protocol types, ranked. `None` detects them
+    /// from the run's Solidity files instead (`isonomic_audit_sol::declared`).
+    pub threat_profiles: Option<Vec<String>>,
+    /// The executable that parses Solidity in a process of its own for
+    /// that detection; `None` parses in this process.
+    pub sol_worker: Option<PathBuf>,
     /// Set for a run over a diff (direct mode's `--diff*`): its changed
     /// Solidity files get the lenses that require `changed-contract`.
     pub diff_base: Option<DiffBase>,
@@ -180,6 +184,8 @@ impl ProcessParams {
             lens_catalog: builtin_lenses().to_vec(),
             spec_docs: Vec::new(),
             l2_chains: None,
+            threat_profiles: None,
+            sol_worker: None,
             diff_base: None,
             cancel: CancelToken::new(),
             on_progress: None,
@@ -241,18 +247,6 @@ fn all_complete(message: String) -> ProcessProgress {
     }
 }
 
-/// The chains the `foundry.toml` files of the record's Solidity projects
-/// name (`isonomic_audit_sol::chains`), read once per run.
-async fn detect_chains(root: &Path, all: &[FileRecord]) -> Vec<String> {
-    let files: Vec<String> = all
-        .iter()
-        .filter(|r| language_for_file(&r.file_path) == Some("solidity"))
-        .map(|r| r.file_path.clone())
-        .collect();
-    let root = root.to_owned();
-    tokio::task::spawn_blocking(move || foundry_chains(&root, &files)).await.unwrap_or_default()
-}
-
 pub(crate) fn read_manifest(path: &Path) -> Result<HashSet<String>, ProcessError> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| ProcessError::Invalid(format!("{}: {e}", path.display())))?;
@@ -262,53 +256,6 @@ pub(crate) fn read_manifest(path: &Path) -> Result<HashSet<String>, ProcessError
         return Err(ProcessError::Invalid("Manifest must be a JSON array of file paths".into()));
     };
     Ok(items.into_iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
-}
-
-/// The per-batch prompt: the custom template plus `promptAppend`, or the
-/// assembly from core, tech highlights and slug notes.
-pub(crate) struct Prompts {
-    custom: Option<String>,
-    pub(crate) priority_paths: Vec<String>,
-    detected_tags: Vec<String>,
-    project_info: String,
-    prompt_append: Option<String>,
-    /// Set once the run's records are loaded.
-    l2_chains: Vec<String>,
-}
-
-impl Prompts {
-    /// The prompt for `batch`. When it carries the L2 highlight, `config`
-    /// (the pass's `modelConfig`) records the chains as `l2Chains`.
-    pub(crate) fn build(&self, batch: &[FileRecord], config: &mut Map<String, Value>) -> String {
-        if let Some(t) = &self.custom {
-            return match &self.prompt_append {
-                Some(a) if !a.is_empty() => format!("{t}\n{a}"),
-                _ => t.clone(),
-            };
-        }
-        let slugs = batch_slugs(batch);
-        let paths: Vec<&str> = batch.iter().map(|r| r.file_path.as_str()).collect();
-        let langs = languages_for_batch(&paths);
-        let a = assemble_prompt(&AssembleParams {
-            detected_tags: &self.detected_tags,
-            batch_slugs: &slugs,
-            batch_languages: Some(&langs),
-            project_info: Some(&self.project_info),
-            prompt_append: self.prompt_append.as_deref(),
-            l2_chains: &self.l2_chains,
-        });
-        if a.meta.included_tags.contains(&L2_HIGHLIGHT.tag) {
-            let names = self.l2_chains.iter().map(|c| Value::String(c.clone())).collect();
-            config.insert("l2Chains".into(), Value::Array(names));
-        }
-        a.prompt
-    }
-
-    /// INFO.md goes to the investigator only with a custom template; the
-    /// assembled prompt already carries it.
-    pub(crate) fn info_for_agent(&self) -> &str {
-        if self.custom.is_some() { &self.project_info } else { "" }
-    }
 }
 
 /// Runs `process`. Errors before the batch phase mark the run `error`.
@@ -349,6 +296,7 @@ pub async fn process(p: ProcessParams) -> Result<ProcessOutcome, ProcessError> {
         project_info,
         prompt_append: local.prompt_append.or_else(|| p.prompt_append.clone()),
         l2_chains: Vec::new(),
+        threat_profiles: Vec::new(),
     };
     let agent_type = p.investigator.agent_type().to_owned();
     let mut config = p.config.clone();
@@ -415,10 +363,7 @@ async fn run_body(
 ) -> Result<ProcessOutcome, ProcessError> {
     let agent_type = p.investigator.agent_type().to_owned();
     let all = store.load_all_file_records(&p.project_id)?;
-    prompts.l2_chains = match &p.l2_chains {
-        Some(chains) => chains.clone(),
-        None => detect_chains(root, &all).await,
-    };
+    let sol_files = prompts::sol_files(&all);
     let claimable = |r: &FileRecord, id: &str| store.is_claimable(r, id);
     let (selected, missing) = select_work(
         all,
@@ -473,6 +418,8 @@ async fn run_body(
         return done_empty("Nothing to claim — another run owned every candidate file.");
     }
 
+    let has_sol = !prompts::sol_files(&claimed).is_empty();
+    warnings.extend(prompts.load_stack(p, root, sol_files, has_sol).await);
     let batches = batch_candidates(claimed, p.batch_size.unwrap_or(DEFAULT_BATCH_SIZE));
     let concurrency = p.concurrency.unwrap_or_else(default_concurrency).max(1);
     let mut outcome =

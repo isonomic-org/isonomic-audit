@@ -78,7 +78,7 @@ pub fn chains_for_key(key: &str) -> Vec<&'static str> {
 }
 
 /// A key's lower-case words, split as [`chains_for_key`] says.
-fn words(key: &str) -> Vec<String> {
+pub(crate) fn words(key: &str) -> Vec<String> {
     let chars: Vec<char> = key.chars().collect();
     let mut out = vec![String::new()];
     for (i, &c) in chars.iter().enumerate() {

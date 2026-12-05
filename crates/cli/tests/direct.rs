@@ -264,3 +264,18 @@ async fn sol_chains_reach_a_direct_run() {
     let first = server.requests().first().map(|r| r.to_string()).unwrap_or_else(|| s.clone());
     assert!(first.contains("### Solidity") && first.contains("### L2 deployment"), "{first}");
 }
+
+/// `[sol] profiles` reaches a direct-mode run's prompt too.
+#[tokio::test(flavor = "multi_thread")]
+async fn sol_profiles_reach_a_direct_run() {
+    let server = FakeServer::start(vec![clean("src/Sale.sol"), no_refusal()]).await;
+    let (_d, repo) = repo(&server.base_url);
+    fs::write(repo.join("src/Sale.sol"), "contract Sale {}\n").unwrap();
+    let cfg = repo.join(".isonomic-audit/audit.toml");
+    let text = fs::read_to_string(&cfg).unwrap();
+    fs::write(&cfg, format!("{text}\n[sol]\nprofiles = [\"governance\"]\n")).unwrap();
+    let (code, s) = cli(&repo, &["process", "--files", "src/Sale.sol", "--lenses", "none"]).await;
+    assert_eq!(code, 0, "{s}");
+    let first = server.requests().first().map(|r| r.to_string()).unwrap_or_else(|| s.clone());
+    assert!(first.contains("### Protocol threat profile: Governance"), "{first}");
+}

@@ -84,6 +84,7 @@ fn prompt_samples_match_r1() {
             project_info: s.project_info.as_deref(),
             prompt_append: s.prompt_append.as_deref(),
             l2_chains: &[],
+            threat_profiles: &[],
         });
         let ours = build_investigate_prompt(&assembled.prompt, "", &b);
         let mut want = fs::read_to_string(dir.join(format!("{}.md", s.name))).unwrap();
@@ -153,6 +154,7 @@ fn info_and_append_come_last() {
         project_info: Some("## Internal stuff\n\nPay attention to the auth shim."),
         prompt_append: Some("Custom: also flag any logger that swallows errors."),
         l2_chains: &[],
+        threat_profiles: &[],
     });
     let p = &a.prompt;
     assert!(p.find("## Internal stuff").unwrap() > p.find("### Next.js").unwrap());

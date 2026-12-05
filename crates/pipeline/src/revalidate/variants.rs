@@ -208,6 +208,7 @@ pub(super) async fn hunt(run: &Run<'_>) -> BTreeMap<String, Vec<String>> {
             project_info: None,
             prompt_append: None,
             l2_chains: &[],
+            threat_profiles: &[],
         })
         .prompt;
         let prompt = variant_prompt(&base, &cause.path, &cause.finding);

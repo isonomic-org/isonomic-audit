@@ -1,0 +1,113 @@
+{
+  "profiles": [
+    {
+      "name": "lending",
+      "title": "Lending / Borrowing",
+      "signals": [
+        { "words": "borrow", "function": true, "strong": true, "from": "borrow()" },
+        { "words": "repay", "function": true, "strong": true, "from": "repay()" },
+        { "words": "liquidate", "function": true, "strong": true, "from": "liquidate()" },
+        { "words": "liquidation bonus", "strong": true, "from": "liquidationBonus" },
+        { "words": "health factor", "strong": true, "from": "healthFactor" },
+        { "words": "collateral factor", "strong": true, "from": "collateralFactor" },
+        { "words": "ltv", "strong": true, "from": "LTV" },
+        { "words": "debt token", "strong": true, "from": "debtToken" },
+        { "words": "interest rate", "from": "interestRate" },
+        { "words": "total borrows", "strong": true }
+      ]
+    },
+    {
+      "name": "dex",
+      "title": "DEX / AMM",
+      "signals": [
+        { "words": "swap", "function": true, "strong": true, "from": "swap()" },
+        { "words": "add liquidity", "function": true, "strong": true, "from": "addLiquidity()" },
+        { "words": "remove liquidity", "function": true, "strong": true, "from": "removeLiquidity()" },
+        { "words": "sqrt price x96", "strong": true, "from": "sqrtPriceX96" },
+        { "words": "tick", "from": "tick" },
+        { "words": "get amount out", "function": true, "strong": true, "from": "getAmountOut()" },
+        { "words": "get reserves", "function": true, "strong": true }
+      ]
+    },
+    {
+      "name": "vault",
+      "title": "Yield Aggregator / Vault",
+      "signals": [
+        { "words": "deposit", "function": true, "from": "deposit" },
+        { "words": "withdraw", "function": true, "from": "withdraw" },
+        { "words": "convert to shares", "strong": true, "from": "convertToShares" },
+        { "words": "convert to assets", "strong": true, "from": "convertToAssets" },
+        { "words": "harvest", "function": true, "strong": true, "from": "harvest()" },
+        { "words": "total assets", "function": true, "strong": true, "from": "totalAssets()" },
+        { "words": "strategy debt", "strong": true, "from": "strategyDebt" },
+        { "words": "erc4626", "strong": true }
+      ]
+    },
+    {
+      "name": "stablecoin",
+      "title": "Stablecoin",
+      "signals": [
+        { "words": "collateral ratio", "strong": true, "from": "collateralRatio" },
+        { "words": "debt ceiling", "strong": true, "from": "debtCeiling" },
+        { "words": "anchor", "from": "anchor" },
+        { "words": "peg", "from": "peg" },
+        { "words": "stability fee", "strong": true },
+        { "words": "psm", "strong": true }
+      ]
+    },
+    {
+      "name": "derivatives",
+      "title": "Derivatives / Perps",
+      "signals": [
+        { "words": "open position", "function": true, "strong": true, "from": "openPosition()" },
+        { "words": "close position", "function": true, "strong": true, "from": "closePosition()" },
+        { "words": "increase size", "function": true, "strong": true, "from": "increaseSize()" },
+        { "words": "decrease size", "function": true, "strong": true, "from": "decreaseSize()" },
+        { "words": "funding rate", "strong": true, "from": "fundingRate" },
+        { "words": "margin", "from": "margin" },
+        { "words": "leverage", "from": "leverage" },
+        { "words": "mark price", "strong": true, "from": "markPrice" },
+        { "words": "index price", "strong": true, "from": "indexPrice" }
+      ]
+    },
+    {
+      "name": "liquid-staking",
+      "title": "Liquid Staking",
+      "signals": [
+        { "words": "stake", "function": true, "from": "stake()" },
+        { "words": "unstake", "function": true, "from": "unstake()" },
+        { "words": "request withdrawal", "function": true, "strong": true, "from": "requestWithdrawal()" },
+        { "words": "withdrawal queue", "strong": true },
+        { "words": "exchange rate" }
+      ]
+    },
+    {
+      "name": "bridge",
+      "title": "Bridge",
+      "signals": [
+        { "words": "lock", "function": true, "from": "lock()" },
+        { "words": "unlock", "function": true, "from": "unlock()" },
+        { "words": "burn", "function": true, "from": "burn()" },
+        { "words": "mint", "function": true, "from": "mint()" },
+        { "words": "bridge", "strong": true },
+        { "words": "relayer", "strong": true },
+        { "words": "cross chain", "strong": true },
+        { "words": "source chain", "strong": true },
+        { "words": "destination chain", "strong": true }
+      ]
+    },
+    {
+      "name": "governance",
+      "title": "Governance",
+      "signals": [
+        { "words": "propose", "function": true, "strong": true, "from": "propose()" },
+        { "words": "vote", "function": true, "strong": true, "from": "vote()" },
+        { "words": "execute", "function": true, "from": "execute()" },
+        { "words": "queue", "function": true, "from": "queue()" },
+        { "words": "proposal threshold", "strong": true, "from": "proposalThreshold" },
+        { "words": "quorum", "strong": true },
+        { "words": "delegate", "function": true }
+      ]
+    }
+  ]
+}

@@ -91,23 +91,7 @@ pub struct FileEntries {
 /// The entry points of one source, sorted by line. `Err` when C1 cannot
 /// parse it.
 pub fn entry_points(text: &str) -> Result<Vec<Entry>, String> {
-    if crate::run::too_deep(text.as_bytes()) {
-        return Err("nesting too deep".to_owned());
-    }
-    let sess = Session::builder().with_silent_emitter(None).build();
-    sess.enter_sequential(|| {
-        let arena = ast::Arena::new();
-        let mut parser =
-            Parser::from_source_code(&sess, &arena, FileName::Custom("source".into()), text)
-                .map_err(|_| "cannot be parsed".to_owned())?;
-        let unit = parser.parse_file().map_err(|e| {
-            e.emit();
-            "cannot be parsed".to_owned()
-        })?;
-        // An error C1 recovered from still leaves items out of the tree.
-        if sess.dcx.has_errors().is_err() {
-            return Err("cannot be parsed".to_owned());
-        }
+    parsed(text, |sess, unit| {
         let newlines: Vec<usize> = text.match_indices('\n').map(|(i, _)| i).collect();
         let mut out = Vec::new();
         for item in unit.items.iter() {
@@ -121,13 +105,40 @@ pub fn entry_points(text: &str) -> Result<Vec<Entry>, String> {
             let container = c.name.as_str();
             for member in c.body.iter() {
                 let ItemKind::Function(f) = &member.kind else { continue };
-                if let Some(e) = entry(&sess, text, &newlines, f, tag, container) {
+                if let Some(e) = entry(sess, text, &newlines, f, tag, container) {
                     out.push(e);
                 }
             }
         }
         out.sort();
-        Ok(out)
+        out
+    })
+}
+
+/// `f` of C1's syntax tree of `text`. `Err` for a source nested too deep
+/// or with any parse error, even one C1 recovers from, since that still
+/// leaves items out of the tree.
+pub(crate) fn parsed<T>(
+    text: &str,
+    f: impl FnOnce(&Session, &ast::SourceUnit<'_>) -> T,
+) -> Result<T, String> {
+    if crate::run::too_deep(text.as_bytes()) {
+        return Err("nesting too deep".to_owned());
+    }
+    let sess = Session::builder().with_silent_emitter(None).build();
+    sess.enter_sequential(|| {
+        let arena = ast::Arena::new();
+        let mut parser =
+            Parser::from_source_code(&sess, &arena, FileName::Custom("source".into()), text)
+                .map_err(|_| "cannot be parsed".to_owned())?;
+        let unit = parser.parse_file().map_err(|e| {
+            e.emit();
+            "cannot be parsed".to_owned()
+        })?;
+        if sess.dcx.has_errors().is_err() {
+            return Err("cannot be parsed".to_owned());
+        }
+        Ok(f(&sess, &unit))
     })
 }
 
@@ -281,6 +292,14 @@ pub fn render(files: &[FileEntries], unread: &[String]) -> String {
 /// Serves one request on standard input: the sources as JSON in, their
 /// entry points as JSON out.
 pub fn serve() -> i32 {
+    serve_with(|sources: Vec<Source>| list(&sources))
+}
+
+/// Serves one request of a worker: `f` of the JSON on standard input, as
+/// JSON on standard output, under the lint workers' memory limit.
+pub(crate) fn serve_with<I: serde::de::DeserializeOwned, O: Serialize>(
+    f: impl FnOnce(I) -> O,
+) -> i32 {
     let limit = isolate::watch(isolate::Watch {
         orphaned: ORPHANED,
         time_limit: None,
@@ -291,14 +310,14 @@ pub fn serve() -> i32 {
         return OVER_MEMORY;
     }
     let mut text = String::new();
-    let Some(sources) = std::io::stdin()
+    let Some(input) = std::io::stdin()
         .read_to_string(&mut text)
         .ok()
-        .and_then(|_| serde_json::from_str::<Vec<Source>>(&text).ok())
+        .and_then(|_| serde_json::from_str::<I>(&text).ok())
     else {
         return 2;
     };
-    let Ok(json) = serde_json::to_vec(&list(&sources)) else { return 2 };
+    let Ok(json) = serde_json::to_vec(&f(input)) else { return 2 };
     let mut out = std::io::stdout().lock();
     if out.write_all(&json).and_then(|()| out.flush()).is_err() {
         return 2;
@@ -309,15 +328,27 @@ pub fn serve() -> i32 {
 /// The sources' entry points, parsed in a process of `executable` when one
 /// is given and in this process otherwise.
 pub fn request(executable: Option<&Path>, sources: &[Source]) -> Result<Vec<FileEntries>, String> {
+    request_with(executable, ARGUMENT, sources, list)
+}
+
+/// One worker request: `local` of the sources in this process without an
+/// executable, else the answer of a process of `executable` started with
+/// `argument`, within [`TIME_LIMIT`] and [`MAX_OUTPUT_BYTES`].
+pub(crate) fn request_with<O: serde::de::DeserializeOwned>(
+    executable: Option<&Path>,
+    argument: &str,
+    sources: &[Source],
+    local: impl FnOnce(&[Source]) -> O,
+) -> Result<O, String> {
     let bytes: usize = sources.iter().map(|s| s.text.len()).sum();
     if bytes > MAX_SOURCE_BYTES {
         return Err(format!(
             "the files are {bytes} bytes; one call parses at most {MAX_SOURCE_BYTES}; narrow the path"
         ));
     }
-    let Some(exe) = executable else { return Ok(list(sources)) };
+    let Some(exe) = executable else { return Ok(local(sources)) };
     let body = serde_json::to_vec(sources).map_err(|e| e.to_string())?;
-    let outcome = isolate::run(exe, ARGUMENT, body, TIME_LIMIT, MAX_OUTPUT_BYTES)
+    let outcome = isolate::run(exe, argument, body, TIME_LIMIT, MAX_OUTPUT_BYTES)
         .ok_or("the parser could not be started")?;
     match outcome.status {
         Some(0) => {}

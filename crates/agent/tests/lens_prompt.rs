@@ -59,6 +59,7 @@ fn render(lens: &Lens) -> String {
         project_info: Some("Sample project."),
         prompt_append: None,
         l2_chains: &[],
+        threat_profiles: &[],
     })
     .prompt;
     let template = lens_prompt(&base, lens);

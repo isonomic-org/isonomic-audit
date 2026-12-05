@@ -232,6 +232,9 @@ pub fn run(o: Options) -> Result<i32> {
     p.lenses = lenses;
     p.spec_docs = decl.as_ref().and_then(|d| d.spec_docs.clone()).unwrap_or_default();
     p.l2_chains = ws.config.as_ref().and_then(|c| c.config.sol.chains.clone());
+    p.threat_profiles = ws.config.as_ref().and_then(|c| c.config.sol.profiles.clone());
+    // Detecting the threat profiles parses Solidity in a process of its own.
+    p.sol_worker = std::env::current_exe().ok();
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     p.on_progress = Some(Arc::new(log_progress));
 

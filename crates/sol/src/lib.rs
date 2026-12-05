@@ -8,6 +8,7 @@
 
 pub mod analyzer;
 pub mod chains;
+pub mod declared;
 pub mod entry_points;
 pub mod host;
 // Copied source keeps its own formatting (xtask/c2/vendor.py).

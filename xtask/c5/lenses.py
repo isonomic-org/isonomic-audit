@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Anud Inc.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Ports C5's twelve attack lenses into crates/agent/prompts/lenses.
+"""Ports C5's twelve attack lenses and its threat profiles.
 
     python3 xtask/c5/lenses.py <C5 checkout>            rewrite the lenses
     python3 xtask/c5/lenses.py <C5 checkout> --check    compare with the tree
@@ -26,9 +26,22 @@ each, then C7's slug list (`sol-slugs.md`, written by `xtask/c7/slugs.py`).
 The pin is checked by the SHA-256 of every file read, and C5's lens
 directory is found in the checkout as the one directory that holds all
 twelve files at those hashes.
+
+Also written: C5's protocol threat profiles (the threat reference of its
+pre-audit report skill, found by its hash among C5's files), one file
+per protocol type under crates/agent/prompts/profiles, each the
+profile's text from below its heading to the rule or heading that ends
+it, with the lines in `NAMES["threats"]` replaced. The heading and C5's
+notes on writing its report are not copied: the prompt gives its own
+heading, and findings are not that report. The types' names and
+detection signals are ours, in crates/core/data/threat-profiles.json;
+this checks that its titles are C5's headings in C5's order, and that
+every name in C5's detection table is ported by one signal (`from`) or
+skipped with a reason (`SKIPPED_SIGNALS`).
 """
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -38,6 +51,21 @@ DEST = REPO / "crates" / "agent" / "prompts" / "lenses"
 SHARED = "sol-shared-rules.md"
 # C7's slug list (`xtask/c7/slugs.py`), appended after the shared rules.
 SLUGS = "sol-slugs.md"
+
+PROFILE_DEST = REPO / "crates" / "agent" / "prompts" / "profiles"
+PROFILE_TABLE = REPO / "crates" / "core" / "data" / "threat-profiles.json"
+THREATS = "5ab7fe866b250296074184f0eda7952aef1fcb787f480c3e29fc8334d80b31cd"
+# (our name, C5's detection-table label), in C5's order.
+PROFILES = [
+    ("lending", "Lending/Borrowing"), ("dex", "DEX/AMM"), ("vault", "Yield Aggregator"),
+    ("stablecoin", "Stablecoin"), ("derivatives", "Derivatives/Perps"),
+    ("liquid-staking", "Liquid Staking"), ("bridge", "Bridge"), ("governance", "Governance"),
+]
+# Names in C5's detection table no signal ports.
+SKIPPED_SIGNALS = {
+    ("dex", "x * y = k"): "arithmetic, not a declared name",
+    ("stablecoin", "target"): "names call targets and much else besides a price",
+}
 
 # (C5 file stem, lens name, title, SHA-256 at the pin), in the spec's order.
 LENSES = [
@@ -110,6 +138,26 @@ NAMES = {
          "using its own slot 0 (a position manager, a facet, a wrapper), it reads the "
          "helper's storage instead — getter returns zero-init values."),
     ],
+    "threats": [
+        ("ce8d484a4e19a11b86ea0e215092bc89922f6d0bf79546cce0bf94c37ead7829",
+         "3. **Reentrancy through external protocol callbacks** — Vault deposits into "
+         "external lending markets or yield vaults, which may trigger callbacks during "
+         "deposit/withdraw. If vault state is inconsistent during the callback window, "
+         "reentrancy can manipulate share prices."),
+        ("2851c7fc29216d8262aa4738a07cd76d83c4aacef86e57eb8d69a4cf1fc44348",
+         "- Algorithmic death spiral: sell pressure → depeg → collateral value drops → "
+         "more liquidations → more sell pressure → repeat (as in the collapse of a large "
+         "algorithmic stablecoin)"),
+        ("2a5d215799c73e532fb7ab7e10a10d2ee145e2dd2b0e967c26b029a8c85bfa4a",
+         "1. **Exchange rate manipulator** — The derivative token's value depends on an "
+         "exchange rate (the staking derivative against ETH). If this rate can be "
+         "manipulated (through rewards reporting, slashing events, or direct donation), "
+         "attackers can buy/sell the derivative at wrong prices against protocols that "
+         "use it as collateral."),
+        ("bd545e0e69682adc60f6a4ebf4b56f8d9fe1215a79ed966eede9160e1a04a026",
+         "- Bribe attacks: pay token holders to delegate or vote for malicious proposals "
+         "(via vote-bribe marketplaces)"),
+    ],
 }
 
 
@@ -172,23 +220,74 @@ def build(checkout):
     return out
 
 
+def threats_file(checkout):
+    for p in sorted(checkout.rglob("*.md")):
+        if ".git" not in p.parts and hashlib.sha256(p.read_bytes()).hexdigest() == THREATS:
+            return p
+    raise SystemExit(f"no threat reference in {checkout} at the pin {PIN}")
+
+
+def signal_rows(text):
+    """C5's detection table: each row's label to the code names in it."""
+    rows = {}
+    for line in text.split("\n"):
+        m = re.match(r"\| \*\*(.+?)\*\* \| (.*) \|$", line)
+        if m:
+            rows[m.group(1)] = re.findall(r"`([^`]+)`", m.group(2))
+    return rows
+
+
+def profiles(checkout):
+    text = rename("threats", threats_file(checkout).read_bytes().decode())
+    table = json.loads(PROFILE_TABLE.read_text())["profiles"]
+    if [p["name"] for p in table] != [n for n, _ in PROFILES]:
+        raise SystemExit(f"{PROFILE_TABLE.name}: not the profiles {[n for n, _ in PROFILES]}")
+    rows, lines, out = signal_rows(text), text.split("\n"), {}
+    for (name, label), entry in zip(PROFILES, table):
+        heads = [i for i, line in enumerate(lines) if line == f"### {entry['title']}"]
+        if len(heads) != 1:
+            raise SystemExit(f"{name}: heading {entry['title']!r} found {len(heads)} times")
+        body = lines[heads[0] + 1:]
+        body = body[:next(i for i, line in enumerate(body)
+                          if line == "---" or line.startswith("#"))]
+        out[f"{name}.md"] = ("\n".join(body).strip("\n") + "\n").encode()
+        spans = rows.get(label)
+        if spans is None:
+            raise SystemExit(f"{name}: no row {label!r} in C5's detection table")
+        ported = [s["from"] for s in entry["signals"] if s.get("from")]
+        for f in ported:
+            if f not in spans or ported.count(f) != 1:
+                raise SystemExit(f"{name}: signal from {f!r}: not once in C5's row")
+        for span in spans:
+            skip = SKIPPED_SIGNALS.get((name, span), "").strip()
+            if (span in ported) == bool(skip):
+                raise SystemExit(f"{name}: {span!r} must be ported or skipped, one of the two")
+    for name, span in SKIPPED_SIGNALS:
+        if span not in rows.get(dict(PROFILES)[name], []):
+            raise SystemExit(f"{name}: skipped {span!r} is not in C5's row")
+    return out
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--check"]
     if len(args) != 1:
         raise SystemExit(__doc__)
-    want = build(Path(args[0]).resolve())
+    checkout = Path(args[0]).resolve()
+    want = {DEST / n: b for n, b in build(checkout).items()}
+    want.update({PROFILE_DEST / n: b for n, b in profiles(checkout).items()})
     if "--check" in sys.argv:
-        stale = [n for n, b in want.items() if not (DEST / n).is_file()
-                 or (DEST / n).read_bytes() != b]
-        stale += [p.name for p in DEST.glob("sol-*.md")
-                  if p.name not in want and p.name not in (SHARED, SLUGS)]
+        stale = [p for p, b in want.items() if not p.is_file() or p.read_bytes() != b]
+        stale += [p for p in DEST.glob("sol-*.md")
+                  if p not in want and p.name not in (SHARED, SLUGS)]
+        stale += [p for p in PROFILE_DEST.glob("*") if p not in want]
         if stale:
-            raise SystemExit("out of date: " + ", ".join(sorted(stale)))
+            raise SystemExit("out of date: "
+                             + ", ".join(sorted(str(p.relative_to(REPO)) for p in stale)))
         print(f"{len(want)} files match")
         return
-    DEST.mkdir(parents=True, exist_ok=True)
-    for name, body in want.items():
-        (DEST / name).write_bytes(body)
+    for path, body in want.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
     print(f"wrote {len(want)} files")
 
 
