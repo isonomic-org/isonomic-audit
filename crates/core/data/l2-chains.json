@@ -1,0 +1,59 @@
+{
+  "chains": [
+    {
+      "name": "ethereum",
+      "keyExamples": ["mainnet", "sepolia"],
+      "l2": false,
+      "family": null,
+      "aliases": ["ethereum", "mainnet", "sepolia", "holesky"],
+      "chainIds": [1, 11155111, 17000]
+    },
+    {
+      "name": "base",
+      "keyExamples": ["baseSepolia", "base_mainnet", "BASE"],
+      "l2": true,
+      "family": "deposit-predeploy",
+      "aliases": ["base"],
+      "chainIds": [8453, 84532]
+    },
+    {
+      "name": "optimism",
+      "keyExamples": ["opMainnet", "OPMainnet", "op_sepolia", "optimismSepolia"],
+      "l2": true,
+      "family": "deposit-predeploy",
+      "aliases": ["optimism", "op-mainnet", "op-sepolia"],
+      "chainIds": [10, 11155420]
+    },
+    {
+      "name": "arbitrum",
+      "keyExamples": ["arbitrumSepolia", "arbitrum_one", "arb1"],
+      "l2": true,
+      "family": "l1-block-number",
+      "aliases": ["arbitrum", "arb", "arb1"],
+      "chainIds": [42161, 42170, 421614]
+    },
+    {
+      "name": "zksync",
+      "keyExamples": ["zkSync", "zkSyncSepolia", "ZKSync", "zksync_era"],
+      "l2": true,
+      "family": "zk-evm",
+      "aliases": ["zksync", "zk-sync"],
+      "chainIds": [324, 300]
+    },
+    {
+      "name": "linea",
+      "keyExamples": ["lineaSepolia"],
+      "l2": true,
+      "family": null,
+      "aliases": ["linea"],
+      "chainIds": [59144, 59141]
+    },
+    {
+      "name": "l2",
+      "l2": true,
+      "family": null,
+      "aliases": [],
+      "chainIds": []
+    }
+  ]
+}

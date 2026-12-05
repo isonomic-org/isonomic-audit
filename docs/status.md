@@ -2,6 +2,35 @@
 
 Newest first.
 
+## 2026-11-29: L2 highlights from C9 and `[sol] chains` (issue #44)
+
+- C9's multichain checklist becomes the L2 tech highlight: eight common
+  bullets (block time and production, sequencer uptime for price reads,
+  per-chain addresses and tokens, modified opcodes and precompiles,
+  `PUSH0`, address aliasing, cross-chain messages, cheap gas) and two or
+  three per chain family C9 tells apart. Ours, written from C9's text by
+  `xtask/c9/highlights.py`, pinned by SHA-256; model-checked only.
+- `[sol] chains` in `audit.toml` selects the notes, checked against the
+  table in `crates/core/data/l2-chains.json` (an unknown name is a config
+  error; `l2` for an unlisted L2). Without it, the chains the project's
+  `foundry.toml` files name (endpoint and explorer key names, camelCase
+  split, at the top and per profile; chain IDs and names; jailed, capped,
+  a parse failure names nothing; at most 256 directories looked up).
+  Only an L1, or nothing: no highlight.
+- The highlight follows the Solidity one in Solidity batches only, inside
+  R1's size cap and fallback; the analyses whose prompt carried it record
+  `l2Chains` in `modelConfig`. `docs/solidity.md`, "L2 highlights".
+- `PROMPT_VERSION` is `r1-895e0bc6.isonomic-8`.
+- Tests: `crates/core/src/chains.rs`, `crates/core/src/config.rs`,
+  `crates/sol/src/chains.rs` (foundry.toml keys, profiles, camelCase,
+  nested projects, libraries, jail, caps),
+  `crates/agent/tests/l2_highlight.rs` (selection, scoping, size cap
+  and fallback, data against the catalogue, snapshots in
+  `tests/fixtures/l2-highlights/`), `crates/pipeline/tests/l2_chains.rs`
+  (config, `foundry.toml`, precedence, none, `l2Chains` only where the
+  notes went, lens passes included), and the CLI from `audit.toml` to
+  the prompt, standard and direct mode.
+
 ## 2026-11-29: Code-maturity readiness report (issue #46)
 
 - `report --maturity` writes `reports/maturity.md` and `maturity.json`

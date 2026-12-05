@@ -281,9 +281,11 @@ impl Shared<'_> {
         let facts = self.batch_facts(batch).await;
         let plan = self.lens_plan(batch, &facts);
         let open: HashSet<String> = plan.iter().flat_map(|(_, f)| f.iter().cloned()).collect();
-        let out = self.call(batch, self.prompts.build(batch), self.config.clone(), i).await?;
+        let mut config = self.config.clone();
+        let prompt = self.prompts.build(batch, &mut config);
+        let out = self.call(batch, prompt, config.clone(), i).await?;
         let all: HashSet<String> = batch.iter().map(|r| r.file_path.clone()).collect();
-        let written = self.merge(batch, &out, &self.config, &all, &open)?;
+        let written = self.merge(batch, &out, &config, &all, &open)?;
         lock(&self.t).analyses += written;
         self.release_missing(batch, &out, &all)?;
         let mut reported: usize = out.results.iter().map(|r| r.findings.len()).sum();
@@ -322,7 +324,7 @@ impl Shared<'_> {
                 spec_docs: &self.spec_docs,
                 blast_radius: blast.as_deref(),
             };
-            let prompt = lens_prompt_with(&self.prompts.build(&sub), lens, &attached);
+            let prompt = lens_prompt_with(&self.prompts.build(&sub, &mut config), lens, &attached);
             let out = self.call(&sub, prompt, config.clone(), i).await?;
             let wanted: HashSet<String> = sub.iter().map(|r| r.file_path.clone()).collect();
             let written = self.merge(batch, &out, &config, &wanted, &open)?;

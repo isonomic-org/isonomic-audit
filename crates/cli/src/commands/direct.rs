@@ -126,6 +126,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
     p.lenses = lenses;
     p.spec_docs = decl.as_ref().and_then(|d| d.spec_docs.clone()).unwrap_or_default();
+    p.l2_chains = ws.config.as_ref().and_then(|c| c.config.sol.chains.clone());
     p.diff_base = sources.diff_base();
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.

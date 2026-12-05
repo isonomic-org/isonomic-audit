@@ -86,6 +86,71 @@ The workflow checks out submodules, because a project that keeps its
 libraries in `lib/` as submodules has no resolvable imports without them
 and would get the syntax-level lints only. They are read, never built.
 
+## L2 highlights
+
+C9's multichain checklist (`THIRD_PARTY_NOTICES.md`) is a tech highlight
+for projects that deploy to an L2: block time and production, the
+sequencer uptime feed for price reads, per-chain addresses and tokens,
+modified opcodes and precompiles, `PUSH0`, address aliasing, cross-chain
+messages and cheap gas, then the notes of the chain families C9 tells
+apart. There is no deterministic analyzer for these pitfalls; the model
+checks them.
+
+```toml
+# .isonomic-audit/audit.toml
+[sol]
+chains = ["<name>", ...]   # names from crates/core/data/l2-chains.json
+```
+
+- Which chains: `[sol] chains` when it is set, even to `[]`. Otherwise
+  the chains the project's `foundry.toml` files name: the scan root's
+  and that of each project a contract of the run belongs to (never one
+  under a library directory), at most 32, each read through the root
+  jail and capped at 1 MiB; a file that cannot be read or parsed names
+  nothing. At most 256 directories of Solidity files are looked up for
+  their project, in path order. Read from each file:
+  - the key names of `[rpc_endpoints]` and `[etherscan]`, at the top and
+    in each `[profile.*]`;
+  - `chain` in each `[etherscan]` entry, and `chain_id` and `chain` in
+    each `[profile.*]` (a chain ID or a name).
+
+  Values such as endpoint URLs are never followed.
+- Key matching: a key is split into lower-case words at every character
+  that is not a letter or digit and at camelCase boundaries
+  (`<alias>_testnet`, `<alias>-one` and `<alias>Testnet` all give the
+  alias as a word). A chain matches when one of its aliases appears as a
+  word, or, for a two-word alias, as two words in a row. Any alias word
+  counts, whatever the rest of the key says: a key that uses one of the
+  single-word aliases for another reason names that chain too. To keep
+  that narrow, no alias is a bare two-letter abbreviation that keys use
+  for other things; such a chain's short form is listed only with a
+  network word after it (`<short>_mainnet`). When an L2 matches, an L1
+  whose alias also matched (its test network's name) is dropped.
+  Keys split before the last capital of an upper-case run too
+  (`ABCDef` is `abc`, `def`). The table lists example keys per chain
+  (`keyExamples`), and a test checks that each names its chain alone.
+- An unknown name in `[sol] chains` is a config error that lists the
+  known ones, so a typo does not drop the notes silently. An L2 the
+  table does not list is written `l2` in `[sol] chains` and gets the
+  common notes only; `foundry.toml` detection does not find it. At most
+  16 names.
+- No L2 among the chains (only the L1, or none): no L2 highlight.
+- The highlight is the common bullets, then those of each family the
+  chains select, each family's after a neutral label. It goes right after
+  the Solidity highlight and only with it: in a batch with Solidity files,
+  for a project tagged `solidity`. Inside R1's 6,000-unit section budget,
+  falling back to R1's one-line list of titles past it; on its own it is
+  at most 3,600 units, so a Solidity batch never falls back because of it.
+- Each analysis whose prompt carried the L2 highlight records the
+  chains in its `modelConfig` as `l2Chains`; the others do not. The
+  variant pass after revalidation does not get the highlight.
+- Data: the chain table with aliases, chain IDs and families in
+  `crates/core/data/l2-chains.json`, the only place chain names are
+  kept; the bullets in `crates/agent/prompts/highlights/c9.json`, written
+  by `python3 -I xtask/c9/highlights.py <C9 checkout>` (`--check`
+  compares) from `xtask/c9/catalogue.json`, pinned by the SHA-256 of
+  each C9 file and checklist section.
+
 ## What the scanned repository controls
 
 The analyzer reads only regular files under the scanned directory, up to

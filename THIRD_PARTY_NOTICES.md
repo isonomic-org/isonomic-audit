@@ -4,7 +4,9 @@ This file is the only place in this repository that names an outside
 project. Everywhere else each project below is called by its ID. The one
 exceptions are source copied unchanged from C2 (`crates/sol`, listed under
 C2 below) and test cases copied unchanged from C8 (`crates/rs/testdata`,
-listed under C8 below), which keep the names their own text uses.
+listed under C8 below), which keep the names their own text uses, and the
+chain names `[sol] chains` accepts, which are config values kept in
+`crates/core/data/l2-chains.json` (listed under C9 below).
 
 ## R1
 
@@ -277,3 +279,29 @@ manifest where that is what the detector reads, under a two-line header
 naming its origin. These files stay under C8's licence (MIT) and are
 distributed here as part of a work under GPL-3.0-or-later (`LICENSE`), as
 that licence permits.
+
+## C9
+
+- Project: multichain-auditor, https://github.com/juancito-dev/multichain-auditor
+- Commit used: `29735d9e516d56406b20a4658d497a9fc761d8b3` (4 Feb 2026)
+- Licence: MIT; the full text is in
+  [`licenses/C9-MIT.txt`](licenses/C9-MIT.txt). Copyright (c) 2023
+  juancito.
+
+Its checklist for auditing contracts across chains and L2s is the L2
+tech highlight, written by `xtask/c9/highlights.py` into
+`crates/agent/prompts/highlights/c9.json`: the bullets are ours, written
+from its text in R1's highlight style, and contain none of it; each
+names, by SHA-256, the checklist sections it comes from. It is
+distributed as part of a work under GPL-3.0-or-later (`LICENSE`), as the
+MIT licence permits.
+
+The chain names in `crates/core/data/l2-chains.json` are the values
+`[sol] chains` accepts and the words a `foundry.toml` key is matched
+against. They name these networks, whose own documentation the
+checklist points to: `ethereum` (Ethereum, an L1: no L2 notes), `base`
+(Base) and `optimism` (OP Mainnet), both built on the OP Stack (family
+`deposit-predeploy`), `arbitrum` (Arbitrum One and Nova, family
+`l1-block-number`), `zksync` (ZKsync Era, family `zk-evm`), `linea`
+(Linea, common notes only). `l2` names no network: any other L2. The
+chain IDs listed there are the networks' public identifiers.

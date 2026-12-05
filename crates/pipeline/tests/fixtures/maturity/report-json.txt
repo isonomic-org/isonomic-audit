@@ -2,7 +2,7 @@
   "projectId": "test-proj",
   "generatedAt": "2026-11-29T00:00:00.000Z",
   "criteria": "C6 code maturity, nine categories, Missing (0) to Strong (4)",
-  "promptVersion": "r1-895e0bc6.isonomic-7",
+  "promptVersion": "r1-895e0bc6.isonomic-8",
   "summary": "Ready for an audit once the gaps are written down.",
   "overall": {
     "score": 1.9,

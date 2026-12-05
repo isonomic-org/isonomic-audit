@@ -123,8 +123,10 @@ Wrapper differences (`crates/agent/prompts/wrapper-differences.json`):
 |---|---|---|
 | using the Read tool | using the read_file tool | The agent's file reader is `read_file` |
 
-Ours only: `highlights/isonomic.json` (Rust, GPUI, Solidity). None of R1's
-scenarios carries those tags, so the samples are unaffected.
+Ours only: `highlights/isonomic.json` (Rust, GPUI, Solidity) and
+`highlights/c9.json` (the L2 highlight, which needs configured chains).
+None of R1's scenarios carries those tags or chains, so the samples are
+unaffected.
 
 ## Answer parsing (Milestone 2)
 

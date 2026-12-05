@@ -58,6 +58,7 @@ fn render(lens: &Lens) -> String {
         batch_languages: Some(&langs),
         project_info: Some("Sample project."),
         prompt_append: None,
+        l2_chains: &[],
     })
     .prompt;
     let template = lens_prompt(&base, lens);

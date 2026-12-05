@@ -4,16 +4,18 @@
 //! The prompt data files under `crates/agent/prompts/`. The `r1-*` files
 //! are extracted from R1 at the pin by `cargo xtask prompts`; the rest are
 //! ours (docs/parity.md, "Prompts"), `slug-notes/c7.json` written from C7
-//! by `xtask/c7/slugs.py`.
+//! by `xtask/c7/slugs.py` and `highlights/c9.json` from C9 by
+//! `xtask/c9/highlights.py`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
+use isonomic_audit_core::chains::l2_families;
 use serde::Deserialize;
 
 /// Recorded in each analysis entry's model config. Bump it whenever a file
 /// under `prompts/` changes.
-pub const PROMPT_VERSION: &str = "r1-895e0bc6.isonomic-7";
+pub const PROMPT_VERSION: &str = "r1-895e0bc6.isonomic-8";
 
 /// R1's core prompt, exact.
 pub const CORE_PROMPT: &str = include_str!("../../prompts/core.md");
@@ -71,6 +73,43 @@ pub static TECH_HIGHLIGHTS: LazyLock<Vec<TechHighlight>> = LazyLock::new(|| {
         .flat_map(|f| serde_json::from_str::<Vec<TechHighlight>>(f).expect("highlight data"))
         .collect()
 });
+
+/// Ours: C9's L2 notes, common and per chain family, which join the
+/// Solidity highlight when the project deploys to an L2.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct L2Highlight {
+    pub tag: String,
+    pub title: String,
+    pub languages: Vec<String>,
+    pub common: Vec<String>,
+    /// Family to its bullets, by family.
+    pub families: BTreeMap<String, Vec<String>>,
+}
+
+pub static L2_HIGHLIGHT: LazyLock<L2Highlight> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../prompts/highlights/c9.json")).expect("L2 data")
+});
+
+/// The L2 highlight for these `[sol] chains` names, as one tech
+/// highlight: the common bullets, then each selected family's, in family
+/// order. `None` when no name is an L2.
+pub fn l2_highlight<S: AsRef<str>>(chains: &[S]) -> Option<TechHighlight> {
+    let families = l2_families(chains)?;
+    let h = &*L2_HIGHLIGHT;
+    let mut bullets = h.common.clone();
+    for (family, more) in &h.families {
+        if families.contains(family) {
+            bullets.extend(more.iter().cloned());
+        }
+    }
+    Some(TechHighlight {
+        tag: h.tag.clone(),
+        title: h.title.clone(),
+        languages: h.languages.clone(),
+        bullets,
+    })
+}
 
 static BY_TAG: LazyLock<HashMap<&'static str, &'static TechHighlight>> =
     LazyLock::new(|| TECH_HIGHLIGHTS.iter().map(|h| (h.tag.as_str(), h)).collect());
