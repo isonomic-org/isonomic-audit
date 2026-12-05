@@ -2,6 +2,25 @@
 
 Newest first.
 
+## 2026-12-05: Advisory snapshot at each release (issue #45)
+
+- The owner's decision of 2026-12-05: each release takes a pinned
+  snapshot of the crate advisory database and the open data for npm
+  (A1 and A2 in `THIRD_PARTY_NOTICES.md`), and a scan reads only that.
+- `xtask/advisories/snapshot.py` writes `advisory-snapshot/`: the
+  advisories, and `manifest.json` with the crate database's commit and
+  date, each archive's SHA-256 and date, the files left out and every
+  file's SHA-256. The release workflow takes it in a Linux job, builds
+  the binary pinned to the manifest's SHA-256, and ships the snapshot in
+  the archive and on its own.
+- `crates/supply/src/snapshot.rs` checks it before a scan (pin, format,
+  every file's hash, nothing unlisted, no links) and reads the checked
+  bytes; the supply and Rust analyzers then read it and not the
+  operator's directories. A missing or tampered snapshot stops the scan.
+- Tests: `crates/supply/tests/snapshot.rs` and `crates/cli/tests/supply.rs`.
+- Not done: no release has taken one yet; the open data for the crate
+  registry is not taken.
+
 ## 2026-11-29: C5's threat profiles (issue #38)
 
 - C5's eight protocol threat profiles (lending, DEX/AMM, vault,
@@ -318,26 +337,5 @@ Newest first.
   committed report, for state-variable-init-order.
 - pre-declared-local-variable-usage skips the parameter names of a
   function type inside an array or mapping type too.
-
-## 2026-11-29: Track B2, first ports
-
-- `crates/sol/src/c3/`: eight of C3's detectors on C2's framework
-  (shadowing, declarations and constructors), wired in by patches in
-  `xtask/c2/vendor.py`, so the copy of C2 is unchanged apart from them.
-- `xtask/c3/vendor.py` copies C3's test contracts and the instances C3
-  reports in them; `tests/c3_parity.rs` checks every port against them.
-  All eight match.
-- `state-variable-init-order` moves to the next port PR.
-
-## 2026-11-29: Track B2 started (C3 gap list)
-
-- `docs/sol-c3-gap.md`: C3's 88 detectors at its pin against C2's 94
-  lints. 46 are covered by a C2 lint, 11 only in part and 31 not at all;
-  the 42 are ported in five PRs by theme, each with the instances C3
-  reports on its own test contracts.
-- Severity for the ports on C2's scale: high only for a bug that still
-  compiles on current compilers, so the scan-job gate stays on live bugs.
-- Working rules for commits, review, merges, `needs-master`, CI runners and
-  scanning other repositories added to `CONTRIBUTING.md`.
 
 Earlier entries are in `docs/status-earlier.md`.

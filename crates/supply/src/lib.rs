@@ -13,3 +13,4 @@ mod collect;
 pub mod database;
 pub mod libraries;
 pub mod lockfile;
+pub mod snapshot;

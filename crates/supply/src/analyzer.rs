@@ -16,6 +16,7 @@ use isonomic_audit_core::registry::{MatcherGate, NoiseTier, ProjectAnalyzer};
 use crate::advisory::Database;
 use crate::collect::{Run, candidates};
 use crate::database::{crate_db, open_db, shipped};
+use crate::snapshot::Snapshot;
 
 /// The prefix of every slug the analyzer produces.
 pub const PREFIX: &str = "supply-";
@@ -106,6 +107,9 @@ pub struct SupplyAnalyzer {
     crate_db: Source,
     open_db: Source,
     shipped: Database,
+    /// The release's advisory snapshot, read in place of the operator's
+    /// directories, and the line that names it in the notes.
+    snapshot: Option<(Database, String)>,
     notes: Mutex<Vec<String>>,
 }
 
@@ -116,6 +120,7 @@ impl Default for SupplyAnalyzer {
             crate_db: Source::Unset,
             open_db: Source::Unset,
             shipped: shipped(),
+            snapshot: None,
             notes: Mutex::new(Vec::new()),
         }
     }
@@ -147,8 +152,19 @@ impl SupplyAnalyzer {
         self
     }
 
+    /// Reads this checked snapshot, and not the directories
+    /// [`CRATE_DB_ENV`] and [`OPEN_DB_ENV`] name.
+    pub fn with_snapshot(mut self, snapshot: &Snapshot) -> SupplyAnalyzer {
+        self.snapshot = Some((snapshot.database.clone(), snapshot.describe()));
+        self
+    }
+
     pub(crate) fn database(&self) -> Database {
         let mut db = self.shipped.clone();
+        if let Some((snapshot, _)) = &self.snapshot {
+            db.extend(snapshot.clone());
+            return db;
+        }
         if let Some(dir) = self.open_db.dir() {
             db.extend(open_db(dir));
         }
@@ -224,7 +240,14 @@ impl ProjectAnalyzer for SupplyAnalyzer {
                 run.unread_ranges
             ));
         }
+        let snapshot = self.snapshot.as_ref().map(|(_, line)| line);
+        if let Some(line) = snapshot
+            && (run.crates_locked || run.npm_locked)
+        {
+            notes.push(format!("packages were checked against the {line}"));
+        }
         if run.crates_locked
+            && snapshot.is_none()
             && let Some(why) = self.crate_db.why_not(CRATE_DB_ENV)
         {
             notes.push(format!(
@@ -232,6 +255,7 @@ impl ProjectAnalyzer for SupplyAnalyzer {
             ));
         }
         if run.npm_locked
+            && snapshot.is_none()
             && let Some(why) = self.open_db.why_not(OPEN_DB_ENV)
         {
             notes.push(format!(

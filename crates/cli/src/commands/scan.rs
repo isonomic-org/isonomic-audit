@@ -57,9 +57,20 @@ pub fn analyzers(ws: &Workspace) -> Result<Vec<Arc<dyn ProjectAnalyzer>>> {
         }),
         None => sol,
     };
-    let rs =
+    let mut rs =
         isonomic_audit_rs::analyzer::RsAnalyzer::new().with_worker(std::env::current_exe().ok());
-    let supply = isonomic_audit_supply::analyzer::SupplyAnalyzer::new();
+    let mut supply = isonomic_audit_supply::analyzer::SupplyAnalyzer::new();
+    // The advisory snapshot, when there is one, is all the advisory data a
+    // scan reads; one that fails its checks stops the scan.
+    let wants_advisories =
+        config.is_none_or(|c| c.matchers.allows("rs") || c.matchers.allows("supply"));
+    if wants_advisories
+        && let Some(snapshot) = isonomic_audit_supply::snapshot::from_env()
+            .map_err(|e| anyhow::anyhow!("advisory snapshot rejected: {e}"))?
+    {
+        rs = rs.with_advisory_db(Some(snapshot.crate_db()));
+        supply = supply.with_snapshot(&snapshot);
+    }
     let all: Vec<Arc<dyn ProjectAnalyzer>> = vec![Arc::new(sol), Arc::new(rs), Arc::new(supply)];
     Ok(all.into_iter().filter(|a| config.is_none_or(|c| c.matchers.allows(a.id()))).collect())
 }

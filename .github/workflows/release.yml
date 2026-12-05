@@ -1,8 +1,11 @@
 name: Release
 
-# A tag v* builds the static binary for Linux x86-64, writes SHA256SUMS,
-# attests the build provenance of the archive, and publishes the release.
-# Linux runners only; on macOS the tool is built from source with cargo.
+# A tag v* takes the advisory snapshot (xtask/advisories/snapshot.py),
+# builds the static binary for Linux x86-64 pinned to that snapshot's
+# manifest, ships the snapshot beside it in the archive and on its own,
+# writes SHA256SUMS, attests the build provenance of the archives, and
+# publishes the release. Linux runners only; on macOS the tool is built
+# from source with cargo, without a snapshot.
 
 on:
   push:
@@ -12,7 +15,34 @@ permissions:
   contents: read
 
 jobs:
+  # The advisory data the release reads, and only that: taken once, here,
+  # so that no scan looks anything up.
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.take.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Take the snapshot
+        id: take
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          sha="$(python3 -I xtask/advisories/snapshot.py --out advisory-snapshot)"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          jq '.sources' advisory-snapshot/manifest.json
+          tar -czf isonomic-audit-advisory-snapshot.tar.gz advisory-snapshot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isonomic-audit-advisory-snapshot
+          path: isonomic-audit-advisory-snapshot.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
   build:
+    needs: snapshot
     strategy:
       fail-fast: true
       matrix:
@@ -35,12 +65,19 @@ jobs:
         run: |
           v="$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "isonomic-audit") | .version')"
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match version $v" >&2; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: isonomic-audit-advisory-snapshot
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
+          ISONOMIC_AUDIT_SNAPSHOT_SHA256: ${{ needs.snapshot.outputs.sha256 }}
         run: |
-          cargo build --release --locked --target "$TARGET" -p isonomic-audit
           mkdir dist
+          tar -C dist -xzf isonomic-audit-advisory-snapshot.tar.gz
+          got="$(sha256sum dist/advisory-snapshot/manifest.json | cut -d' ' -f1)"
+          [ "$got" = "$ISONOMIC_AUDIT_SNAPSHOT_SHA256" ] || { echo "snapshot manifest changed in transit" >&2; exit 1; }
+          cargo build --release --locked --target "$TARGET" -p isonomic-audit
           cp "target/$TARGET/release/isonomic-audit" LICENSE THIRD_PARTY_NOTICES.md dist/
           cp -R licenses dist/
           tar -C dist -czf "isonomic-audit-$TARGET.tar.gz" .

@@ -1855,6 +1855,7 @@ dependencies = [
  "proptest",
  "semver 1.0.28",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "toml",
 ]

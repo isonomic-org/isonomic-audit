@@ -6,7 +6,9 @@ exceptions are source copied unchanged from C2 (`crates/sol`, listed under
 C2 below) and test cases copied unchanged from C8 (`crates/rs/testdata`,
 listed under C8 below), which keep the names their own text uses, and the
 chain names `[sol] chains` accepts, which are config values kept in
-`crates/core/data/l2-chains.json` (listed under C9 below).
+`crates/core/data/l2-chains.json` (listed under C9 below), and the
+addresses the advisory snapshot is taken from, kept in
+`xtask/advisories/sources.json` (listed under A1 and A2 below).
 
 ## R1
 
@@ -309,3 +311,28 @@ checklist points to: `ethereum` (Ethereum, an L1: no L2 notes), `base`
 `l1-block-number`), `zksync` (ZKsync Era, family `zk-evm`), `linea`
 (Linea, common notes only). `l2` names no network: any other L2. The
 chain IDs listed there are the networks' public identifiers.
+
+## A1
+
+- Project: RustSec advisory database, https://github.com/rustsec/advisory-db
+- Commit used: the newest at each release, recorded in the release's
+  `advisory-snapshot/manifest.json` with its date
+- Licence: CC0 1.0 (public domain dedication), as its repository states.
+
+Each release ships the advisories under its `crates` directory unchanged
+in `advisory-snapshot/crate-db/`, taken by `xtask/advisories/snapshot.py`
+(`docs/supply-chain.md`). The test databases in `crates/supply/testdata/`
+are written for the tests in its form and contain none of it.
+
+## A2
+
+- Project: OSV, https://osv.dev, the npm archive of its data
+- Version used: the archive as served at each release, recorded in the
+  release's `advisory-snapshot/manifest.json` with its SHA-256 and date
+- Licence: each record is under the licence of the database it comes
+  from, which the record's ID prefix and `database_specific` name (for
+  the npm archive, chiefly the GitHub Advisory Database, CC-BY 4.0, and
+  the OpenSSF malicious packages, Apache License 2.0).
+
+Each release ships the records unchanged, credits included, in
+`advisory-snapshot/open-db/npm/`, taken by `xtask/advisories/snapshot.py`.

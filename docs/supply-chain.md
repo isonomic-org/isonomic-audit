@@ -69,7 +69,9 @@ one needs the upstream's history, which the scan does not fetch.
 
 ## Advisory data
 
-Three sources, read once per scan when there is something to check:
+A release reads the advisory snapshot it ships, and nothing else (below).
+A build without one, from source, reads three sources, once per scan when
+there is something to check:
 
 - **Shipped**: `crates/supply/advisories.json`, in the open form below,
   built into the binary. It is empty in this version (see below).
@@ -101,6 +103,58 @@ rules, where `>= 1.2.0` does not take a prerelease: `1.3.0-alpha.1` of a
 crate patched in 1.2.0 is reported as affected.
 An advisory ID is reported once for a package, whichever sources hold it.
 
+### The advisory snapshot
+
+Each release takes a snapshot of the crate advisory database and of the
+open data for npm (the crate database covers the crate registry), with
+`xtask/advisories/snapshot.py`, in the release workflow on Linux:
+
+    python3 xtask/advisories/snapshot.py --out advisory-snapshot
+
+It clones the crate database at its newest commit (or `--commit`, or
+takes a checkout given as `--crate-db`) and downloads the open data's
+archive (or takes one given as `--open-zip npm=FILE`), from the addresses
+in `xtask/advisories/sources.json`. It writes:
+
+- `crate-db/crates/<crate>/<id>.md`, the crate database's advisories;
+- `open-db/npm/<id>.json`, the open data's records;
+- `manifest.json`: `format` (1), `created`, `sources` (the crate
+  database's `url`, `commit` and commit `date`; for each archive its
+  `url`, `sha256` and `Last-Modified` `date`), `skipped` (each file left
+  out and why: a name that is not plain, a link, over 1 MiB, or open data
+  that is not JSON) and `files`, every file written with its SHA-256.
+
+It prints the SHA-256 of `manifest.json`. The release binary is built
+with it (`ISONOMIC_AUDIT_SNAPSHOT_SHA256`), the snapshot goes in the
+archive as `advisory-snapshot/` beside the binary, and it is also
+published on its own as `isonomic-audit-advisory-snapshot.tar.gz`, in
+`SHA256SUMS` and attested with the rest.
+
+A scan takes the snapshot from the directory `ISONOMIC_AUDIT_ADVISORY_SNAPSHOT`
+names (the operator's), or else `advisory-snapshot/` beside the
+executable. Before the supply or Rust analyzer runs it checks, in
+`crates/supply/src/snapshot.rs`:
+
+- `manifest.json` is there, a regular file, and, in a release build, has
+  the pinned SHA-256;
+- it is of format 1, names the crate database's commit, and lists files
+  only under `crate-db/crates/` (`.md`) and `open-db/` (`.json`), as
+  plain relative paths with a SHA-256 each;
+- every listed file is there, a regular file of at most 1 MiB, with that
+  SHA-256, and nothing else is in the directory: no unlisted file, link
+  or special file.
+
+Any failure stops the scan with the reason (`advisory snapshot rejected:
+...`); a release build with no snapshot stops the same way. The
+advisories are read from the bytes that were checked, under the rules
+above for each form, together with the shipped file; the directories
+`ISONOMIC_AUDIT_ADVISORY_DB` and `ISONOMIC_AUDIT_SUPPLY_DB` name are not
+read. The notes name the snapshot by its SHA-256, when it was taken and
+the crate database's commit and date. The Rust analyzer's
+`rs-known-vulnerabilities` reads the snapshot's `crate-db/` directory,
+after the checks, in its worker process. A build from source without a
+pin and without a snapshot reads the operator's directories, as above.
+
 In a project with the `rust-chain` tag, the Rust analyzer's
 `rs-known-vulnerabilities` reads the same crate database, so a vulnerable
 crate there is a candidate under both slugs.
@@ -117,9 +171,10 @@ the files that had more.
 
 ## Not yet done
 
-- Shipped advisory data: the file is in place and read, but holds no
-  advisories. Which source a release takes it from, under which licence,
-  and how it is refreshed for each release is still to be decided.
+- `crates/supply/advisories.json` still holds no advisories: a release's
+  data is its snapshot, refreshed at each release, and a snapshot is only
+  as new as the release that took it.
+- The open data for the crate registry: the crate database covers it.
 - `yarn.lock`, `pnpm-lock.yaml` and `bun.lock`.
 - Install-time code in Cargo packages (build scripts and procedural
   macros): a `Cargo.lock` does not record it, and reading it needs the
@@ -136,6 +191,11 @@ order, the shipped file), `lockfiles.rs` (each lockfile form, submodules,
 `foundry.lock`, paths), `analyzer.rs` (a vulnerable and a remediated case
 for each rule, the notes, a symbolic link out of the project, the caps)
 and `no_panic.rs` (property tests on arbitrary text).
-`crates/cli/tests/supply.rs` runs a scan through the command line.
+`snapshot.rs` (a sound snapshot read with its sources; a missing one,
+one other than the pinned one, a changed, removed or added file, a link,
+and a manifest that is not one, all rejected; the analyzer reading the
+snapshot in place of the directories).
+`crates/cli/tests/supply.rs` runs a scan through the command line, with a
+snapshot, and with a missing and a tampered one, which stop it.
 `testdata/` holds small advisory databases in both forms, written for
 these tests.

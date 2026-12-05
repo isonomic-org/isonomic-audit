@@ -16,6 +16,7 @@ fn bin(cwd: &Path) -> Command {
         .env_remove("ISONOMIC_AUDIT_DATA_ROOT")
         .env_remove("ISONOMIC_AUDIT_ADVISORY_DB")
         .env_remove("ISONOMIC_AUDIT_SUPPLY_DB")
+        .env_remove("ISONOMIC_AUDIT_ADVISORY_SNAPSHOT")
         .env("NO_COLOR", "1");
     c
 }
@@ -126,4 +127,65 @@ fn a_database_variable_that_names_no_directory_is_reported_as_set() {
         .args(["scan", "--project-id", "app", "--root", "."]));
     assert_eq!(code, 0, "{s}");
     assert!(s.contains("(ISONOMIC_AUDIT_SUPPLY_DB is set, but not to a directory)"), "{s}");
+}
+
+/// A snapshot holding [`ADVISORY`], in `dir`.
+fn snapshot(dir: &Path) {
+    use isonomic_audit_supply::snapshot::sha256;
+    write(dir, "open-db/npm/TEST-0001.json", ADVISORY);
+    let manifest = serde_json::json!({
+        "format": 1,
+        "created": "2026-12-05T00:00:00Z",
+        "sources": { "crate-db": { "commit": "abc", "date": "2026-12-04" } },
+        "files": { "open-db/npm/TEST-0001.json": sha256(ADVISORY.as_bytes()) }
+    });
+    write(dir, "manifest.json", &manifest.to_string());
+}
+
+#[test]
+fn the_snapshot_is_read_in_place_of_the_database_directories() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("app");
+    write(&repo, "package-lock.json", LOCK);
+    let snap = d.path().join("snap");
+    snapshot(&snap);
+    let empty = d.path().join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    let (code, s) = run(bin(&repo)
+        .env("ISONOMIC_AUDIT_ADVISORY_SNAPSHOT", &snap)
+        .env("ISONOMIC_AUDIT_SUPPLY_DB", &empty)
+        .args(["scan", "--project-id", "app", "--root", "."]));
+    assert_eq!(code, 0, "{s}");
+    assert_eq!(
+        slugs(&repo, "package-lock.json"),
+        ["supply-known-vulnerability", "supply-install-script"],
+        "{s}"
+    );
+    assert!(s.contains("packages were checked against the advisory snapshot"), "{s}");
+}
+
+#[test]
+fn a_missing_or_tampered_snapshot_stops_the_scan() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("app");
+    write(&repo, "package-lock.json", LOCK);
+    let snap = d.path().join("snap");
+    let scan = |s: &mut Command| {
+        run(s.env("ISONOMIC_AUDIT_ADVISORY_SNAPSHOT", &snap).args([
+            "scan",
+            "--project-id",
+            "app",
+            "--root",
+            ".",
+        ]))
+    };
+    let (code, s) = scan(&mut bin(&repo));
+    assert_ne!(code, 0, "{s}");
+    assert!(s.contains("advisory snapshot rejected: no advisory snapshot at"), "{s}");
+    snapshot(&snap);
+    write(&snap, "open-db/npm/TEST-0001.json", "[]");
+    let (code, s) = scan(&mut bin(&repo));
+    assert_ne!(code, 0, "{s}");
+    assert!(s.contains("does not match its SHA-256 in the manifest"), "{s}");
+    assert!(!repo.join(".isonomic-audit/data/app/files/package-lock.json.json").exists());
 }

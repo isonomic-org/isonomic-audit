@@ -15,6 +15,7 @@ fn bin(cwd: &Path) -> Command {
     c.current_dir(cwd)
         .env_remove("ISONOMIC_AUDIT_DATA_ROOT")
         .env_remove("ISONOMIC_AUDIT_ADVISORY_DB")
+        .env_remove("ISONOMIC_AUDIT_ADVISORY_SNAPSHOT")
         .env("NO_COLOR", "1");
     c
 }
