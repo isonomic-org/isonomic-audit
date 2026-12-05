@@ -2,6 +2,106 @@
 
 Newest first; later entries are in `docs/status.md`.
 
+## 2026-11-29: Track B2, fifth ports
+
+- `crates/sol/src/c3/`: nine of the eleven C3 detectors that C2 covers in
+  part, each whole under C3's ID: eth-send-unchecked-address,
+  misused-boolean, weak-randomness, reentrancy-state-change,
+  unchecked-return, state-no-address-check, uninitialized-local-variable,
+  unused-public-function and large-numeric-literal. All nine match C3 on
+  its test contracts.
+- costly-loop and empty-block, whose C3 IDs are also C2's, are ported
+  under IDs of their own: `loop-reaches-storage-write` (a loop that writes
+  state, itself or in a function its calls reach through the per-contract
+  graph, built once per run) and `empty-block-in-function` (any empty
+  block in a function, nested ones included, read from the syntax tree).
+  Both match C3 on its test contracts. All 42 gap detectors are now
+  ported, and B2 is complete.
+- reentrancy-state-change runs on a port of C3's control flow graph of a
+  function body (`c3/cfg.rs`), rebuilt from C1's lowered loops.
+  eth-send-unchecked-address walks the per-contract call graph, built once
+  per run. C3's write finder moves to `c3/storage_writes.rs` and also
+  takes one statement or expression.
+- The graph-build guard counts the graphs built (`GRAPH_BUILDS`) instead of
+  timing the run, in a test file of its own (`tests/c3_graph_builds.rs`).
+- From review: reentrancy-state-change takes call sites only among the
+  nodes the start of the body reaches (`Cfg::entry`), as C3 does, and
+  uninitialized-local-variable reads Yul assignments only in files whose
+  pragma allows a 0.6 or later compiler, with yul-return's test. C3's
+  report on `ConstantFuncsAssembly.sol` is a parity case for it.
+- yul-return's version test has no upper limit: a pragma that allows only
+  releases after 0.20, or 1.x ones, is checked too.
+- C2's expected-output test leaves out misused-boolean,
+  unused-public-function and empty-block-in-function, which fire on seven
+  of C2's test contracts with the instances C3 reports there.
+
+## 2026-11-29: Track B2, fourth ports
+
+- `crates/sol/src/c3/`: six more of C3's detectors (control flow and
+  hygiene): yul-return, multiple-placeholders, state-change-without-event,
+  empty-require-revert, redundant-statement and dead-code. All six match
+  C3 on its test contracts.
+- multiple-placeholders builds a graph of the modifier body with the paths
+  of C3's control flow graph. state-change-without-event walks the
+  per-contract call graph and, like out-of-order-retryable, builds each
+  deployable contract's graph once per run; a review test lints sixty
+  deployable contracts sharing 300 entry points to hold that. dead-code
+  collects the functions names resolve to once per run.
+- yul-return reports only where the pragma allows a compiler whose AST
+  holds the Yul, 0.6 or later, as C3 sees it.
+
+## 2026-11-29: Track B2, third ports
+
+- `crates/sol/src/c3/`: six more of C3's detectors (calls, tokens and
+  chain behaviour): unchecked-send, unsafe-erc20-operation,
+  block-timestamp-deadline, out-of-order-retryable, selfdestruct and
+  centralization-risk. All six match C3 on its test contracts.
+- `crates/sol/src/c3/graph.rs` holds C3's legacy call graph, moved from
+  `c3/mod.rs`, and its per-contract one, which resolves calls and
+  modifiers for each deployable contract. out-of-order-retryable is a
+  project pass that builds each deployable contract's graph once per run.
+- `xtask/c3/vendor.py` adds back an instance C3's report leaves out
+  because of C3's own suppression comment for that line and detector,
+  which its unit test counts, and takes a contract path as a glob.
+- Lint IDs may contain digits (unsafe-erc20-operation).
+
+## 2026-11-29: Track B2, second ports
+
+- `crates/sol/src/c3/`: eleven more of C3's detectors (storage, types and
+  compiler versions): storage-array-memory-edit, incorrect-caret-operator,
+  signed-integer-storage-array, nested-struct-in-mapping,
+  dynamic-array-length-assignment, experimental-encoder,
+  constant-function-changes-state, constant-function-contains-assembly,
+  push-zero-opcode, unspecific-solidity-pragma and
+  state-variable-init-order. All eleven match C3 on its test contracts.
+- `xtask/c3/vendor.py` also reads C3's via-IR test project and its
+  committed report, for state-variable-init-order.
+- pre-declared-local-variable-usage skips the parameter names of a
+  function type inside an array or mapping type too.
+
+## 2026-11-29: Track B2, first ports
+
+- `crates/sol/src/c3/`: eight of C3's detectors on C2's framework
+  (shadowing, declarations and constructors), wired in by patches in
+  `xtask/c2/vendor.py`, so the copy of C2 is unchanged apart from them.
+- `xtask/c3/vendor.py` copies C3's test contracts and the instances C3
+  reports in them; `tests/c3_parity.rs` checks every port against them.
+  All eight match.
+- `state-variable-init-order` moves to the next port PR.
+
+## 2026-11-29: Track B2 started (C3 gap list)
+
+- `docs/sol-c3-gap.md`: C3's 88 detectors at its pin against C2's 94
+  lints. 46 are covered by a C2 lint, 11 only in part and 31 not at all;
+  the 42 are ported in five PRs by theme, each with the instances C3
+  reports on its own test contracts.
+- Severity for the ports on C2's scale: high only for a bug that still
+  compiles on current compilers, so the scan-job gate stays on live bugs.
+- Working rules for commits, review, merges, `needs-master`, CI runners and
+  scanning other repositories added to `CONTRIBUTING.md`.
+
+Earlier entries are in `docs/status-earlier.md`.
+
 ## 2026-11-28: Track B4 built (Rust analysis)
 
 - `isonomic-audit-rs`: C8's ten general Rust detectors as source-level
