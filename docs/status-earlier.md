@@ -100,8 +100,6 @@ Newest first; later entries are in `docs/status.md`.
 - Working rules for commits, review, merges, `needs-master`, CI runners and
   scanning other repositories added to `CONTRIBUTING.md`.
 
-Earlier entries are in `docs/status-earlier.md`.
-
 ## 2026-11-28: Track B4 built (Rust analysis)
 
 - `isonomic-audit-rs`: C8's ten general Rust detectors as source-level

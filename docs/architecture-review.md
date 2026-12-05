@@ -264,16 +264,17 @@ touches track B3. The list is in suggested order.
 - **Config trust in CI (S1).** Read the trusted settings from the base
   ref. This is needs-master and comes with a `docs/ci.md` change and a
   consumer note.
-- **One `BudgetGuard` (issue 1 in 1).** Put it in
+- **One `BudgetGuard` (pressure point 1 in section 1).** Put it in
   `crates/pipeline/src/budget.rs` and adopt it in process, revalidate and
   maturity, with one stop reason type and the same cancel semantics. Add
   `max_cost_usd` to the investigate and revalidate parameters so each
   session enforces it per turn. Land after the conformance tests in 4.2.
-- **A whole-prompt budget (issue 2 in 1).** Every section gets a stated
-  cap and a fixed order in which sections give way. This changes
-  prompts, so `PROMPT_VERSION` moves and the snapshots are regenerated.
-- **Bounded-parallel lens passes (issue 3 in 1).** Run them under the
-  existing concurrency limit, reusing the default pass's assembled
-  prompt.
+- **A whole-prompt budget (pressure point 2 in section 1).** Every
+  section gets a stated cap and a fixed order in which sections give way.
+  This changes prompts, so `PROMPT_VERSION` moves and the snapshots are
+  regenerated.
+- **Bounded-parallel lens passes (pressure point 3 in section 1).** Run
+  them under the existing concurrency limit, reusing the default pass's
+  assembled prompt.
 - **Planned splits** for the files listed in pressure point 5, each a
   pull request of its own with no other change.

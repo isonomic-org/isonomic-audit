@@ -259,3 +259,5 @@ Newest first.
 - Tests: `crates/sol/tests/limits.rs`, `crates/cli/tests/sol_worker.rs`,
   and the scan error in `crates/scanner/tests/analyzers.rs`. Item 2 (the
   gate for files not linted in full) waits on the owner.
+
+Earlier entries are in `docs/status-earlier.md`.
