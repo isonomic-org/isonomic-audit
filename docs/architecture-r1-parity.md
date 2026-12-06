@@ -31,9 +31,9 @@ move.
 
 | R1 feature | Here | Gap | Milestone |
 |---|---|---|---|
-| `init` | Built, without workspace or install | none | - |
+| `init` | Built as scaffold only (R1's also runs setup); `init-project` is folded into it | setup | P6 |
 | `setup`: repository analysis, coverage, generated matchers | Not built | all of it, headless | P6 |
-| `scan`, tech tags, built-in matchers | Built (199 of R1's, 7 of ours, 3 analyzers) | per-tier language work | P7 |
+| `scan`, tech tags, built-in matchers | Built (R1's 198, 7 of ours, 3 analyzers) | per-tier language work | P7 |
 | `process`, resume, limits, `--manifest` | Built | budget guard; worker run ID | P0, P4 |
 | `process --diff`, `--diff-staged`, `--diff-working`, `--files` | Built | one budget across steps | P0, P1 |
 | `revalidate` | Built, gate after it | same budget guard | P0 |
@@ -42,11 +42,11 @@ move.
 | `report` | Built, plus `--maturity` | counts-only form for public CI | P2 |
 | `export` (JSON, md-dir) | Built, plus SARIF | none | - |
 | `metrics` | Built | counts to the job summary | P2 |
-| `status` | Built | fan-out run states | P4 |
+| `status` | Built | none (the fan-out block of 3.6 is ours) | P4 |
 | `sandbox`, `sandbox-all` (fan-out, detach, collect, status) | Not built; `Executor` trait only | all of it | P3, P4, P5 |
 | Notifier slot (declared in R1, never called) | Trait only | first notifier, first call site | P2 |
-| Code plugins | Compiled traits and TOML matchers | none, by design | - |
-| Supply-chain data | No R1 equivalent; offline analyzer, no shipped data | data and lockfiles | P8 |
+| Code plugins and plugin subcommands | Compiled traits and TOML matchers | none, by design | - |
+| Supply-chain data | No R1 equivalent; offline analyzer, shipped file empty, operator databases only | data and lockfiles | P8 |
 
 Parity is reached when every row is "none" or closed, and the eval of P9
 shows it on a corpus rather than by argument.
@@ -59,7 +59,7 @@ Two additions; the review's layering holds (no crate reaches upward).
 
 | Crate | Role | Depends on |
 |---|---|---|
-| `fanout` (new) | Partitioner, record merge, fan-out run state, the `Executor` implementations | core, scanner (noise score) |
+| `fanout` (new) | Partitioner, record merge, run state, the `Executor` implementations | core, scanner (noise score) |
 | `setup` (new) | Repository analysis, surface inventory, coverage evaluation, matcher generation | core, scanner, agent |
 | `pipeline` | Gains `budget.rs` (one guard) and `notify.rs` | as today |
 
@@ -70,11 +70,11 @@ Two additions; the review's layering holds (no crate reaches upward).
 
 Unchanged in behaviour. Three additions:
 
-- `scan --shard <i>/<n>` is not added; sharding belongs to `process`
-  (3.3), because the scan is free and every worker can repeat it.
+- No `scan --shard`: sharding belongs to `process` (3.3), because the
+  scan is free and every worker can repeat it.
 - The scan summary gains a coverage line once P6 lands: files in the
   inventory's surfaces with no candidate.
-- The review's O3, O4 and P10 land first, so a full scan in every sweep
+- The review's O3, O4 and its item P10 land first, so a full scan in every sweep
   costs seconds.
 
 ### 3.3 process and process --diff
@@ -82,22 +82,25 @@ Unchanged in behaviour. Three additions:
 - **One budget guard** (review 6.2). `pipeline/src/budget.rs` owns tokens,
   cost, duration and cancellation for `process`, `revalidate`, variants and
   maturity, with one stop-reason type. The session enforces cost per turn.
-  The review's budget conformance tests (4.2) land in the same milestone.
+  The review's budget conformance tests (4.2) land first, in the same
+  milestone.
 - **One budget per run of several commands.** `--budget-file <path>`: each
   command reads what is left, spends from it, and writes it back with a
   temp file and rename. Direct mode and CI pass the same file to `process`
   and `revalidate`, so a cap is spent once. A cap that cannot be enforced
   because the endpoint reports no usage fails closed in direct mode
   (issue #54, item 2).
-- **Sharding.** `process --shard <i>/<n> [--rotate <k>]`: the pending files
-  are partitioned by the port of R1's partitioner (group by directory,
-  split oversized groups, pack largest first), which is a pure function of
-  the record set, so every worker on the same commit computes the same
-  shards with no shared state. `--rotate` shifts the start within R1's
-  priority order, so a time-capped sweep reaches the tail over successive
-  sweeps.
-- **Worker run ID.** `ISONOMIC_AUDIT_WORKER_RUN_ID` names the run a worker
-  creates, as R1's does, so claims of one fan-out can be told apart.
+- **Sharding.** `process --shard <i>/<n> [--rotate <k>]` keeps a pending
+  file when the SHA-256 of its path, modulo n, is i. A file's shard
+  depends on its path alone, so workers that scan separately still get
+  disjoint shards that cover the set, even when one runner's analyzer
+  times out. R1's partitioner is not used here: it reads the clock, live
+  claims and other runs' state, and belongs to `sandbox` (3.7). Each
+  shard prints a digest of its pending set for the sweep to compare.
+  `--rotate` shifts the start within R1's priority order (ties by path),
+  so a time-capped sweep reaches the tail over successive sweeps.
+- **Worker run ID.** `ISONOMIC_AUDIT_WORKER_RUN_ID` names the run a
+  `process --manifest` worker creates, as R1's variable does.
 - `process --diff` keeps R1's exit codes and comment. Review items for the
   prompt budget and bounded-parallel lens passes (6.2) are prerequisites
   for running lenses in CI and stay in the review's plan.
@@ -113,9 +116,10 @@ Unchanged in behaviour. Three additions:
 
 - `enrich` runs in CI with the CODEOWNERS provider only (no origin remote
   needed); the committer index is bounded as today.
-- `notify` (new command, R1's notifier slot): for each finding that is
-  standing after revalidation and has no `notifications` entry for the
-  notifier, call it and record R1's `FindingNotification` on the finding.
+- `notify` (new command, R1's notifier slot): call the notifier for each
+  finding standing after revalidation. Records are not touched (rule 2):
+  R1 has no field for a notification, so what was sent lives in the
+  notifier's own index.
 - First notifier: `issue-file`. It writes one Markdown file per finding
   (file, line, slug, severity, why it matters, owners) and a JSON index.
   The workflow, not the binary, turns them into issues with the job's
@@ -132,7 +136,7 @@ Unchanged in behaviour. Three additions:
   the job summary. `report` without `--public` is unchanged.
 - `export --format sarif` is unchanged and remains the public sink.
 - `status` gains a "Fan-out runs" block (run ID, executor, workers by
-  state) read from the fan-out state files, as R1's `sandbox status` does.
+  state) from the run state files; in R1 only `sandbox status` shows it.
 - The review's O1 (export bounds) lands before `export` runs on sweeps.
 
 ### 3.7 Fan-out
@@ -144,10 +148,15 @@ the `Executor` trait already in `core`.
 
 | Part | Port of | Notes |
 |---|---|---|
-| Partitioner | R1 `partitioner` | Live-claim check with R1's future-timestamp bound; pure, with parity vectors |
+| Partitioner | R1 `partitioner` | Live-claim check with R1's future-timestamp bound; ties broken by path; injected clock |
 | Record merge | R1 `merge-records` | Analysis entries keyed by canonical serialisation; goes through the store, so layouts are kept |
-| Run state | R1 `state` | `data/<project>/fanout/<runId>.json`, created exclusively; never holds a credential |
-| `sandbox <process\|revalidate\|triage\|scan\|report>` | R1 `sandbox` | `--workers`, `--spawn-rate`, `--detach`, `--run-id`, `collect`, `status`; `sandbox-all` shares one spawn limiter |
+| Run state | R1 `state` | R1's directory and file names; created exclusively; partition and reservation under one exclusive lock, holds expiring as in R1; never holds a credential |
+| `sandbox <process\|revalidate\|triage\|scan\|report>` | R1 `sandbox` | R1's flags, `collect` and `status`; `sandbox-all` shares one spawn limiter; spawn points and run IDs from a seeded generator in tests |
+
+Only `process` and `revalidate` are partitioned; the other subcommands
+run on one worker. R1's flags that size, snapshot or keep a micro-VM are
+accepted by the `hosted` executor only. The `Executor` trait gains R1's
+`status`.
 
 Executors, in order of delivery:
 
@@ -157,8 +166,9 @@ Executors, in order of delivery:
    passes between jobs, so no finding sits in an artifact. Fan-out buys
    wall time, not minutes: budget is shards times the duration cap.
 2. **`local`** (P4). N worker processes of this binary on one machine
-   under `core::isolate`, each with a manifest, sharing one data
-   directory; R1's claims already keep them apart, so no merge is needed.
+   under `core::isolate`, sharing one data directory. Disjoint manifests
+   and the reservation in run state keep them apart (claims are a second
+   guard, for `process` only), so no merge is needed.
    This is where partitioner, state, spawn rate, detach, collect and the
    lost-worker rule are built and tested hermetically.
 3. **`hosted`** (P5, after M5). Workers on the Isonomic AI API's side with
@@ -179,16 +189,16 @@ against the registry (`docs/languages.md`, new):
 |---|---|---|
 | T0 | Model reads any text file given to it | everything |
 | T1 | Tag detected and a prompt highlight | R1's tags; Rust, GPUI, Solidity, L2 |
-| T2 | Matchers select entry points | R1's 199; our 7 Rust matchers |
-| T3 | Project analyzer over a syntax tree | Solidity, chain-facing Rust, lockfiles |
+| T2 | Matchers select entry points | R1's 198, nine of them for Rust services; our 7 |
+| T3 | Project analyzer | Solidity, chain-facing Rust, lockfiles |
 
 Work, in the order the organization's code needs it:
 
-1. **Rust services** to T2: route and handler matchers for the web and
-   RPC frameworks R1 only tags, as declarative-quality matchers in the
-   Isonomic pack, each with an example that fires and one that does not.
-2. **Workflows and shell** to T2: CI workflow, container and script
-   matchers beyond R1's, since every repository has them.
+1. **Rust** beyond R1's nine service matchers and our seven: what the
+   organization's crates use that neither covers, in the Isonomic pack,
+   each with an example that fires and one that does not.
+2. **Workflows and shell**: matchers beyond R1's one workflow and three
+   container matchers, since every repository has them.
 3. **TypeScript and Python** stay at R1's T2; gaps are filled from P6's
    coverage evaluation, not by guesswork.
 4. **Generated matchers** (P6) are the general answer for any language:
@@ -206,8 +216,8 @@ The analyzer stays offline at scan time (`docs/supply-chain.md`).
   issue #45). The release workflow is the only place that fetches.
   A snapshot older than a stated age makes the scan say so in its summary.
 - **Lockfiles**: `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, Python lock
-  and requirements files, and Cargo build scripts as
-  `supply-install-script`.
+  and requirements files. Cargo build scripts stay out until the
+  snapshot can name the crates that have one (`Cargo.lock` does not).
 - **Workflow pins**: a `uses:` not pinned to a full commit SHA, and a
   reusable workflow pinned to a branch, as `supply-unpinned-action`.
 - **Provenance in output**: SARIF and the report name the snapshot's date
@@ -216,17 +226,19 @@ The analyzer stays offline at scan time (`docs/supply-chain.md`).
 ### 3.10 Guided setup
 
 R1's `setup` is ported headless: no dashboard, install or account link.
+Its scaffold and process phases stay with `init` and `process`.
 
 1. A read-only pass writes `INFO.md` and a validated surface inventory
    (`setup/surface-inventory.json`), one repair turn, R1's schema.
 2. Coverage: inventory globs against the scan universe; R1's evaluator
    rules.
-3. On a gap, the model proposes declarative matchers as strict JSON. R1's
-   rejections apply (regex and glob complexity, examples, slug collisions,
+3. On a gap, the model proposes declarative matchers as strict JSON, with
+   one repair turn. R1's rejections apply (regex and glob complexity, examples, slug collisions,
    traversal, match explosion). Accepted specs go to
    `.isonomic-audit/matchers/*.toml` for a human to review and commit.
-4. At most two generate-and-rescan rounds; phases checkpoint by input
-   digest and resume. `--output jsonl` is the only machine form.
+4. At most two generate-and-rescan rounds, then a resumable pause while
+   coverage still fails; phases checkpoint by input digest. R1's
+   `--status`, `--plan`, `--max-duration` and `--output` are kept.
 
 Setup never runs in CI: it writes files a person must review.
 
@@ -320,8 +332,8 @@ next starts. Issue titles are as written.
 | P0 | Parity P0: one budget guard and a run-wide budget file | 3.3 guard, `--budget-file`, fail-closed cap; review 4.2 item 2 | Conformance table green for process, revalidate, variants, maturity |
 | P1 | Parity P1: first release and the pull-request jobs of audit.yml | #25, #54; concurrency, `project`, ledger, sinks; xtask checks | This repository gated by its own workflow at a release |
 | P2 | Parity P2: triage, enrich, notify and counts-only report and metrics in CI | 3.4 to 3.6 | Hermetic CLI test of the full job sequence; public mode leaks nothing |
-| P3 | Parity P3: process --shard and the scheduled sweep job | Partitioner port, `--rotate`, `sweep`, matrix | Parity vectors; shards cover the set exactly once |
-| P4 | Parity P4: sandbox command with the local executor | 3.7 state, spawn rate, detach, collect, status, lost workers | R1's fan-out tests ported and green |
+| P3 | Parity P3: process --shard and the scheduled sweep job | `--shard`, `--rotate`, `sweep`, matrix | Property test: shards are disjoint and cover any set |
+| P4 | Parity P4: sandbox command with the local executor | 3.7 partitioner, state, spawn rate, detach, collect, status, lost workers | R1's fan-out tests ported and green |
 | P5 | Parity P5: hosted executor | 3.7 item 3; record merge | Blocked on M5 |
 | P6 | Parity P6: headless guided setup | 3.10 | R1's coverage and generation tests ported; hostile matcher table |
 | P7 | Parity P7: language tiers, Rust service and workflow matchers | 3.8 | Tier table checked by xtask; every matcher has both examples |
@@ -346,3 +358,11 @@ independent and should precede P3.
 
 ## 7. Review rounds
 
+Each round was a fresh read of this file against the code, the review
+and R1, and its findings were fixed here.
+
+1. **Parity facts.** Twelve findings. The main one: R1's partitioner is
+   not a pure function, so CI shards now split by path hash and the
+   partitioner moved to `sandbox`. Also fixed: the matcher count, Rust
+   service matchers R1 already has, a record field `notify` would have
+   invented, `init` and `status` rows, and setup's pause and repair turn.
