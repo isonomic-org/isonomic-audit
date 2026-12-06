@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-06: Architecture for R1 parity and organization CI
+
+- `docs/architecture-r1-parity.md`: where each R1 feature stands, the
+  target design (budget guard and budget file, `process --shard`,
+  `notify`, counts-only report and metrics, fan-out executors, language
+  tiers, supply-chain snapshot, headless setup), the reusable workflow
+  with its minutes ledger and budget, per-repository adoption steps, and
+  milestones P0 to P10.
+- It is M6's spec once merged. No code change; no milestone started.
+- Three review rounds are summarised in its last section.
+
 ## 2026-11-29: C5's threat profiles (issue #38)
 
 - C5's eight protocol threat profiles (lending, DEX/AMM, vault,
