@@ -130,7 +130,7 @@ variant hunting and revalidates the variants
 | Area | State | Review note |
 |---|---|---|
 | M0 to M3 | Built, gates met | Sound. Hermeticity gaps in 4.2. |
-| M4 release, action, rollout | In progress | Actions not pinned to a SHA, a macOS leg and the per-step token cap (5.1) should be settled before the first release. |
+| M4 release, action, rollout | In progress | A macOS leg and the per-step token cap (5.1) should be settled before the first release. |
 | B1, B2, B4 | Built | Repeated per-file work in scan and Solidity (5.3). |
 | B parity | C2 matched; C3 not run | C3's run is the open gate. |
 | B5 lenses and passes | In progress, most of it built | The budget and prompt-size points in 1 are B5's main structural debt. |
@@ -141,16 +141,22 @@ variant hunting and revalidates the variants
 
 ### 4.1 What exists
 
-There are 644 tests, all green on the baseline. They cover parity
+`cargo test` on the baseline reports 644 tests passed, none failed and
+1 ignored (the sum of its `test result` lines). They cover parity
 vectors, the R1 data round trip, the hostile table and canary, prompt
-snapshots, the stub-model pipeline and the fake-server CLI.
+snapshots, the stub-model pipeline and the fake-server CLI. Property
+tests exist for the model-output parser
+(`crates/agent/tests/parse.rs:197`) and for core's candidate merge
+(`crates/core/tests/properties.rs:33`).
 
 ### 4.2 Gaps, in order
 
-1. **Property tests for rule 12.** `proptest` is a dev-dependency of the
-   scanner, but no test in `scanner`, `sol` or `rs` uses it. Add bounded
-   property tests for glob, `jsre` translation, JSON repair
-   (`crates/agent/src/parse/repair/`) and record salvage.
+1. **Property tests for rule 12 in `scanner`, `sol` and `rs`.**
+   `proptest` is a dev-dependency of the scanner, but no test in
+   `scanner`, `sol` or `rs` uses it; the parser and core already have
+   property tests (4.1). Add bounded property tests for glob and `jsre`
+   translation in the scanner, and for the `sol` and `rs` analyzers on
+   arbitrary source text.
 2. **Budget conformance.** One table-driven test per budget kind (tokens,
    cost, duration, Ctrl-C) for each of process, revalidate, variants and
    maturity, asserting the same run state and stats. This locks in the
@@ -165,8 +171,8 @@ snapshots, the stub-model pipeline and the fake-server CLI.
    - `Store::new` defaults to `SystemClock` in report and core tests.
    - Fix by injecting the clock and asserting on it.
 4. **CI hardening tests.** `cargo xtask ci` already pins the install
-   script. Extend it to refuse a `uses:` without a full SHA and any
-   macOS runner, so both rules are enforced instead of documented.
+   script. Extend it to refuse any macOS runner, so the rule is
+   enforced instead of documented.
 5. **Large-input tests.** Records with huge `findingCount` and very long
    lines in the secrets matcher (5.2).
 
@@ -174,10 +180,11 @@ snapshots, the stub-model pipeline and the fake-server CLI.
 
 ### 5.1 Security and process
 
+Two further items, both High, are reported privately as SECURITY.md
+asks and are not listed here; S1 and S2 are their numbers.
+
 | # | Issue | Where | Severity |
 |---|---|---|---|
-| S1 | In `analyze`, `audit.toml` is read from the pull request head. A same-repo PR can set `ai.baseUrl` to any https host, and the `ISONOMIC_API_KEY` from the secrets is sent there. The same PR can exclude matchers or the `sol` analyzer, which silences the gates, and can move `dataDir` out of the cleanup path. Same-repo authors can already edit the calling workflow, so this is defence in depth, but the gate silencing is real. Fix: in CI, read the `[ai]`, matcher and `dataDir` settings from the base ref, or refuse a `baseUrl` other than the default when `GITHUB_ACTIONS` is set. Needs-master: it changes consumer behaviour. | `crates/model/src/build.rs:39`, `crates/model/src/http.rs:109`, `.github/workflows/audit.yml:127` (*checked*) | High |
-| S2 | No `uses:` is pinned to a full SHA. The upload step runs in the job that holds the API key and has write permissions; the toolchain action tracks a moving branch; the attestation step has `id-token` and `contents: write`. | `audit.yml:60,127,206`, `rust-ci.yml:312,317`, `release.yml:24,47,62,67` (*checked*) | High |
 | S3 | `rust-ci.yml` adds `macos-latest` on dispatch and on schedule, and `ci.yml` enables `workflow_dispatch`. This contradicts CONTRIBUTING ("Never add a macOS job"). | `rust-ci.yml:149-151` (*checked*) | Medium (budget) |
 | S4 | The token cap is passed separately to `process` and `revalidate`, so one `analyze` run can spend twice the documented "hard cap". `audit.yml` has no `concurrency:`, so every push starts a new paid run and a new comment. | `audit.yml:36,174,197` | Medium |
 | S5 | `ci.yml` passes `secrets: inherit` with no secret used, and has no `permissions:` of its own. | `ci.yml:17` | Low |
@@ -228,7 +235,7 @@ snapshots, the stub-model pipeline and the fake-server CLI.
   - The xtask doc comment omits `ci` and `report-samples`.
   - `globset` and `insta` are allowed in `docs/dependencies.md` but
     unused.
-  - `docs/solidity.md:294` and `docs/rs.md:83` run Python without `-I`.
+  - `docs/solidity.md:294-295` runs Python without `-I`.
 - **Wire-format strings.** Some test strings and the quota regex copy
   error strings in an outside service's wire format
   (`crates/testkit/src/fake_server.rs:67,77`,
@@ -257,13 +264,9 @@ touches track B3. The list is in suggested order.
 
 ### 6.2 Larger work, needing its own design
 
-- **CI pinning and platform (S2, S3, S5).** Pin every `uses:` to a full
-  SHA with a version comment and remove the macOS leg, with
-  `cargo xtask ci` refusing both from then on. Changes to the reusable
-  `audit.yml` are needs-master.
-- **Config trust in CI (S1).** Read the trusted settings from the base
-  ref. This is needs-master and comes with a `docs/ci.md` change and a
-  consumer note.
+- **CI platform (S3, S5).** Remove the macOS leg, with `cargo xtask ci`
+  refusing one from then on. Changes to the reusable `audit.yml` are
+  needs-master.
 - **One `BudgetGuard` (pressure point 1 in section 1).** Put it in
   `crates/pipeline/src/budget.rs` and adopt it in process, revalidate and
   maturity, with one stop reason type and the same cancel semantics. Add

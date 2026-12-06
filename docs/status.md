@@ -9,14 +9,14 @@ Newest first.
   and 12), structural pressure points, a QA plan and issues ranked by
   severity. It belongs in the research repository's audit area, which was
   not reachable from the review host.
-- Main issues: CI reads `audit.toml` from the pull request head, so
-  `ai.baseUrl` and matcher excludes are steered by the audited change;
-  no action is pinned to a SHA; a macOS leg on dispatch and schedule;
+- Main issues: a macOS leg on dispatch and schedule;
   budget and stop logic in three copies, with the cost limit not enforced
   inside a batch; no whole-prompt size budget; serial lens passes.
 - Nine small, behaviour-preserving optimizations planned as one pull
   request each (section 6.1), and the larger work that needs its own
   design (section 6.2). Track B3 is not touched.
+- Two High security items are reported privately as SECURITY.md asks
+  and are not in the review.
 - No code change. The oldest B2 entries moved to `docs/status-earlier.md`
   to keep this file under the size limit.
 
