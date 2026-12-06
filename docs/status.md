@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-12-06: Architecture for R1 parity and CI across repositories
+
+- `docs/architecture-r1-parity.md`: where each R1 feature stands, the
+  target design (budget guard and budget file, `process --shard`,
+  `notify`, counts-only report and metrics, fan-out executors, language
+  tiers, supply-chain snapshot, headless setup), the reusable workflow
+  with its minutes ledger and budget, per-repository adoption steps, and
+  milestones P0 to P10.
+- It is M6's spec once merged. No code change; no milestone started.
+- It states inline what it needs from `docs/architecture-review.md`.
+  `triage` and `enrich` reach CI with the sweep job (P3).
+
 ## 2026-12-06: Security landscape
 
 - `docs/security-landscape.md`: scan levels, what each kind of project
