@@ -7,8 +7,8 @@ architecture review (`docs/architecture-review.md`, pull request #76,
 called "the review" below). Where this file and the spec disagree, the
 spec wins until it is amended.
 
-R1 was read at its pin and at its public head on 6 Dec 2026. The head is
-two commits ahead, both in guided setup; the pin need not move.
+R1's public head is two commits past the pin, both in guided setup; the
+pin need not move.
 
 ## 1. Rules this design keeps
 
@@ -44,8 +44,8 @@ ports, links or copies C4.
 | Code plugins and plugin subcommands | Compiled traits and TOML matchers | none, by design | - |
 | Supply-chain data (not in R1) | Offline analyzer; shipped file empty, operator databases only | data and lockfiles | P8 |
 
-Parity is reached when every row is "none" or closed and the eval of P9
-shows it on a corpus.
+Parity is reached when every row is "none", closed or waiting only on
+M5, and the eval of P9 shows it on a corpus.
 
 ## 3. Target architecture
 
@@ -62,10 +62,9 @@ Two new crates; the review's layering holds (no crate reaches upward).
 
 ### 3.2 scan
 
-Unchanged in behaviour. Sharding belongs to `process` (3.3): the scan is
-free and every worker repeats it. The review's O3 and O4 land first, so a
-full scan in every sweep costs seconds. Once P6 lands, the scan summary
-gains a coverage line: inventory surfaces with no candidate.
+Unchanged in behaviour. The review's O3 and O4 land first, so a full
+scan in every sweep costs seconds. With P6 the scan summary gains a
+coverage line: inventory surfaces with no candidate.
 
 ### 3.3 process and process --diff
 
@@ -73,16 +72,17 @@ gains a coverage line: inventory surfaces with no candidate.
   cost, duration and cancellation for `process`, `revalidate`, variants and
   maturity, with one stop-reason type; the session enforces cost per
   turn. The review's conformance tests (4.2) land first.
-- **One budget across commands.** `--budget-file <path>`: each command
-  reads what is left, spends from it and writes it back atomically. CI
-  passes one file to `process` and `revalidate`, so a cap is spent once
-  (issue #54, items 1 and 2).
+- **One budget across commands.** `--budget-file <path>`: the first
+  command creates it from its own caps (tokens, cost, deadline); each
+  later one reads what is left, spends and rewrites it atomically. CI
+  passes one file to `process` and `revalidate` (issue #54, item 1).
+  Item 2: with a cap set and no usage reported, direct mode fails closed.
 - **Sharding.** `process --shard <i>/<n>` keeps a pending file when the
-  SHA-256 of its path, modulo n, is i. A file's shard depends on its path
-  alone, so workers that scan separately still get disjoint shards that
-  cover the set, even when one runner's analyzer times out. R1's
-  partitioner is not used here: it reads the clock, live claims and other
-  runs' state, and belongs to `sandbox` (3.7).
+  first 8 bytes of the SHA-256 of its path, big-endian, modulo n, are i.
+  A file's shard depends on its path alone, so workers that scan
+  separately still get disjoint shards that cover the set, even when one
+  runner's analyzer times out. R1's partitioner reads the clock, live
+  claims and other runs' state, and belongs to `sandbox` (3.7).
 - **Worker run ID.** `ISONOMIC_AUDIT_WORKER_RUN_ID` names the run a
   `process --manifest` worker creates, as R1's variable does.
 - `process --diff` keeps R1's exit codes and comment. Lenses in CI wait
@@ -90,7 +90,7 @@ gains a coverage line: inventory surfaces with no candidate.
 
 ### 3.4 revalidate and triage
 
-- `revalidate` adopts the guard and the budget file; nothing else changes.
+- `revalidate` adopts the guard and the budget file; its gate stays.
 - `triage` runs in sweeps after revalidation, on findings not ruled out,
   and orders the notifier's output. It stays off on pull requests, where
   the comment is already ordered by severity.
@@ -113,8 +113,7 @@ gains a coverage line: inventory surfaces with no candidate.
 
 - `report --public` and `metrics --public`: counts by severity, verdict
   and slug family only; `--summary-out <path>` writes them as Markdown for
-  the job summary. `report` without `--public` is unchanged.
-- `export --format sarif` is unchanged and remains the public sink.
+  the job summary.
 - `status` gains a "Fan-out runs" block (run ID, executor, workers by
   state) from the run state files; in R1 only `sandbox status` shows it.
 - The review's O1 lands before `export` runs on sweeps.
@@ -139,15 +138,16 @@ to the `hosted` executor only. The trait gains R1's `status`.
 
 Executors, in order of delivery:
 
-1. **`ci`** (P3). No orchestrator: the workflow's matrix is the fan-out.
+1. **`ci`** (P3; a workflow shape, not an `Executor`): the matrix is the
+   fan-out.
    Each job is a fresh hosted VM that scans, runs `process --shard i/n`,
    revalidates and writes to its sink. Nothing passes between jobs, so no
    finding sits in an artifact. It buys wall time, not minutes.
 2. **`local`** (P4). N worker processes of this binary on one machine
    under `core::isolate`, sharing one data directory. Disjoint manifests
    and the reservation in run state keep them apart (claims are a second
-   guard, for `process` only), so no merge is needed. Everything but
-   the merge is built and tested hermetically here.
+   guard, for `process` only). The merge is built here too and tested
+   on two data directories.
 3. **`hosted`** (P5, after M5). Workers on the Isonomic AI API's side with
    separate data directories, collected and merged. The contract is
    fixed now: a worker gets the source tree and a manifest, holds no
@@ -189,7 +189,7 @@ decision and a line in `docs/dependencies.md`.
 The analyzer stays offline at scan time (`docs/supply-chain.md`).
 
 - **Data**: a snapshot built at release time, pinned by SHA-256, shipped
-  beside the binary and read in place of live data (in flight under
+  inside the release archive and read in place of live data (in flight under
   issue #45). Only the release workflow fetches. The scan summary says
   when the snapshot is older than a stated age.
 - **Lockfiles**: `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, Python lock
@@ -230,41 +230,47 @@ caller to a full commit SHA; triggers live in the caller. Changing it is
 
 | Job | Runs on | Secrets | Steps | Job timeout |
 |---|---|---|---|---|
-| `scan` | every pull request | none | `scan --diff`, summary, lint gate; outputs the candidate count | 5 min, about 1 used |
-| `analyze` | pull request from the same repository, not from a dependency bot, `ISONOMIC_AUDIT_AI` set, `scan` found a candidate | API key | `process --diff`, `revalidate`, sink, counts | `pr-minutes` (10) |
+| `scan` | every pull request | none | `scan --diff`, summary, lint gate; outputs the candidate count | 5 min |
+| `analyze` | pull request from the same repository, not from a dependency bot, `ISONOMIC_AUDIT_AI` set, `scan` found a candidate and the ledger has room | API key | `process --diff`, `revalidate`, sink, counts (the comment's until P2) | `pr-minutes` (10) |
 | `sweep` | schedule or dispatch, default branch only | API key | full `scan`, `process --shard`, `revalidate`, `triage`, `enrich`, sink, `report` and `metrics` counts | `sweep-minutes` (15) per shard |
 
 Changes from today's workflow:
 
 - **Caps are job timeouts.** The binary gets the job's minutes less a
   fixed reserve, and the token cap, in one `--budget-file`.
-- **Ledger.** The first step of `analyze` and `sweep`, before checkout,
-  sums this month's `analyze` and `sweep` job times in the repository
-  (`actions: read`; every attempt, rounded up, a running job counted at
-  its timeout). Paid steps run only when `monthly-minutes` (default 60,
-  clamped to 120) less that sum covers the job's timeout; shard i needs
-  i+1 timeouts, and `sweep` may use half. Otherwise the steps are
-  skipped with a notice and the job succeeds.
+- **Ledger.** `scan` (for `analyze`, which `if:` then skips at no cost)
+  and the first step of `sweep` sum this month's `analyze` and `sweep`
+  job times in the repository (`actions: read`; every attempt, rounded
+  up, another running job counted at its timeout). Paid steps run only
+  when `monthly-minutes` (default 60, clamped to 120) less that sum
+  covers the job's timeout; shard i needs i+1 timeouts, and `sweep` jobs
+  may use half of `monthly-minutes`. Otherwise they are skipped with a
+  notice and the job succeeds. The sum and the slot are computed by the
+  binary (`ci ledger`, `ci slot`) from a job list the workflow fetches
+  to a file, so both are tested with an injected date.
 - **Concurrency** per job and pull request, cancelling superseded runs;
   per shard for `sweep`, never cancelled.
 - **Sinks.** Public: `sweep` uploads SARIF from the default branch;
   pull requests get counts and the gate. Private: `analyze` keeps one
   comment, found by a hidden marker and its own authorship, edited by ID
   and rewritten when a later run is clean; `sweep` takes `sweep-sink`,
-  `sarif` or `issues` (the default; refused when public).
+  `issues` (default) or `sarif`. A public repository always gets `sarif`.
 - **Issues.** The workflow files what `notify` wrote: title and body
   passed as files, owners without a mention, at most ten new issues a
-  sweep, none when an issue in any state carries the finding's
+  shard, none when an issue in any state carries the finding's
   `isonomicFindingId/v1` and the audit label.
-- **Sweep slots.** With `shards` (a JSON list, default `[0]`, used as the
-  matrix and checked in shell) and `rotation` (default 4), a sweep covers
-  one slot in `rotation`: shard s runs `--shard` number s + shards x slot
-  of shards x rotation, the slot being the half-month number modulo
-  `rotation`, for a caller scheduled on the 1st and 15th. The SARIF
-  category names shard and slot. A shard stopped by its cap uploads
-  nothing and says so (a partial upload would close alerts it did not
-  reach); the remedy is a larger `rotation`.
-- New input `project`; the API key is passed by name.
+- **Sweep slots.** `shards` is a JSON list (default `[0]`), used as the
+  matrix and checked in shell; `rotation` defaults to 4. With k the
+  length of `shards`, shard s runs `--shard` (s + k x slot)/(k x
+  `rotation`), and slot = (2 x months since 2026-01 + (day >= 15)) mod
+  `rotation`, for a caller scheduled on the 1st and 15th. Two shards need
+  `monthly-minutes` 120. The SARIF category names shard and slot. A
+  shard stopped by its cap uploads nothing and says so (a partial upload
+  would close alerts it did not reach); the remedy is a larger
+  `rotation`.
+- New inputs: `project` (#54, item 3), `pr-minutes`, `sweep-minutes`,
+  `monthly-minutes`, `shards`, `rotation`, `sweep-sink`. The API key is
+  passed by name.
 - No artifact, no cache, data directory deleted, as today. `cargo xtask
   ci` also refuses a non-Linux runner, an action not pinned to a full
   SHA and an expression inside a `run:` step.
@@ -272,27 +278,24 @@ Changes from today's workflow:
 ### 4.2 Budget
 
 The organization's Actions budget is $40 a month, shared with every
-build. Assumptions, to be confirmed by Buildout: $0.008 per Linux
+build. Assumptions, for the CI owners to confirm: $0.008 per Linux
 minute, each job rounded up to a minute, cancelled jobs billed for what
 they ran, standard runners on public repositories not billed.
 
-- Slice: 1,500 minutes ($12) for the 13 private repositories.
+- Slice: 1,500 minutes ($12), sized for 13 private repositories.
 - Capped by the ledger: 13 x 60 = 780 minutes of `analyze` and `sweep`.
-  A caller can raise its `monthly-minutes` to 120 at most; the rollout
-  issue keeps the sum at or under 780.
+  A caller can raise `monthly-minutes` to 120 at most; the rollout issue
+  keeps the sum at or under 780.
 - Estimated, not capped: `scan`, 720 minutes, about 55 pull-request
-  updates a month per private repository at one minute each. A skipped
-  `analyze` costs nothing; one stopped by the ledger costs a minute and
-  is counted.
+  updates a month per private repository at one minute each.
 - Public repositories are outside the slice but under the same ledger.
-- Minutes are mostly time waiting on the model, so time is what is
-  capped. Model spend is separate (`--max-tokens`, M5).
+- Model spend is separate (the token cap, M5).
 
 ### 4.3 Adoption, per repository
 
-Other repositories are read-only for this project. Their CI belongs to
-Isonomic Buildout, which makes each change below: file changes as
-`needs-master` pull requests (issues #26, #41), the rest as settings.
+Other repositories' CI belongs to the organization's CI owners, who make
+each change below: file changes as `needs-master` pull requests
+(issues #26, #41), the rest as settings.
 
 Every repository:
 
@@ -302,9 +305,8 @@ Every repository:
    and `sha256` of a release. No path filter: a required check that never
    starts blocks the merge.
 3. Grant the call `contents: read`, `actions: read`, `pull-requests:
-   write`, `security-events: write` and `issues: write`: a called
-   workflow cannot vary permissions by visibility, so every caller grants
-   the union and each job declares what it uses.
+   write`, `security-events: write` and `issues: write`: the union;
+   each job declares what it uses.
 4. Make `audit / scan` a required check after one quiet week.
 5. Later: set `ISONOMIC_AUDIT_AI`, pass the API key, add the schedule and
    record the repository's `monthly-minutes` in the rollout issue.
@@ -319,29 +321,31 @@ Every repository:
 
 ## 5. Milestones
 
-One issue per milestone, titled as written; gate before the next starts.
+P1 and P10 finish M4 under #25 and #26; P8 is #45; P9 is #27. P3 to P6
+are M6, and this file is its spec once merged. The rest get one new
+issue each, titled "Parity Pn: " plus the text below. Gate before the
+next starts.
 
 | # | Issue title | Scope | Gate |
 |---|---|---|---|
-| P0 | Parity P0: one budget guard and a run-wide budget file | 3.3 guard, `--budget-file`; review 4.2 item 2 first | Conformance tests green for all four commands |
-| P1 | Parity P1: first release and the pull-request jobs of audit.yml | #25, #54; 4.1 except `sweep`; actions pinned; xtask checks | This repository gated by its own workflow at a release |
-| P2 | Parity P2: triage, enrich, notify and counts-only report and metrics in CI | 3.4 to 3.6 | Hermetic test of the job sequence; public mode leaks nothing |
-| P3 | Parity P3: process --shard and the scheduled sweep job | `--shard`, `sweep`, slots, ledger share | Property test: shards are disjoint and cover any set |
-| P4 | Parity P4: sandbox command with the local executor | 3.7 except `hosted` and the merge | R1's fan-out tests ported and green |
-| P5 | Parity P5: hosted executor | 3.7 item 3; record merge | Blocked on M5 |
-| P6 | Parity P6: headless guided setup | 3.10 | R1's setup tests ported; hostile matcher table |
-| P7 | Parity P7: language tiers, Rust and workflow matchers | 3.8 | Tier table checked by xtask; every matcher has both examples |
-| P8 | Parity P8: supply-chain snapshot, lockfiles and workflow pins | 3.9, closes #45 | Snapshot reproducible from its digest; offline tests |
-| P9 | Parity P9: eval corpus and the parity statement | #27; section 2 re-checked row by row | Every row closed or recorded as an Isonomic change |
-| P10 | Parity P10: organization rollout | 4.3; `needs-master`, #26, #41 | Every repository calls it; a month inside the slice |
+| P0 | One budget guard and a run-wide budget file | 3.3 guard, `--budget-file`; review 4.2 item 2 first | Conformance tests green for every user of the guard |
+| P1 | First release and the pull-request jobs of audit.yml | #25, #54; 4.1 except `sweep`; actions pinned; xtask checks | Ledger table tests; then this repository gated by its own workflow at a release |
+| P2 | Triage, enrich, notify and counts-only report and metrics | 3.4 to 3.6 except the `status` block | Hermetic CLI test of the sequence; `--public` output holds no path, title or slug |
+| P3 | process --shard and the scheduled sweep job | `--shard`, `sweep`, slots | Property test: shards disjoint and covering; slot table test |
+| P4 | sandbox command with the local executor | 3.7 except `hosted`; `Executor::status`; worker run ID; `status` block | R1's fan-out tests ported and green |
+| P5 | Hosted executor | 3.7 item 3, transport only | Contract test on a fake transport; then a live run after M5 |
+| P6 | Headless guided setup | 3.10; 3.2 coverage line | R1's setup tests ported; hostile matcher table |
+| P7 | Language tiers, Rust and workflow matchers | 3.8 | Gap list committed first (`docs/languages.md`), then closed; tier table checked by xtask |
+| P8 | Supply-chain snapshot, lockfiles and workflow pins | 3.9, closes #45 | Snapshot builder deterministic on a fixture source; digest checked on load; offline tests |
+| P9 | Eval corpus and the parity statement | #27; section 2 re-checked row by row | Every row closed, an Isonomic change, or waiting only on M5 |
+| P10 | Organization rollout | 4.3; `needs-master`, #26, #41 | Every repository calls it; a month inside the slice |
 
-Order: P0, P1, then P2 and P3, P4, with P6 to P8 in parallel; P9 and
-P10 close; P5 waits for M5. The review's O1 to O9 precede P3.
+Order: P0, P1, P2, P3, P4; P6, then P7; P8 any time after P1; P9 and P10
+close; P5 waits for M5. The review's O1 to O9 precede P3.
 
 ## 6. Open decisions
 
-1. The audit slice and the price assumptions (4.2) are Buildout's to
-   confirm.
+1. The audit slice and the price assumptions (4.2), for the CI owners.
 2. Whether a spent ledger should succeed or fail on repositories that
    require `analyze`.
 3. Sweeps are stateless: a finding the model does not repeat closes its
@@ -350,19 +354,20 @@ P10 close; P5 waits for M5. The review's O1 to O9 precede P3.
    private even on a public repository; that store is not designed here.
 4. How a maintainer of a public repository gets the detail behind a
    failed `analyze` gate, beyond running `process --diff` locally.
+5. The snapshot's source and licence (`docs/supply-chain.md`).
 
 ## 7. Review rounds
 
-Each round was a fresh read of this file against the code, the review
-and R1; its findings were fixed here.
+Three independent reviews of this file; each one's findings are fixed
+above.
 
-1. **Parity facts**, twelve findings. R1's partitioner is not a pure
-   function, so CI shards split by path hash and the partitioner moved
-   to `sandbox`. Also: the matcher count, Rust matchers R1 already has, a
-   record field `notify` would have invented, the `init` and `status`
-   rows, setup's pause and repair turn.
-2. **CI, budget and rules**, twelve findings. The ledger counts job time
-   and gates on a whole timeout; "neutral" became success with a notice;
-   path filters and per-visibility permissions were dropped; sweeps got
-   slots and whole-slot uploads; comment and issue handling were
-   bounded; the budget separates capped from estimated minutes.
+1. **Parity facts**, twelve findings: path-hash shards in place of R1's
+   stateful partitioner, matcher counts, no new record field, the `init`
+   and `status` rows, setup's pause and repair turn.
+2. **CI, budget, rules**, twelve: ledger on job time, success with a
+   notice, no path filter, union permissions, slots with whole-slot
+   uploads, bounded comments and issues, capped against estimated minutes.
+3. **Consistency and plan**, twelve: parity no longer waits on the
+   blocked milestone, milestones mapped to M4, M6 and the open issues,
+   one owner per element, the ledger and slot made testable, the public
+   sweep sink, the budget file's contract, gates for P7 and P8.
