@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2026-12-06: Live-chain auditing planned
+
+- Auditing of contracts that are already deployed, and watching of
+  their on-chain activity, is planned in seven milestones, one issue
+  each: LC0 manifest and read-only chain client (#81), LC1 deployed
+  code and source match (#82), LC2 proxy, admin, ownership, role and
+  cross-chain state (#83), LC3 storage layout drift (#84), LC4 CI job,
+  sinks, lens and report (#85), LC5 event and state watcher (#86), LC6
+  scheduled watcher and alert routing (#87).
+- Order: LC0, LC1, LC2, LC4, LC5, LC6; LC3 any time after LC0. Each
+  issue carries its scope and gate.
+- No code change; none started.
+
 ## 2026-12-06: Security landscape
 
 - `docs/security-landscape.md`: scan levels, what each kind of project
