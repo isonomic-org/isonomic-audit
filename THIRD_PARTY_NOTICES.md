@@ -309,3 +309,57 @@ checklist points to: `ethereum` (Ethereum, an L1: no L2 notes), `base`
 `l1-block-number`), `zksync` (ZKsync Era, family `zk-evm`), `linea`
 (Linea, common notes only). `l2` names no network: any other L2. The
 chain IDs listed there are the networks' public identifiers.
+
+## Surveyed, not used
+
+`docs/security-landscape.md` compares these projects by the IDs below.
+Nothing of theirs is in this repository; licences are as their own
+repositories state them on 6 Dec 2026 (GitHub, `owner/name`).
+
+| ID | Project | Repository | Licence |
+|---|---|---|---|
+| C4 | Slither | crytic/slither | AGPL-3.0 |
+| T1 | cargo-audit | rustsec/rustsec | Apache-2.0 OR MIT |
+| T2 | RustSec Advisory Database | rustsec/advisory-db | CC0-1.0; imported entries CC-BY-4.0 |
+| T3 | cargo-deny | EmbarkStudios/cargo-deny | MIT OR Apache-2.0 |
+| T4 | cargo-geiger | geiger-rs/cargo-geiger | Apache-2.0 OR MIT |
+| T5 | cargo-vet | mozilla/cargo-vet | Apache-2.0 or MIT |
+| T6 | Clippy | rust-lang/rust-clippy | MIT OR Apache-2.0 |
+| T7 | cargo-fuzz | rust-fuzz/cargo-fuzz | MIT OR Apache-2.0 |
+| T8 | Kani | model-checking/kani | MIT OR Apache-2.0 |
+| T9 | Miri | rust-lang/miri | MIT OR Apache-2.0 |
+| T10 | cargo-auditable | rust-secure-code/cargo-auditable | MIT OR Apache-2.0 |
+| T11 | Dylint | trailofbits/dylint | MIT OR Apache-2.0 |
+| T12 | Semgrep | semgrep/semgrep | LGPL-2.1 |
+| T13 | Semgrep rules | semgrep/semgrep-rules | Semgrep Rules License v1.0 |
+| T14 | Opengrep | opengrep/opengrep | LGPL-2.1 |
+| T15 | CodeQL | github/codeql | queries MIT; engine under GitHub's own terms |
+| T16 | Mythril | ConsenSysDiligence/mythril | MIT |
+| T17 | Echidna | crytic/echidna | AGPL-3.0 |
+| T18 | Medusa | crytic/medusa | AGPL-3.0 |
+| T19 | Halmos | a16z/halmos | AGPL-3.0 |
+| T20 | semgrep-smart-contracts | Decurity/semgrep-smart-contracts | CC-BY-NC-SA-4.0 |
+| T21 | Solhint | protofire/solhint | MIT |
+| T22 | Certora Prover | Certora/CertoraProver | GPL-3.0 |
+| T23 | Kontrol | runtimeverification/kontrol | BSD-3-Clause |
+| T24 | Wake | Ackee-Blockchain/wake | ISC |
+| T25 | Gambit | Certora/gambit | MIT |
+| T26 | OpenZeppelin Upgrades | OpenZeppelin/openzeppelin-upgrades | MIT |
+| T27 | Solidity compiler (SMTChecker) | ethereum/solidity | GPL-3.0 |
+| T28 | Gitleaks | gitleaks/gitleaks | MIT |
+| T29 | TruffleHog | trufflesecurity/trufflehog | AGPL-3.0 |
+| T30 | detect-secrets | Yelp/detect-secrets | Apache-2.0 |
+| T31 | zizmor | zizmorcore/zizmor | MIT |
+| T32 | actionlint | rhysd/actionlint | MIT |
+| T33 | OpenSSF Scorecard | ossf/scorecard | Apache-2.0 |
+| T34 | Harden-Runner | step-security/harden-runner | Apache-2.0 |
+| T35 | poutine | boostsecurityio/poutine | Apache-2.0 |
+| T36 | OSV-Scanner | google/osv-scanner | Apache-2.0 |
+| T37 | GitHub Advisory Database | github/advisory-database | CC-BY-4.0 |
+| T38 | Trivy | aquasecurity/trivy | Apache-2.0 |
+| T39 | Grype | anchore/grype | Apache-2.0 |
+| T40 | dependency-review-action | actions/dependency-review-action | MIT |
+| T41 | cargo-cyclonedx | CycloneDX/cyclonedx-rust-cargo | Apache-2.0 AND MIT |
+| T42 | hadolint | hadolint/hadolint | GPL-3.0 |
+| T43 | Bandit | PyCQA/bandit | Apache-2.0 |
+| T44 | pip-audit | pypa/pip-audit | Apache-2.0 |

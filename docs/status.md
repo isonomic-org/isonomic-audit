@@ -2,6 +2,25 @@
 
 Newest first.
 
+## 2026-12-06: Security landscape and planned coverage
+
+- `docs/security-landscape.md`: what scanning each of the organization's
+  27 repositories needs (languages, contracts, supply chain, secrets in
+  reach, CI exposure, a level from 0 to 3), the outside tools that do
+  that work with each one's licence and a decision (in, adapt, data, own
+  CI, noted), and a feature matrix with this tool's status.
+- `docs/security-landscape-issues.md`: fifteen drafted issues, one per
+  feature the matrix marks planned, each with an area label and
+  acceptance criteria. None is filed yet. Features built or tracked by
+  an open issue have none.
+- `THIRD_PARTY_NOTICES.md` gains "Surveyed, not used": C4 and T1 to T44,
+  named there only. Nothing of theirs is in the repository.
+- Recorded on the way: C3's repository is archived as retired, so its
+  pin is final; C4, T17, T18, T19 and T29 are AGPL-3.0 and are noted,
+  not vendored; T20 is non-commercial and T13's licence restricts
+  redistribution, so neither is used.
+- No code change. No finding about any repository is in these files.
+
 ## 2026-11-29: C5's threat profiles (issue #38)
 
 - C5's eight protocol threat profiles (lending, DEX/AMM, vault,
@@ -304,40 +323,5 @@ Newest first.
   because of C3's own suppression comment for that line and detector,
   which its unit test counts, and takes a contract path as a glob.
 - Lint IDs may contain digits (unsafe-erc20-operation).
-
-## 2026-11-29: Track B2, second ports
-
-- `crates/sol/src/c3/`: eleven more of C3's detectors (storage, types and
-  compiler versions): storage-array-memory-edit, incorrect-caret-operator,
-  signed-integer-storage-array, nested-struct-in-mapping,
-  dynamic-array-length-assignment, experimental-encoder,
-  constant-function-changes-state, constant-function-contains-assembly,
-  push-zero-opcode, unspecific-solidity-pragma and
-  state-variable-init-order. All eleven match C3 on its test contracts.
-- `xtask/c3/vendor.py` also reads C3's via-IR test project and its
-  committed report, for state-variable-init-order.
-- pre-declared-local-variable-usage skips the parameter names of a
-  function type inside an array or mapping type too.
-
-## 2026-11-29: Track B2, first ports
-
-- `crates/sol/src/c3/`: eight of C3's detectors on C2's framework
-  (shadowing, declarations and constructors), wired in by patches in
-  `xtask/c2/vendor.py`, so the copy of C2 is unchanged apart from them.
-- `xtask/c3/vendor.py` copies C3's test contracts and the instances C3
-  reports in them; `tests/c3_parity.rs` checks every port against them.
-  All eight match.
-- `state-variable-init-order` moves to the next port PR.
-
-## 2026-11-29: Track B2 started (C3 gap list)
-
-- `docs/sol-c3-gap.md`: C3's 88 detectors at its pin against C2's 94
-  lints. 46 are covered by a C2 lint, 11 only in part and 31 not at all;
-  the 42 are ported in five PRs by theme, each with the instances C3
-  reports on its own test contracts.
-- Severity for the ports on C2's scale: high only for a bug that still
-  compiles on current compilers, so the scan-job gate stays on live bugs.
-- Working rules for commits, review, merges, `needs-master`, CI runners and
-  scanning other repositories added to `CONTRIBUTING.md`.
 
 Earlier entries are in `docs/status-earlier.md`.
