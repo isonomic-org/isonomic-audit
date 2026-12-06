@@ -2,6 +2,41 @@
 
 Newest first; later entries are in `docs/status.md`.
 
+## 2026-11-29: Track B2, second ports
+
+- `crates/sol/src/c3/`: eleven more of C3's detectors (storage, types and
+  compiler versions): storage-array-memory-edit, incorrect-caret-operator,
+  signed-integer-storage-array, nested-struct-in-mapping,
+  dynamic-array-length-assignment, experimental-encoder,
+  constant-function-changes-state, constant-function-contains-assembly,
+  push-zero-opcode, unspecific-solidity-pragma and
+  state-variable-init-order. All eleven match C3 on its test contracts.
+- `xtask/c3/vendor.py` also reads C3's via-IR test project and its
+  committed report, for state-variable-init-order.
+- pre-declared-local-variable-usage skips the parameter names of a
+  function type inside an array or mapping type too.
+
+## 2026-11-29: Track B2, first ports
+
+- `crates/sol/src/c3/`: eight of C3's detectors on C2's framework
+  (shadowing, declarations and constructors), wired in by patches in
+  `xtask/c2/vendor.py`, so the copy of C2 is unchanged apart from them.
+- `xtask/c3/vendor.py` copies C3's test contracts and the instances C3
+  reports in them; `tests/c3_parity.rs` checks every port against them.
+  All eight match.
+- `state-variable-init-order` moves to the next port PR.
+
+## 2026-11-29: Track B2 started (C3 gap list)
+
+- `docs/sol-c3-gap.md`: C3's 88 detectors at its pin against C2's 94
+  lints. 46 are covered by a C2 lint, 11 only in part and 31 not at all;
+  the 42 are ported in five PRs by theme, each with the instances C3
+  reports on its own test contracts.
+- Severity for the ports on C2's scale: high only for a bug that still
+  compiles on current compilers, so the scan-job gate stays on live bugs.
+- Working rules for commits, review, merges, `needs-master`, CI runners and
+  scanning other repositories added to `CONTRIBUTING.md`.
+
 ## 2026-11-28: Track B4 built (Rust analysis)
 
 - `isonomic-audit-rs`: C8's ten general Rust detectors as source-level
