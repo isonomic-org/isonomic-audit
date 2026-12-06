@@ -276,5 +276,5 @@ touches track B3. The list is in suggested order.
 - **Bounded-parallel lens passes (pressure point 3 in section 1).** Run
   them under the existing concurrency limit, reusing the default pass's
   assembled prompt.
-- **Planned splits** for the files listed in pressure point 5, each a
-  pull request of its own with no other change.
+- **Planned splits** for the files listed in pressure point 5 in section 1,
+  each a pull request of its own with no other change.
