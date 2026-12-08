@@ -114,7 +114,7 @@ pub struct ProcessParams {
     pub enrich: Option<EnrichFn>,
     pub budgets: Budgets,
     /// Gets what the run spent, however it ends (an error included).
-    pub spend: crate::budget::Spend,
+    pub spend: crate::budget::SpendTally,
     /// Which files get lens passes on top of the default pass. `Changed`
     /// means the direct-mode file list; a standard run has none.
     pub lenses: LensScope,

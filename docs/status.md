@@ -26,8 +26,9 @@ Newest first.
   for the new cases above.
 - A run adds what it spent to the budget file however it ends: done,
   stopped, failed with an error or ended by a signal. A file that cannot
-  be updated is a warning after the run's report, and the command exits
-  1 where it would have exited 0.
+  be updated is a warning after the run's report, naming the tokens and
+  cost it could not add, and the command exits 1 where it would have
+  exited 0.
 - The update lock is an operating-system lock on `<path>.lock`, dropped
   when its holder exits, so a command killed while updating the file
   blocks no later one and nobody has to remove anything.

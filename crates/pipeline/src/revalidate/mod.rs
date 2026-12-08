@@ -75,7 +75,7 @@ pub struct RevalidateOptions {
     /// Isonomic addition: caps on cost, tokens and time, as on `process`.
     pub budgets: crate::process::Budgets,
     /// Gets what the run spent, however it ends (an error included).
-    pub spend: crate::budget::Spend,
+    pub spend: crate::budget::SpendTally,
     /// Variant analysis: at most this many follow-up passes, one per root
     /// cause this run confirmed in a finding from a full `process` run (a
     /// hand-run audit). 0, the default here, turns it off.

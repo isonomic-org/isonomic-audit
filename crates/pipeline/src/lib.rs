@@ -18,7 +18,7 @@ mod join;
 
 pub use batch::batch_candidates;
 pub use budget::file::{BudgetFile, BudgetFileError};
-pub use budget::{BudgetGuard, Budgets, Spend, StopReason};
+pub use budget::{BudgetGuard, Budgets, SpendTally, StopReason};
 pub use enrich::{
     CodeOwners, EnrichOptions, EnrichOutcome, EnrichProgress, EnrichProgressKind, enrich,
     enrich_file_record, enrich_fn,

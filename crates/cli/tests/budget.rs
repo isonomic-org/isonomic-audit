@@ -337,7 +337,8 @@ async fn a_file_that_cannot_be_updated_does_not_hide_the_run() {
     assert!(s.contains("Processing complete."), "the run is reported: {s}");
     assert!(s.contains("Findings: 1"), "{s}");
     assert!(s.contains("Warning:") && s.contains(budget.to_str().unwrap()), "{s}");
-    assert!(s.contains(&format!("({} tokens) is not in it", 2 * PER_REPLY)), "{s}");
+    let spend = format!("({} tokens, $", 2 * PER_REPLY);
+    assert!(s.contains(&spend) && s.contains(") is not in it"), "tokens and cost: {s}");
     assert_eq!(code, 1, "the file no longer shows what is left: {s}");
     assert_eq!(fs::read_to_string(&budget).unwrap(), "not a budget", "left alone");
 }

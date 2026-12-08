@@ -15,9 +15,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
-use isonomic_audit_pipeline::{BudgetFile, Budgets, Spend, StopReason};
+use isonomic_audit_pipeline::{BudgetFile, Budgets, SpendTally, StopReason};
 
 use crate::style::{DIM, RESET, YELLOW};
+use crate::workspace::Workspace;
 
 /// Set once this process failed to add its spend to a budget file.
 static NOT_RECORDED: AtomicBool = AtomicBool::new(false);
@@ -26,14 +27,13 @@ static NOT_RECORDED: AtomicBool = AtomicBool::new(false);
 pub fn exit_code(code: i32) -> i32 {
     if code == 0 && NOT_RECORDED.load(Ordering::SeqCst) { 1 } else { code }
 }
-use crate::workspace::Workspace;
 
 /// The budgets a command runs under and, with `--budget-file`, the file
 /// its spend goes to.
 pub struct Budget {
     pub budgets: Budgets,
     /// For the run to report what it spent to; read by [`Budget::record`].
-    pub spend: Spend,
+    pub spend: SpendTally,
     file: Option<BudgetFile>,
 }
 
@@ -41,13 +41,13 @@ pub struct Budget {
 /// own limits apply unchanged.
 pub fn open(ws: &Workspace, path: Option<&str>, own: Budgets) -> Result<Budget> {
     let Some(path) = path else {
-        return Ok(Budget { budgets: own, spend: Spend::default(), file: None });
+        return Ok(Budget { budgets: own, spend: SpendTally::default(), file: None });
     };
     let now = ws.store.clock().now_ms();
     let (file, budgets) = BudgetFile::open(Path::new(path), &own, now)?;
     let d = DIM();
     eprintln!("  {d}Budget file: {}{}", file.path().display(), RESET());
-    Ok(Budget { budgets, spend: Spend::default(), file: Some(file) })
+    Ok(Budget { budgets, spend: SpendTally::default(), file: Some(file) })
 }
 
 impl Budget {
@@ -63,7 +63,9 @@ impl Budget {
             Err(e) => {
                 NOT_RECORDED.store(true, Ordering::SeqCst);
                 let (y, r) = (YELLOW(), RESET());
-                eprintln!("{y}Warning:{r} {e}; this run's spend ({tokens} tokens) is not in it");
+                eprintln!(
+                    "{y}Warning:{r} {e}; this run's spend ({tokens} tokens, ${cost_usd:.4}) is not in it"
+                );
                 return;
             }
         };

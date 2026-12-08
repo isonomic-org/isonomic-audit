@@ -17,7 +17,7 @@
 //!   duration limit and the outside cancel. The caller then closes its
 //!   run with the stats it has, whatever stopped it.
 //! - A limit of zero is spent before the run starts.
-//! - What a run spent reaches the caller's [`Spend`] when its guard is
+//! - What a run spent reaches the caller's [`SpendTally`] when its guard is
 //!   dropped, so it is known even when the run ends in an error or is
 //!   dropped by a signal.
 //!
@@ -108,9 +108,9 @@ impl fmt::Display for StopReason {
 /// What the runs given this handle spent, added by each one's guard when
 /// it is dropped, however the run ended. Clones share one tally.
 #[derive(Clone, Debug, Default)]
-pub struct Spend(Arc<Mutex<(u64, f64)>>);
+pub struct SpendTally(Arc<Mutex<(u64, f64)>>);
 
-impl Spend {
+impl SpendTally {
     /// Tokens and cost so far.
     pub fn get(&self) -> (u64, f64) {
         *self.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -139,7 +139,7 @@ pub struct BudgetGuard {
     stop: CancelToken,
     outside: CancelToken,
     spent: Mutex<Spent>,
-    report: Option<Spend>,
+    report: Option<SpendTally>,
 }
 
 impl BudgetGuard {
@@ -171,7 +171,7 @@ impl BudgetGuard {
     /// Adds what this guard's run spent to `spend` when the guard is
     /// dropped.
     #[must_use]
-    pub fn reporting(mut self, spend: Spend) -> Self {
+    pub fn reporting(mut self, spend: SpendTally) -> Self {
         self.report = Some(spend);
         self
     }

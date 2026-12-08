@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What a run spent reaches the caller however it ends: a guard adds its
-//! totals to the run's `Spend` when dropped, and a `process` or
+//! totals to the run's `SpendTally` when dropped, and a `process` or
 //! `revalidate` that fails after its model calls still reports them.
 
 mod common;
@@ -14,7 +14,7 @@ use common::budget::{meta, with_findings};
 use common::setup;
 use isonomic_audit_core::registry::{CancelToken, InvestigateError, RevalidateParams};
 use isonomic_audit_pipeline::{
-    BudgetGuard, Budgets, RevalidateOptions, Spend, process, revalidate,
+    BudgetGuard, Budgets, RevalidateOptions, SpendTally, process, revalidate,
 };
 use isonomic_audit_testkit::stub::StubInvestigator;
 
@@ -31,7 +31,7 @@ fn failed() -> InvestigateError {
 
 #[test]
 fn a_dropped_guard_adds_its_spend() {
-    let spend = Spend::default();
+    let spend = SpendTally::default();
     let guard = BudgetGuard::new(Budgets::default(), CancelToken::new()).reporting(spend.clone());
     guard.meter().add_reply(Some(70), Some(30), Some(0.25));
     guard.record(&meta(10, 0.0));
@@ -63,7 +63,7 @@ async fn a_failing_process_still_reports_its_spend() {
     let mut p = fx.params(stub.clone());
     p.batch_size = Some(1);
     p.concurrency = Some(1);
-    let spend = Spend::default();
+    let spend = SpendTally::default();
     p.spend = spend.clone();
     assert!(process(p).await.is_err(), "the run cannot be closed");
     let calls = stub.investigate_calls.lock().unwrap().len() as u64;
@@ -84,7 +84,7 @@ async fn a_failing_revalidate_still_reports_its_spend() {
         }));
     let mut o = RevalidateOptions::new(Arc::clone(&fx.store), &fx.pid, stub);
     o.concurrency = Some(1);
-    let spend = Spend::default();
+    let spend = SpendTally::default();
     o.spend = spend.clone();
     assert!(revalidate(o).await.is_err(), "the run cannot be closed");
     let (tokens, cost) = spend.get();

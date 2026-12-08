@@ -190,7 +190,9 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
     };
     // The pass runs under the same guard as `process` and `revalidate`
     // (`crate::budget`). A limit already spent, or a cancel already
-    // given, stops it before it starts.
+    // given, stops it before it starts. The guard has no `.reporting(..)`:
+    // `maturity` takes no `--budget-file`, so its spend is added to no
+    // tally. Give it a `SpendTally` when that option is added.
     let guard = BudgetGuard::new(p.budgets, p.cancel.clone());
     if let Some(why) = guard.stopped() {
         pass.status = PassStatus::Stopped(match why {
