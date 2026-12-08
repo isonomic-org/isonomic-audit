@@ -8,10 +8,28 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use isonomic_audit_core::config::{
-    CONFIG_DIR, CONFIG_FILE, LoadedConfig, load_config, validate_project_id,
+    AuditConfig, CONFIG_DIR, CONFIG_FILE, LoadedConfig, load_config, validate_project_id,
 };
 use isonomic_audit_core::paths::DataRoot;
 use isonomic_audit_core::store::Store;
+
+/// The file `--config` names, set once at start-up.
+static CONFIG_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Reads the config from `file` instead of looking for one.
+pub fn set_config_file(file: PathBuf) {
+    let _ = CONFIG_OVERRIDE.set(file);
+}
+
+/// The config read from `file`. Relative paths in it (project roots,
+/// `dataDir`) resolve as if it were `.isonomic-audit/audit.toml` in `cwd`,
+/// so a copy kept outside the checkout describes the checkout.
+pub fn load_config_file(file: &Path, cwd: &Path) -> Result<LoadedConfig> {
+    let text = std::fs::read_to_string(file)
+        .with_context(|| format!("--config: reading {}", file.display()))?;
+    let config = AuditConfig::parse(&text, file)?;
+    Ok(LoadedConfig { config, path: cwd.join(CONFIG_DIR).join(CONFIG_FILE) })
+}
 
 /// The loaded config (if any) and the store it selects.
 pub struct Workspace {
@@ -23,9 +41,13 @@ impl Workspace {
     /// Finds `.isonomic-audit/audit.toml` from the current directory up.
     /// The data root is `$ISONOMIC_AUDIT_DATA_ROOT`, else the config's
     /// `dataDir` (relative to the config), else `.isonomic-audit/data`.
+    /// With `--config`, that file is read instead and nothing is looked up.
     pub fn load() -> Result<Workspace> {
         let cwd = std::env::current_dir().context("reading the current directory")?;
-        let config = load_config(&cwd)?;
+        let config = match CONFIG_OVERRIDE.get() {
+            Some(file) => Some(load_config_file(file, &cwd)?),
+            None => load_config(&cwd)?,
+        };
         let configured = config.as_ref().map(|c| c.data_root().to_string_lossy().into_owned());
         let store = std::sync::Arc::new(Store::new(DataRoot::from_env(configured.as_deref())));
         Ok(Workspace { config, store })
@@ -164,4 +186,34 @@ pub fn normalize(p: &Path) -> PathBuf {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_from_an_explicit_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (elsewhere, cwd) = (tmp.path().join("base"), tmp.path().join("checkout"));
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::create_dir_all(cwd.join(CONFIG_DIR)).unwrap();
+        // The checkout's own file is not read.
+        std::fs::write(cwd.join(CONFIG_DIR).join(CONFIG_FILE), "[ai]\nbaseUrl = \"https://a\"\n")
+            .unwrap();
+        let file = elsewhere.join("audit.toml");
+        std::fs::write(&file, "[[projects]]\nid = \"p\"\nroot = \"..\"\n").unwrap();
+        let loaded = load_config_file(&file, &cwd).unwrap();
+        assert_eq!(loaded.config.ai.base_url, isonomic_audit_core::config::DEFAULT_BASE_URL);
+        assert_eq!(loaded.dir(), cwd.join(CONFIG_DIR));
+        assert_eq!(loaded.data_root(), cwd.join(CONFIG_DIR).join("data"));
+        assert_eq!(normalize(&loaded.dir().join(&loaded.config.projects[0].root)), cwd);
+        // An empty file is the built-in defaults.
+        std::fs::write(&file, "").unwrap();
+        let empty = load_config_file(&file, &cwd).unwrap();
+        assert!(empty.config.projects.is_empty());
+        assert!(load_config_file(&elsewhere.join("missing.toml"), &cwd).is_err());
+        std::fs::write(&file, "unknown = 1\n").unwrap();
+        assert!(load_config_file(&file, &cwd).is_err());
+    }
 }

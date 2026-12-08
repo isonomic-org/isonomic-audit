@@ -18,6 +18,10 @@ mod workspace;
     about = "Find and investigate security issues in a codebase"
 )]
 struct Cli {
+    /// Read the config from this file instead of .isonomic-audit/audit.toml;
+    /// relative paths in it resolve as if it were there
+    #[arg(long, global = true, value_name = "FILE")]
+    config: Option<std::path::PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -96,6 +100,9 @@ fn main() -> ExitCode {
         _ => {}
     }
     let cli = Cli::parse();
+    if let Some(file) = cli.config {
+        workspace::set_config_file(file);
+    }
     let result = match cli.command {
         Command::Init { target_root, id, force } => {
             commands::init::run(target_root.as_deref(), id.as_deref(), force)

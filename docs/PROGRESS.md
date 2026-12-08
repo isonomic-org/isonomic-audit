@@ -6,7 +6,7 @@
 | M1 Scanner, matchers, scan | Built. Gate met: every example fires; glob, matcher and whole-scan parity vectors green; 2,000 files in about 1 s. |
 | M2 Model, agent, process | Built. Gate met: all 11 prompt samples reproduced; the full loop green against the fake server, through the CLI; hostile table and canary green. Not yet run against a local model (none in the build container). |
 | M3 Revalidate to SARIF | Built. Gate met: self-run on this repo through every command; direct mode exit codes, PR comment and public mode as specified; report output matches R1. |
-| M4 Release, action, rollout | In progress. Release workflow, action and reusable workflow written; no release cut and no consumer rollout yet. |
+| M4 Release, action, rollout | In progress. Release workflow, action and reusable workflow written; the reusable workflow takes its config from the base branch and the key goes only to the default host or a named trusted one; no release cut and no consumer rollout yet. |
 | B1 Solidity analysis | Built. Gate met: C2's 115 test contracts reproduce its expected output; the three launch repositories scanned and the results read. |
 | B2 C3 gap detectors | Built. Gap list committed (`docs/sol-c3-gap.md`): 42 detectors to port in five PRs; all 42 ported, each matching C3 on its test contracts. costly-loop and empty-block go by new IDs (`loop-reaches-storage-write`, `empty-block-in-function`), since C3's clash with C2's. |
 | B parity run | Corpus, `xtask parity-sol` and its test built. C2 run at its pin and matched; C3 not yet run; C4 after B3. |
