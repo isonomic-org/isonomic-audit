@@ -39,3 +39,8 @@ A scanned repository keeps its state in `.isonomic-audit/`:
 
 See `CONTRIBUTING.md` for the working rules and `docs/status.md` for where things
 stand.
+
+## Architecture
+
+The architecture documentation of this project is maintained outside this
+repository. `docs/` holds reference and usage documents only.

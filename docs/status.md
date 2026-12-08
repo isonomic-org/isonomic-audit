@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-08: Architecture documents moved out (issue #80)
+
+- `docs/architecture-review.md` and `docs/security-landscape.md` are
+  removed. Neither changed after the commit that added them (`bdaa744`).
+- The architecture documentation of this project is maintained outside
+  this repository; `README.md` says so. No architecture documents are
+  added here from now on.
+- The entries of 2026-12-06 below and the two rows in
+  `docs/PROGRESS.md` no longer point at the removed paths.
+- No code change.
+
 ## 2026-12-08: CI config from the base branch
 
 - The reusable workflow reads `.isonomic-audit/audit.toml` from the pull
@@ -44,26 +55,27 @@ Newest first.
 
 ## 2026-12-06: Security landscape
 
-- `docs/security-landscape.md`: scan levels, what each kind of project
-  needs from scanning, the licence rule for anything taken from outside,
-  and a feature matrix with this tool's status.
-- Fifteen features are marked planned (section 5), one issue each, to be
-  filed once the document is merged. Features already built or tracked
-  by an open issue (#27, #34, #35, #41, #45, #47) get none.
+- Written: scan levels, what each kind of project needs from scanning,
+  the licence rule for anything taken from outside, and a feature matrix
+  with this tool's status. The document is kept outside this repository
+  (entry of 2026-12-08).
+- Fifteen features are marked planned, one issue each, still to be
+  filed. Features already built or tracked by an open issue (#27, #34,
+  #35, #41, #45, #47) get none.
 - No code change.
 
 ## 2026-12-06: Architecture review
 
-- `docs/architecture-review.md`: a read-through of the workspace at
-  `a69532f` with its structure, the invariants that hold (rules 2, 4, 5
-  and 12), structural pressure points, a QA plan, issues and an
-  optimization plan.
+- Written: a read-through of the workspace at `a69532f` with its
+  structure, the invariants that hold (rules 2, 4, 5 and 12), structural
+  pressure points, a QA plan, issues and an optimization plan. The
+  document is kept outside this repository (entry of 2026-12-08).
 - Main points: budget and stop logic in three copies; no whole-prompt
   size budget; serial lens passes; a macOS leg on dispatch and schedule;
   no property tests yet in `scanner`, `sol` and `rs`.
 - Eight small, behaviour-preserving changes planned as one pull request
-  each (section 6.1), and the larger work that needs its own design
-  (section 6.2). Track B3 is not touched.
+  each, and the larger work that needs its own design. Track B3 is not
+  touched.
 - Security problems are not described in the review (`SECURITY.md`).
 - No code change. Entries before B5 moved to `docs/status-earlier.md`
   to keep this file under the size limit.
