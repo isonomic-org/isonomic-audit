@@ -12,7 +12,11 @@ use crate::process::{ProgressType, emit};
 
 impl Run<'_> {
     pub(in crate::revalidate) fn finish(self) -> Result<RevalidateOutcome, StoreError> {
+        let stopped = self.guard.stopped();
+        let total_tokens = self.guard.tokens();
         let s = self.state.into_inner().unwrap_or_else(|e| e.into_inner());
+        // What failed and cancelled invocations spent is on the meter only.
+        let cost_usd = self.guard.cost_usd().max(s.cost_usd);
         let n = |v: usize| Some(Num::from(v));
         let stats = RunStats {
             findings_revalidated: n(s.revalidated),
@@ -21,12 +25,12 @@ impl Run<'_> {
             fixed: n(s.fixed),
             uncertain: n(s.uncertain),
             duplicates: n(s.duplicates),
-            total_cost_usd: Some(Num(s.cost_usd)),
+            total_cost_usd: Some(Num(cost_usd)),
             ..Default::default()
         };
         self.o.store.complete_run(&self.o.project_id, self.run_id, RunPhase::Done, Some(&stats))?;
         let rejected = s.dupe_rejected.len();
-        let message = match &s.quota {
+        let message = match stopped.as_ref().and_then(|r| r.quota()) {
             Some(_) => format!(
                 "Revalidation stopped: Isonomic AI API quota exhausted ({} verdicts before stop)",
                 s.revalidated
@@ -66,9 +70,9 @@ impl Run<'_> {
             duplicates_rejected: rejected,
             requested: s.requested,
             unresolved: s.unresolved,
-            quota_exhausted: s.quota,
-            budget_reached: s.budget,
-            total_cost_usd: s.cost_usd,
+            stopped,
+            total_cost_usd: cost_usd,
+            total_tokens,
             variant_passes: s.variants[0],
             variant_findings: s.variants[1],
             variant_root_causes_skipped: s.variants[2],

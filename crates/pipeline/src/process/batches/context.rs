@@ -266,16 +266,8 @@ impl Shared<'_> {
                     continue;
                 }
             };
-            {
-                let mut t = lock(&self.t);
-                t.context_passes += 1;
-                t.cost_usd += got.meta.cost_usd.unwrap_or(0.0);
-                if let Some(u) = &got.meta.usage {
-                    t.input_tokens += u.input_tokens.get();
-                    t.output_tokens += u.output_tokens.get();
-                }
-                t.duration_ms += got.meta.duration_ms;
-            }
+            self.spent(&got.meta);
+            lock(&self.t).context_passes += 1;
             let Some(context) = cap_context(&got.text) else {
                 self.note(format!("the pass over {file} gave no answer"));
                 continue;

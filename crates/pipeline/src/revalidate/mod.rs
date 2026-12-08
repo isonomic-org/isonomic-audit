@@ -7,11 +7,12 @@
 //! finding and then noise, batches them, and asks the investigator for a
 //! verdict on each finding. Each invocation's verdicts are reconciled and
 //! written at once (see [`invoke`]); findings still without a verdict are
-//! retried per file, then one at a time. A quota stop cancels the run and
-//! launches no more batches. Files are not claimed, as in R1. After the
-//! batches, the variant passes (Isonomic addition, [`variants`]) look for
-//! more of what the run confirmed; what they find is revalidated by the
-//! same stages.
+//! retried per file, then one at a time. A quota stop, a budget stop or a
+//! cancel (`crate::budget`) cancels the batches in flight, launches no
+//! more, and closes the run with the verdicts written so far. Files are
+//! not claimed, as in R1. After the batches, the variant passes (Isonomic
+//! addition, [`variants`]) look for more of what the run confirmed; what
+//! they find is revalidated by the same stages.
 //!
 //! Not ported, as for `process`: the content-filter brake.
 
@@ -34,6 +35,7 @@ use isonomic_audit_core::{Num, Store, StoreError};
 use serde_json::{Map, Value};
 
 use crate::batch::batch_candidates;
+use crate::budget::StopReason;
 use crate::join::join_all;
 use crate::process::{EnrichFn, ProcessError, ProcessProgress, ProgressFn, ProgressType, emit};
 use crate::select::noise_score;
@@ -129,10 +131,11 @@ pub struct RevalidateOutcome {
     /// Findings still without a verdict; non-empty means the run is
     /// incomplete.
     pub unresolved: Vec<ExpectedFinding>,
-    pub quota_exhausted: Option<String>,
-    /// The cost, token or duration budget that stopped the run.
-    pub budget_reached: Option<String>,
+    /// What stopped the run early: a limit, a quota stop or a cancel.
+    pub stopped: Option<StopReason>,
     pub total_cost_usd: f64,
+    /// Input plus output tokens the run used.
+    pub total_tokens: u64,
     /// Variant passes run; their findings are in the counts above.
     pub variant_passes: usize,
     /// Findings the variant passes added.
@@ -328,27 +331,9 @@ async fn run_body(
         }
         join_all((0..concurrency.min(n)).map(|_| worker()).collect()).await;
     };
-    {
-        tokio::pin!(work);
-        let limit = o.budgets.max_duration;
-        let mut timed = limit.is_none();
-        let deadline = tokio::time::Instant::now() + limit.unwrap_or_default();
-        loop {
-            tokio::select! {
-                _ = &mut work => break,
-                _ = o.cancel.cancelled() => { run.stop.cancel(); break }
-                _ = tokio::time::sleep_until(deadline), if !timed => {
-                    timed = true;
-                    run.out_of_time(limit.unwrap_or_default());
-                }
-            }
-        }
-    }
-    // An external cancel leaves the workers mid-batch; their writes so far
-    // are on disk and the run is closed by the interrupt handler.
-    if o.cancel.is_cancelled() {
-        return Err(ProcessError::Invalid("revalidation cancelled".into()));
-    }
+    // Whatever stops the run, the workers are awaited and the run is
+    // closed with its stats, as `process` does.
+    run.guard.drive(work).await;
     Ok(run.finish()?)
 }
 

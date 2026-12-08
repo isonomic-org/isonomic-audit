@@ -1,6 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub mod budget;
 pub mod common;
 pub mod direct;
 pub mod enrich;

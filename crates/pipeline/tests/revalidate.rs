@@ -153,7 +153,7 @@ async fn quota_stops_new_batches() {
     }));
     let r = revalidate(opts(&fx, Arc::clone(&stub))).await.unwrap();
     assert_eq!(calls(&stub), 1);
-    assert_eq!(r.quota_exhausted.as_deref(), Some("insufficient_quota"));
+    assert_eq!(r.stopped.as_ref().and_then(|s| s.quota()), Some("insufficient_quota"));
     assert_eq!(r.unresolved.len(), 1, "the launched batch's finding");
     let meta = fx.store.read_run_meta(&fx.pid, &r.run_id).unwrap();
     assert_eq!(meta.phase, isonomic_audit_core::types::RunPhase::Done);

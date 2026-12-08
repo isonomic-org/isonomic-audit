@@ -126,6 +126,7 @@ pub fn run(project_id: Option<&str>, f: &Flags) -> Result<i32> {
             max_cost_usd: f.max_cost_usd,
             max_tokens: f.max_tokens,
             max_duration,
+            require_usage: false,
         },
         cancel: CancelToken::new(),
         sol_worker: std::env::current_exe().ok(),

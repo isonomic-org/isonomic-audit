@@ -55,7 +55,8 @@ pub struct Session<'a> {
     pub cached_tokens: u64,
     pub cost_usd: Option<f64>,
     pub api_ms: u64,
-    /// The run-wide count every response is added to as it arrives.
+    /// The run-wide count every response is added to as it arrives; its
+    /// token and cost limits stop the tool turns too.
     pub meter: TokenMeter,
     /// The tool turns stop once the session has cost this much.
     pub max_cost_usd: Option<f64>,
@@ -126,8 +127,7 @@ impl<'a> Session<'a> {
         self.turns += 1;
         self.input_tokens += reply.usage.input_tokens.unwrap_or(0);
         self.output_tokens += reply.usage.output_tokens.unwrap_or(0);
-        self.meter
-            .add(reply.usage.input_tokens.unwrap_or(0) + reply.usage.output_tokens.unwrap_or(0));
+        self.meter.add_reply(reply.usage.input_tokens, reply.usage.output_tokens, reply.cost_usd);
         self.cached_tokens += reply.usage.cached_input_tokens.unwrap_or(0);
         if let Some(c) = reply.cost_usd {
             *self.cost_usd.get_or_insert(0.0) += c;
@@ -139,7 +139,8 @@ impl<'a> Session<'a> {
                 reply.cost_usd,
             );
         }
-        if self.max_cost_usd.is_some() && reply.cost_usd.is_none() && !self.cost_unknown_warned {
+        let cost_limited = self.max_cost_usd.is_some() || self.meter.has_cost_limit();
+        if cost_limited && reply.cost_usd.is_none() && !self.cost_unknown_warned {
             self.cost_unknown_warned = true;
             self.emit(ProgressKind::Error, COST_UNKNOWN.to_owned(), None);
         }
@@ -220,7 +221,9 @@ impl<'a> Session<'a> {
                 Some(Exhausted::Turns)
             } else if max_tokens.is_some_and(|m| self.tokens() >= m) || self.meter.exhausted() {
                 Some(Exhausted::Tokens)
-            } else if self.max_cost_usd.is_some_and(|m| self.cost_usd.unwrap_or(0.0) >= m) {
+            } else if self.max_cost_usd.is_some_and(|m| self.cost_usd.unwrap_or(0.0) >= m)
+                || self.meter.cost_exhausted()
+            {
                 Some(Exhausted::Cost)
             } else {
                 None

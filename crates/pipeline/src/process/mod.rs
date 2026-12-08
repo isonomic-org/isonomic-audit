@@ -6,9 +6,10 @@
 //! Creates or resumes a run, selects and orders the work, claims it under
 //! the project mutex, batches it, and runs the investigator over the
 //! batches with bounded concurrency. Results merge into the records
-//! additively; a batch that fails marks its files `error`. A quota stop or
-//! a budget stop cancels in-flight batches, launches no more, and returns
-//! claimed but unlaunched files to `pending`.
+//! additively; a batch that fails marks its files `error`. A quota stop, a
+//! budget stop or a cancel (`crate::budget`) cancels in-flight batches,
+//! launches no more, returns claimed but unlaunched files to `pending`
+//! and closes the run with what it did.
 //!
 //! Not ported: R1's content-filter brake and per-file retry. That reacts
 //! to a provider's content-filter refusal, which the Isonomic AI API does
@@ -35,6 +36,7 @@ use isonomic_audit_scanner::tech::read_tech_json;
 use serde_json::{Map, Value};
 
 use crate::batch::{DEFAULT_BATCH_SIZE, batch_candidates};
+pub use crate::budget::{Budgets, StopReason};
 use crate::files::DiffBase;
 pub use crate::select::Reinvestigate;
 use crate::select::{Selection, narrow, select_work};
@@ -71,18 +73,6 @@ pub struct ProcessProgress {
 
 pub type ProgressFn = Arc<dyn Fn(ProcessProgress) + Send + Sync>;
 pub type EnrichFn = Arc<dyn Fn(&mut FileRecord, &Path) -> Result<(), String> + Send + Sync>;
-
-/// Spend limits. Each stops new batches once reached and cancels the
-/// batches in flight. `max_cost_usd` is R1's; the others are Isonomic
-/// additions (spec 5.5).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Budgets {
-    pub max_cost_usd: Option<f64>,
-    /// Input plus output tokens across the run; works before prices exist.
-    pub max_tokens: Option<u64>,
-    /// Wall-clock limit on the batch phase.
-    pub max_duration: Option<Duration>,
-}
 
 pub struct ProcessParams {
     pub store: Arc<Store>,
@@ -210,13 +200,10 @@ pub struct ProcessOutcome {
     pub finding_count: usize,
     /// Batches whose investigator failed; CI gates on this.
     pub error_batch_count: usize,
-    pub quota_exhausted: Option<String>,
     pub total_cost_usd: Option<f64>,
     pub total_tokens: u64,
-    /// (limit, actual)
-    pub cost_limit_reached: Option<(f64, f64)>,
-    pub token_limit_reached: Option<(u64, u64)>,
-    pub duration_limit_reached: Option<Duration>,
+    /// What stopped the run early: a limit, a quota stop or a cancel.
+    pub stopped: Option<StopReason>,
     /// Direct-mode paths that had no record, and similar notices.
     pub warnings: Vec<String>,
 }

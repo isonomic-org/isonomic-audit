@@ -175,15 +175,7 @@ impl Shared<'_> {
     ) -> Result<usize, BatchError> {
         let p = self.p;
         let meta = &out.meta;
-        {
-            let mut t = lock(&self.t);
-            t.cost_usd += meta.cost_usd.unwrap_or(0.0);
-            if let Some(u) = &meta.usage {
-                t.input_tokens += u.input_tokens.get();
-                t.output_tokens += u.output_tokens.get();
-            }
-            t.duration_ms += meta.duration_ms;
-        }
+        self.spent(meta);
 
         // Batch-level numbers are split evenly over the files that get an
         // entry, so summing per-file entries gives the run total.

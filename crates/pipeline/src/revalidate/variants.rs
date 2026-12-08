@@ -194,7 +194,7 @@ pub(super) async fn hunt(run: &Run<'_>) -> BTreeMap<String, Vec<String>> {
     let tags = read_tech_json(o.store.root(), &o.project_id).map(|t| t.tags).unwrap_or_default();
     let n = causes.len();
     for (k, cause) in causes.into_iter().enumerate() {
-        run.check_budgets();
+        run.guard.check();
         if run.stop.is_cancelled() || o.cancel.is_cancelled() {
             break;
         }

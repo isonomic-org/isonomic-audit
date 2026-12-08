@@ -172,7 +172,7 @@ async fn budgets_quota_and_cancel_stop_the_passes() {
     let mut o = opts(&fx, Arc::clone(&stub), 5);
     o.budgets.max_tokens = Some(4);
     let out = revalidate(o).await.unwrap();
-    assert!(out.budget_reached.is_some());
+    assert!(out.stopped.as_ref().is_some_and(|s| s.is_budget()));
     assert!(passes(&stub).is_empty());
 
     // The first pass crosses the cap: the second does not start, and its
@@ -183,7 +183,7 @@ async fn budgets_quota_and_cancel_stop_the_passes() {
     o.budgets.max_tokens = Some(10);
     let out = revalidate(o).await.unwrap();
     assert_eq!(passes(&stub), ["a.ts"]);
-    assert!(out.budget_reached.as_deref().unwrap().contains("Token limit"));
+    assert!(out.stopped.as_ref().unwrap().to_string().contains("Token limit"));
     assert!(fx.read("b.ts").findings[0].revalidation.is_none());
 
     // A quota stop in a pass stops the rest.
@@ -194,7 +194,7 @@ async fn budgets_quota_and_cancel_stop_the_passes() {
         }));
     let out = revalidate(opts(&fx, Arc::clone(&stub), 5)).await.unwrap();
     assert_eq!(stub.investigate_calls.lock().unwrap().len(), 1);
-    assert_eq!(out.quota_exhausted.as_deref(), Some("insufficient_quota"));
+    assert_eq!(out.stopped.as_ref().and_then(|s| s.quota()), Some("insufficient_quota"));
 
     // Any other failure is counted and the next pass runs.
     let fx = audit(&["a.ts", "x.py"], &[], false).await;
@@ -215,7 +215,7 @@ async fn budgets_quota_and_cancel_stop_the_passes() {
     }));
     let mut o = opts(&fx, Arc::clone(&stub), 5);
     o.cancel = cancel;
-    let err = revalidate(o).await.unwrap_err();
-    assert!(err.to_string().contains("cancelled"));
+    let out = revalidate(o).await.unwrap();
+    assert_eq!(out.stopped, Some(isonomic_audit_pipeline::StopReason::Cancelled));
     assert_eq!(stub.investigate_calls.lock().unwrap().len(), 1);
 }

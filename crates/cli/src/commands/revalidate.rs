@@ -79,6 +79,9 @@ pub struct Options {
     /// Stop after this long, such as 900, 15m or 2h
     #[arg(long, value_name = "DURATION")]
     pub max_duration: Option<String>,
+    /// Share one budget with the other commands of a job: the first command creates PATH from its own limits, later ones run under what is left
+    #[arg(long, value_name = "PATH")]
+    pub budget_file: Option<String>,
     /// Exit 1 when a finding at or above this severity is still standing after revalidation
     #[arg(long, value_name = "SEVERITY")]
     pub fail_on: Option<String>,
@@ -149,6 +152,13 @@ pub fn run(o: Options) -> Result<i32> {
     if !skip_slugs.is_empty() {
         eprintln!("  Skip slugs: {}", skip_slugs.join(", "));
     }
+    let own = isonomic_audit_pipeline::Budgets {
+        max_cost_usd: o.max_cost_usd,
+        max_tokens: o.max_tokens,
+        max_duration,
+        require_usage: false,
+    };
+    let budget = super::budget::open(&ws, o.budget_file.as_deref(), own)?;
     eprintln!();
 
     let mut p = RevalidateOptions::new(Arc::clone(&ws.store), &project_id, agent.investigator);
@@ -167,11 +177,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.skip_slugs = skip_slugs;
     p.project_info = agent.decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.noise_tier = agent.noise_tier;
-    p.budgets = isonomic_audit_pipeline::Budgets {
-        max_cost_usd: o.max_cost_usd,
-        max_tokens: o.max_tokens,
-        max_duration,
-    };
+    p.budgets = budget.budgets;
     p.max_variant_passes = variant_passes(o.max_variant_passes, |k| std::env::var(k).ok());
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.
@@ -196,6 +202,7 @@ pub fn run(o: Options) -> Result<i32> {
         }
     };
 
+    budget.spend(out.total_tokens, out.total_cost_usd)?;
     eprintln!();
     eprintln!("{}Revalidation complete.{r} Run: {b}{}{r}", GREEN(), out.run_id);
     let dupes = if out.duplicates > 0 || out.duplicates_rejected > 0 {
@@ -238,11 +245,11 @@ pub fn run(o: Options) -> Result<i32> {
         n if o.public => eprintln!("  {y}{n} variant-phase warning(s){r}"),
         _ => out.warnings.iter().for_each(|w| eprintln!("  {y}{w}{r}")),
     }
-    if let Some(why) = &out.budget_reached {
+    if let Some(why) = out.stopped.as_ref().filter(|w| w.quota().is_none()) {
         eprintln!("{}{why}.{r} {d}Verdicts written so far are kept; re-run to finish.{r}", RED());
         return Ok(1);
     }
-    if let Some(q) = &out.quota_exhausted {
+    if let Some(q) = out.stopped.as_ref().and_then(|w| w.quota()) {
         eprintln!("{}Isonomic AI quota exhausted:{r} {q}", RED());
         eprintln!("{d}Verdicts written so far are kept; re-run once the quota resets.{r}");
         return Ok(1);

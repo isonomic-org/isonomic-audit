@@ -5,7 +5,8 @@
 //! file list, create the project if needed, scan just those files, then
 //! investigate every one of them. Exit 0 when the run produced no
 //! findings (with `--fail-on`, none at or above that severity), 1 when it
-//! did, a batch failed, or a budget stopped the run early. `--comment-out` writes the PR comment;
+//! did, a batch failed, a budget stopped the run early, or a token limit is
+//! set and the model API reports no usage. `--comment-out` writes the PR comment;
 //! `--public` keeps titles, paths and lines out of the comment and the log.
 
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 use isonomic_audit_core::shutdown;
 use isonomic_audit_core::types::Severity;
-use isonomic_audit_pipeline::{Budgets, ProcessParams, resolve_files};
+use isonomic_audit_pipeline::{Budgets, ProcessParams, StopReason, resolve_files};
 use isonomic_audit_report::{PrCommentOptions, render_pr_comment, severity_rank};
 use isonomic_audit_scanner::scan::{ScanFilesParams, scan_files};
 
@@ -80,6 +81,15 @@ pub fn run(o: Options) -> Result<i32> {
     eprintln!("  Agent: isonomic ({})", agent.model);
     eprintln!("  Root: {}", root.display());
     eprintln!("  Lenses: {}", lenses.as_str());
+    // A token limit that cannot be enforced fails the run (the endpoint
+    // reports no usage): a pull request job must not run uncapped.
+    let own = Budgets {
+        max_cost_usd: o.max_cost_usd,
+        max_tokens: o.max_tokens,
+        max_duration,
+        require_usage: true,
+    };
+    let budget = super::budget::open(&ws, o.budget_file.as_deref(), own)?;
     eprintln!();
     if resolved.file_paths.is_empty() {
         let label = if o.public { "the file source" } else { resolved.source_label.as_str() };
@@ -123,7 +133,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.project_info = decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
     p.noise_tier = agent.noise_tier;
-    p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
+    p.budgets = budget.budgets;
     p.lenses = lenses;
     p.spec_docs = decl.as_ref().and_then(|d| d.spec_docs.clone()).unwrap_or_default();
     p.l2_chains = ws.config.as_ref().and_then(|c| c.config.sol.chains.clone());
@@ -150,6 +160,7 @@ pub fn run(o: Options) -> Result<i32> {
             return Ok(shutdown::signal_exit_code(sigterm));
         }
     };
+    budget.spend(out.total_tokens, out.total_cost_usd.unwrap_or(0.0))?;
     if !o.public {
         for w in &out.warnings {
             eprintln!("{y}{w}{r}");
@@ -170,26 +181,38 @@ pub fn run(o: Options) -> Result<i32> {
     if out.error_batch_count > 0 {
         eprintln!("  {}Errored batches: {}{r}", RED(), out.error_batch_count);
     }
-    if let Some(q) = &out.quota_exhausted {
+    if let Some(q) = out.stopped.as_ref().and_then(|w| w.quota()) {
         eprintln!("{}Isonomic AI quota exhausted:{r} {q}", RED());
+        return Ok(1);
+    }
+    if out.stopped == Some(StopReason::UsageUnreported) {
+        eprintln!();
+        eprintln!(
+            "{}The model API reported no token usage, so the token limit cannot be enforced — exiting 1.{r}",
+            RED()
+        );
         return Ok(1);
     }
     // A budget stop that leaves changed files uninvestigated is never a
     // clean review. A cost or duration limit that trips on the last batch
     // left nothing out; the token limit also cuts batches in flight short,
     // so it always counts.
-    if let Some((limit, actual)) = out.token_limit_reached {
+    if let Some(StopReason::Tokens { limit, used }) = out.stopped {
         eprintln!();
         eprintln!(
-            "{}Stopped at the token limit ({actual} of {limit} tokens); the investigation was cut short — exiting 1.{r}",
+            "{}Stopped at the token limit ({used} of {limit} tokens); the investigation was cut short — exiting 1.{r}",
             RED()
         );
         return Ok(1);
     }
-    let stopped = if let Some((limit, actual)) = out.cost_limit_reached {
-        Some(format!("the cost limit (${actual:.2} of ${limit:.2})"))
-    } else {
-        out.duration_limit_reached.map(|d| format!("the duration limit ({}s)", d.as_secs()))
+    let stopped = match out.stopped {
+        Some(StopReason::Cost { limit, spent }) => {
+            Some(format!("the cost limit (${spent:.2} of ${limit:.2})"))
+        }
+        Some(StopReason::Duration { limit }) => {
+            Some(format!("the duration limit ({}s)", limit.as_secs()))
+        }
+        _ => None,
     };
     // A stop between a file's passes fails its batch without leaving the
     // file out of the default pass; it is still a budget stop.

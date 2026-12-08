@@ -157,7 +157,7 @@ async fn a_failed_context_pass_leaves_the_lenses_without_it() {
     );
     let out = process(params(&fx, &stub, &["sol-units-decimals"])).await.unwrap();
     assert_eq!(out.error_batch_count, 1);
-    assert_eq!(out.quota_exhausted.as_deref(), Some("out"));
+    assert_eq!(out.stopped.as_ref().and_then(|s| s.quota()), Some("out"));
     assert!(lens_prompts(&stub).is_empty());
 }
 
@@ -333,7 +333,7 @@ async fn a_spend_limit_stops_between_context_passes() {
     p.budgets.max_cost_usd = Some(0.1);
     let out = process(p).await.unwrap();
     assert_eq!(context_calls(&stub).len(), 1, "the limit is checked before each pass");
-    assert!(out.cost_limit_reached.is_some());
+    assert!(matches!(out.stopped, Some(isonomic_audit_pipeline::StopReason::Cost { .. })));
     assert!(lens_prompts(&stub).is_empty());
 }
 
