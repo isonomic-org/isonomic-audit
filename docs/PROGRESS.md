@@ -14,7 +14,7 @@
 | B5 Lenses and passes | In progress. Lens mechanism built (#37). Solidity lens set, four-gate revalidation, `sol_entry_points` and C5's threat profiles with `[sol] profiles` and detection built (#38). Rust lens set, C6 judges, key-material and token-integration lenses built (#39). C7 slug catalogue with SC labels built (#40). Context pass with per-file cache, units-and-decimals, specification-compliance and differential-review lenses and `specDocs` built (#42). Variant-analysis follow-up pass after revalidation built (#43). Code-maturity readiness report (`report --maturity`) built (#46). L2 highlights from C9 with `[sol] chains` and `foundry.toml` detection built (#44). |
 | M5 Isonomic AI API | Blocked on the hosted service's decision record. |
 | M6 Guided setup, fan-out | Needs its own spec. |
-| Architecture review | Written (`docs/architecture-review.md`): structure, invariants, QA plan, issues and an optimization plan of eight small pull requests plus larger design work. No code change; none started. |
-| Security landscape | Written (`docs/security-landscape.md`): scan levels, needs by kind of project, licence rule, feature matrix. Fifteen planned features listed, issues not yet filed. |
+| Architecture review | Written, kept outside this repository (issue #80): structure, invariants, QA plan, issues and an optimization plan of eight small pull requests plus larger design work. No code change; none started. |
+| Security landscape | Written, kept outside this repository (issue #80): scan levels, needs by kind of project, licence rule, feature matrix. Fifteen planned features listed, issues not yet filed. |
 | Live-chain auditing | Planned: milestones LC0 to LC6, issues #81 to #87 (deployed-state checks, storage layout drift, CI job, watcher and alert routing). No code change; none started. |
 | Dependency alerts | Cleared by the change of 2026-12-08: the scan fixture manifest names a patched `next` (15.5.29). No dismissals. |
