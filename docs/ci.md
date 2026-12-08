@@ -54,6 +54,8 @@ config whose `ai.baseUrl` names another host fails the run unless the
 caller names that host in the `trusted-host` input (`host` or
 `host:port`), which the workflow passes as `ISONOMIC_AUDIT_TRUSTED_HOST`.
 The same rule holds outside CI: set the variable to use another endpoint.
+The endpoint must use https; plain http is accepted only for a loopback
+host such as `localhost`.
 
 Neither job builds or runs anything from the checkout. On a public
 repository both commands get `--public`: the comment and the log carry

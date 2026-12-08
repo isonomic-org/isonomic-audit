@@ -33,8 +33,9 @@ pub struct ClientConfig {
 pub const TRUSTED_HOST_ENV: &str = "ISONOMIC_AUDIT_TRUSTED_HOST";
 
 /// Whether `base_url` may receive the key: its host and port are the
-/// default endpoint's, or those `trusted` names. The config file alone can
-/// never send the key elsewhere.
+/// default endpoint's, or those `trusted` names, and it uses https unless
+/// the host is a loopback address. The config file alone can never send the
+/// key elsewhere.
 pub fn check_key_endpoint(base_url: &str, trusted: Option<&str>) -> Result<(), ModelError> {
     let origin = |u: &str| {
         reqwest::Url::parse(u).ok().and_then(|u| {
@@ -44,6 +45,15 @@ pub fn check_key_endpoint(base_url: &str, trusted: Option<&str>) -> Result<(), M
     };
     let target = origin(base_url)
         .ok_or_else(|| ModelError::Config(format!("ai.baseUrl is not a URL: {base_url}")))?;
+    let host = target.0.trim_start_matches('[').trim_end_matches(']');
+    let loopback =
+        host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let scheme = reqwest::Url::parse(base_url).map(|u| u.scheme().to_owned()).unwrap_or_default();
+    if scheme != "https" && !(loopback && scheme == "http") {
+        return Err(ModelError::Config(format!(
+            "ai.baseUrl {base_url} must use https; the API key is not sent in clear text"
+        )));
+    }
     let allowed = std::iter::once(DEFAULT_BASE_URL.to_owned())
         .chain(trusted.map(str::trim).filter(|t| !t.is_empty()).map(|t| format!("https://{t}")));
     if allowed.filter_map(|u| origin(&u)).any(|o| o == target) {
@@ -127,6 +137,29 @@ mod tests {
         ] {
             assert!(check_key_endpoint(url, None).is_err(), "{url}");
             assert!(check_key_endpoint(url, Some("other.example.org")).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn https_required_off_loopback() {
+        // Same host and port as the default, but in clear text.
+        for url in ["http://api.isonomic.com:443", "http://api.isonomic.com"] {
+            let err = check_key_endpoint(url, None).unwrap_err().to_string();
+            assert!(err.contains("must use https"), "{url}: {err}");
+        }
+        let err = check_key_endpoint("http://staging.example.org:443", Some("staging.example.org"))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("must use https"), "{err}");
+        assert!(check_key_endpoint("ftp://api.isonomic.com:443", None).is_err());
+        // Loopback may use http, but its host still has to be trusted.
+        for (url, trusted) in [
+            ("http://localhost:8080", "localhost:8080"),
+            ("http://127.0.0.1:8080", "127.0.0.1:8080"),
+            ("http://[::1]:8080", "[::1]:8080"),
+        ] {
+            assert!(check_key_endpoint(url, Some(trusted)).is_ok(), "{url}");
+            assert!(check_key_endpoint(url, None).is_err(), "{url}");
         }
     }
 

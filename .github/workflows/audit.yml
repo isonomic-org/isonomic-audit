@@ -119,7 +119,7 @@ jobs:
           else
             : > "$base"
           fi
-          if isonomic-audit --help | grep -e '--config' >/dev/null; then
+          if isonomic-audit --help | grep -E '^[[:space:]]+--config[[:space:]=]' >/dev/null; then
             echo "AUDIT_CONFIG=$base" >> "$GITHUB_ENV"
           elif [ -s "$base" ]; then
             cp "$base" "$file"
@@ -137,7 +137,7 @@ jobs:
           exit "$status"
       - name: Delete the data directory
         if: always()
-        run: rm -rf .isonomic-audit/data
+        run: rm -rf .isonomic-audit/data "$RUNNER_TEMP/isonomic-audit-base.toml"
 
   # Off until the repository variable ISONOMIC_AUDIT_AI is "true". Pull
   # requests from forks are skipped. One job: findings never leave it except
@@ -209,7 +209,7 @@ jobs:
           else
             : > "$base"
           fi
-          if isonomic-audit --help | grep -e '--config' >/dev/null; then
+          if isonomic-audit --help | grep -E '^[[:space:]]+--config[[:space:]=]' >/dev/null; then
             echo "AUDIT_CONFIG=$base" >> "$GITHUB_ENV"
           elif [ -s "$base" ]; then
             cp "$base" "$file"

@@ -12,7 +12,11 @@ Newest first.
   host, unless `ISONOMIC_AUDIT_TRUSTED_HOST` names another; the workflow
   sets it from the new optional `trusted-host` input. Other hosts are
   refused before the key is read.
-- Unit tests for the host check and for loading the config from a path.
+- The key is only sent over https, except to a loopback host.
+- `init` refuses `--config`, since it writes the checkout's own file.
+- Unit tests for the host and scheme checks and for loading the config
+  from a path; CLI tests that `--config` replaces the checkout's file and
+  that `init` refuses it.
 
 ## 2026-12-08: Dependency alerts on the scan fixture
 
