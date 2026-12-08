@@ -102,7 +102,7 @@ impl<'a> Run<'a> {
         artifacts: PathBuf,
         total: usize,
     ) -> Self {
-        let guard = BudgetGuard::new(o.budgets, o.cancel.clone());
+        let guard = BudgetGuard::new(o.budgets, o.cancel.clone()).reporting(o.spend.clone());
         Run {
             o,
             run_id,

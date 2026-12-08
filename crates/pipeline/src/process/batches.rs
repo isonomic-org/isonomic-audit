@@ -357,7 +357,7 @@ pub(super) async fn run_batches(
     let dir = data.context_dir(&pid).unwrap_or_default();
     let context_cache =
         Arc::new(context::ContextCache::new(dir, move |f| data.context_record_path(&pid, f).ok()));
-    let guard = BudgetGuard::new(p.budgets, p.cancel.clone());
+    let guard = BudgetGuard::new(p.budgets, p.cancel.clone()).reporting(p.spend.clone());
     let s = Shared {
         p,
         store,

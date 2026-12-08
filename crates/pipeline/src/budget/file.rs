@@ -12,8 +12,11 @@
 //!
 //! The file is JSON with a fixed set of keys; anything else in it is an
 //! error, as is a file larger than [`MAX_BYTES`]. It is created whole or
-//! not at all and rewritten atomically, with the update serialised by a
-//! lock file beside it.
+//! not at all and rewritten atomically, with the update serialised by an
+//! advisory lock on a file beside it (`<path>.lock`). The operating
+//! system drops that lock when its holder exits, killed or not, so a
+//! command that died while updating never blocks the next one. The lock
+//! file itself stays.
 
 use std::fs;
 use std::io::{self, Write};
@@ -41,7 +44,7 @@ pub enum BudgetFileError {
     Io(PathBuf, io::Error),
     #[error("budget file {0}: {1}")]
     Invalid(PathBuf, String),
-    #[error("budget file {0}: locked by another command (remove {0}.lock if none is running)")]
+    #[error("budget file {0}: another command is still updating it")]
     Locked(PathBuf),
 }
 
@@ -233,23 +236,20 @@ impl BudgetFile {
         }
     }
 
-    fn lock(&self) -> Result<Lock, BudgetFileError> {
+    /// Holds the update lock until the returned file is dropped. Only a
+    /// live holder blocks: whatever a dead one left is not a lock.
+    fn lock(&self) -> Result<fs::File, BudgetFileError> {
+        let io = |e| BudgetFileError::Io(self.path.clone(), e);
         let path = self.beside(".lock");
+        let f = fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path);
+        let f = f.map_err(io)?;
         for _ in 0..LOCK_TRIES {
-            match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(_) => return Ok(Lock(path)),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => std::thread::sleep(LOCK_WAIT),
-                Err(e) => return Err(BudgetFileError::Io(self.path.clone(), e)),
+            match f.try_lock() {
+                Ok(()) => return Ok(f),
+                Err(fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_WAIT),
+                Err(fs::TryLockError::Error(e)) => return Err(io(e)),
             }
         }
         Err(BudgetFileError::Locked(self.path.clone()))
-    }
-}
-
-struct Lock(PathBuf);
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
     }
 }

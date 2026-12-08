@@ -113,6 +113,8 @@ pub struct ProcessParams {
     /// `enrichFileRecord`); a failure is logged and ignored.
     pub enrich: Option<EnrichFn>,
     pub budgets: Budgets,
+    /// Gets what the run spent, however it ends (an error included).
+    pub spend: crate::budget::Spend,
     /// Which files get lens passes on top of the default pass. `Changed`
     /// means the direct-mode file list; a standard run has none.
     pub lenses: LensScope,
@@ -170,6 +172,7 @@ impl ProcessParams {
             noise_tier: Arc::new(|_| NoiseTier::Normal),
             enrich: None,
             budgets: Budgets::default(),
+            spend: Default::default(),
             lenses: LensScope::None,
             lens_catalog: builtin_lenses().to_vec(),
             spec_docs: Vec::new(),

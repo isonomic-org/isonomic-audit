@@ -24,10 +24,19 @@ Newest first.
 - Library outcomes carry `stopped` in place of the separate quota and
   limit fields. Command-line output and exit codes are unchanged except
   for the new cases above.
+- A run adds what it spent to the budget file however it ends: done,
+  stopped, failed with an error or ended by a signal. A file that cannot
+  be updated is a warning after the run's report, and the command exits
+  1 where it would have exited 0.
+- The update lock is an operating-system lock on `<path>.lock`, dropped
+  when its holder exits, so a command killed while updating the file
+  blocks no later one and nobody has to remove anything.
 - Tests: a conformance table (tokens, cost, duration, cancel, quota and
   zero limits, for each user of the guard), the budget file with a
-  hostile table and property tests, and the two commands sharing one
-  file through the binary.
+  hostile table and property tests, the two commands sharing one file
+  through the binary, failing and interrupted runs, a file that cannot
+  be updated, and the lock with a leftover file, a live holder and a
+  killed one.
 - Language coverage was checked against the organization's code; the
   gaps are #92 to #96, with counts in #97.
 

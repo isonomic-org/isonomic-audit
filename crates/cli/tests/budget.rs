@@ -4,11 +4,15 @@
 //! `--budget-file` and the usage rule end to end, through the binary
 //! against the fake model server: `process` then `revalidate` sharing one
 //! file, a command given a spent file making no request, direct mode
-//! with a token limit against an endpoint that reports no usage, and a
-//! corrupt file refused with its path named.
+//! with a token limit against an endpoint that reports no usage, a
+//! corrupt file refused with its path named; and what a run spent
+//! reaching the file however it ends (failed, interrupted), a file that
+//! cannot be updated not hiding the run's report, and a lock file left
+//! behind not blocking anyone.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use assert_cmd::Command;
 use isonomic_audit_testkit::fake_server::{FakeServer, Step};
@@ -215,4 +219,149 @@ async fn a_corrupt_budget_file_is_an_error_naming_it() {
         }
     }
     assert!(server.requests().is_empty());
+}
+
+/// Waits until the server has received `n` requests.
+async fn received(server: &FakeServer, n: usize) {
+    for _ in 0..1000 {
+        if server.requests().len() >= n {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the server received {} of {n} requests", server.requests().len());
+}
+
+/// Makes every run's meta file under `dir` unreadable, so no run can be
+/// closed.
+fn break_runs(dir: &Path) {
+    for e in fs::read_dir(dir).unwrap().filter_map(Result::ok) {
+        let path = e.path();
+        if path.is_dir() {
+            break_runs(&path);
+        } else if path.parent().is_some_and(|p| p.ends_with("runs")) {
+            fs::write(&path, "not a run").unwrap();
+        }
+    }
+}
+
+const SLOW: Duration = Duration::from_secs(2);
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failing_process_still_adds_its_spend() {
+    let server = FakeServer::start(vec![
+        Step::text(&finding_answer()),
+        Step::delay(SLOW, Step::text(NO_REFUSAL)),
+    ])
+    .await;
+    let (d, repo, budget) = project(&server.base_url);
+    let b = budget.to_str().unwrap().to_owned();
+    let run = tokio::spawn(async move {
+        cli(&repo, &["process", "--concurrency", "1", "--max-tokens", "9000", "--budget-file", &b])
+            .await
+    });
+    received(&server, 2).await;
+    break_runs(d.path());
+    let (code, s) = run.await.unwrap();
+    assert_ne!(code, 0, "the run could not be closed: {s}");
+    assert!(!s.contains("panicked"), "{s}");
+    assert_eq!(ledger(&budget)["tokensUsed"], 2 * PER_REPLY, "{s}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failing_revalidate_still_adds_its_spend() {
+    let server = FakeServer::start(vec![
+        Step::text(&finding_answer()),
+        Step::text(NO_REFUSAL),
+        verdict(),
+        Step::delay(SLOW, Step::text(NO_REFUSAL)),
+    ])
+    .await;
+    let (d, repo, budget) = project(&server.base_url);
+    let (code, s) = cli(&repo, &["process", "--concurrency", "1"]).await;
+    assert_eq!(code, 0, "{s}");
+    let b = budget.to_str().unwrap().to_owned();
+    let run = tokio::spawn(async move {
+        cli(&repo, &["revalidate", "--concurrency", "1", "--budget-file", &b]).await
+    });
+    received(&server, 4).await;
+    break_runs(d.path());
+    let (code, s) = run.await.unwrap();
+    assert_ne!(code, 0, "the run could not be closed: {s}");
+    assert!(!s.contains("panicked"), "{s}");
+    assert_eq!(ledger(&budget)["tokensUsed"], 2 * PER_REPLY, "only revalidate's replies: {s}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupted_process_still_adds_its_spend() {
+    let server = FakeServer::start(vec![
+        Step::text(&finding_answer()),
+        Step::delay(Duration::from_secs(30), Step::text(NO_REFUSAL)),
+    ])
+    .await;
+    let (_d, repo, budget) = project(&server.base_url);
+    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("isonomic-audit"))
+        .current_dir(&repo)
+        .env_remove("ISONOMIC_AUDIT_DATA_ROOT")
+        .env("NO_COLOR", "1")
+        .env("CI", "true")
+        .args(["process", "--concurrency", "1", "--budget-file", budget.to_str().unwrap()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    received(&server, 2).await;
+    let pid = child.id().to_string();
+    let sent = std::process::Command::new("kill").args(["-TERM", &pid]).status().unwrap();
+    assert!(sent.success());
+    let status = tokio::task::spawn_blocking(move || child.wait().unwrap()).await.unwrap();
+    assert!(!status.success(), "{status}");
+    assert_eq!(ledger(&budget)["tokensUsed"], PER_REPLY, "the one reply that came back");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_cannot_be_updated_does_not_hide_the_run() {
+    let server = FakeServer::start(vec![
+        Step::text(&finding_answer()),
+        Step::delay(SLOW, Step::text(NO_REFUSAL)),
+    ])
+    .await;
+    let (_d, repo, budget) = project(&server.base_url);
+    let b = budget.to_str().unwrap().to_owned();
+    let run = tokio::spawn(async move {
+        cli(&repo, &["process", "--concurrency", "1", "--budget-file", &b]).await
+    });
+    received(&server, 2).await;
+    fs::write(&budget, "not a budget").unwrap();
+    let (code, s) = run.await.unwrap();
+    assert!(s.contains("Processing complete."), "the run is reported: {s}");
+    assert!(s.contains("Findings: 1"), "{s}");
+    assert!(s.contains("Warning:") && s.contains(budget.to_str().unwrap()), "{s}");
+    assert!(s.contains(&format!("({} tokens) is not in it", 2 * PER_REPLY)), "{s}");
+    assert_eq!(code, 1, "the file no longer shows what is left: {s}");
+    assert_eq!(fs::read_to_string(&budget).unwrap(), "not a budget", "left alone");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_file_left_behind_blocks_nothing() {
+    let server = FakeServer::start(vec![
+        Step::text(&finding_answer()),
+        Step::text(NO_REFUSAL),
+        verdict(),
+        Step::text(NO_REFUSAL),
+    ])
+    .await;
+    let (_d, repo, budget) = project(&server.base_url);
+    fs::create_dir_all(budget.parent().unwrap()).unwrap();
+    // What a command killed while updating the file leaves.
+    fs::write(format!("{}.lock", budget.display()), "").unwrap();
+    let b = budget.to_str().unwrap();
+    let t = std::time::Instant::now();
+    let (code, s) = cli(&repo, &["process", "--concurrency", "1", "--budget-file", b]).await;
+    assert_eq!(code, 0, "{s}");
+    let (code, s) = cli(&repo, &["revalidate", "--concurrency", "1", "--budget-file", b]).await;
+    assert_eq!(code, 0, "{s}");
+    assert!(!s.contains("Warning:"), "{s}");
+    assert_eq!(ledger(&budget)["tokensUsed"], 4 * PER_REPLY);
+    assert!(t.elapsed() < Duration::from_secs(20), "no lock wait: {:?}", t.elapsed());
 }

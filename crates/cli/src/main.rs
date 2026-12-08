@@ -123,8 +123,10 @@ fn main() -> ExitCode {
             }
         }
         Command::Status { project_id } => commands::status::run(project_id.as_deref()),
-        Command::Process(a) => exit(commands::process::run(*a)),
-        Command::Revalidate(a) => exit(commands::revalidate::run(*a)),
+        Command::Process(a) => exit(commands::process::run(*a).map(commands::budget::exit_code)),
+        Command::Revalidate(a) => {
+            exit(commands::revalidate::run(*a).map(commands::budget::exit_code))
+        }
         Command::Triage(a) => exit(commands::triage::run(*a)),
         Command::Enrich(a) => commands::enrich::run(*a),
         Command::Report(a) => exit(commands::report::run(*a)),

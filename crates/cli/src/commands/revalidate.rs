@@ -178,6 +178,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.project_info = agent.decl.as_ref().and_then(|d| d.info_markdown.clone());
     p.noise_tier = agent.noise_tier;
     p.budgets = budget.budgets;
+    p.spend = budget.spend.clone();
     p.max_variant_passes = variant_passes(o.max_variant_passes, |k| std::env::var(k).ok());
     p.enrich = Some(isonomic_audit_pipeline::enrich_fn(Arc::clone(&ws.store)));
     // The agent's progress names files and tools; a public log gets none of it.
@@ -190,6 +191,8 @@ pub fn run(o: Options) -> Result<i32> {
             sig = interrupted() => Err(sig),
         }
     });
+    // Whatever ended the run, what it spent goes to the budget file.
+    budget.record();
     let out = match result {
         Ok(r) => r?,
         Err(sigterm) => {
@@ -202,7 +205,6 @@ pub fn run(o: Options) -> Result<i32> {
         }
     };
 
-    budget.spend(out.total_tokens, out.total_cost_usd)?;
     eprintln!();
     eprintln!("{}Revalidation complete.{r} Run: {b}{}{r}", GREEN(), out.run_id);
     let dupes = if out.duplicates > 0 || out.duplicates_rejected > 0 {

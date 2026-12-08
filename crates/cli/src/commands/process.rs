@@ -239,6 +239,7 @@ pub fn run(o: Options) -> Result<i32> {
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
     p.noise_tier = agent.noise_tier;
     p.budgets = budget.budgets;
+    p.spend = budget.spend.clone();
     p.lenses = lenses;
     p.spec_docs = decl.as_ref().and_then(|d| d.spec_docs.clone()).unwrap_or_default();
     p.l2_chains = ws.config.as_ref().and_then(|c| c.config.sol.chains.clone());
@@ -255,6 +256,8 @@ pub fn run(o: Options) -> Result<i32> {
             sig = interrupted() => Err(sig),
         }
     });
+    // Whatever ended the run, what it spent goes to the budget file.
+    budget.record();
     let out = match result {
         Ok(r) => r?,
         Err(sigterm) => {
@@ -265,7 +268,6 @@ pub fn run(o: Options) -> Result<i32> {
         }
     };
 
-    budget.spend(out.total_tokens, out.total_cost_usd.unwrap_or(0.0))?;
     for w in &out.warnings {
         eprintln!("{y}{w}{r}");
     }

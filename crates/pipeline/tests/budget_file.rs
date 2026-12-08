@@ -142,9 +142,11 @@ fn spend_accumulates_and_the_file_keeps_its_keys() {
     assert_eq!(keys, want);
     assert_eq!(v["tokensUsed"], 1000);
     assert_eq!(v["deadlineMs"], Value::Null);
-    assert!(!dir.path().join("job/budget.json.lock").exists(), "the lock is released");
+    // The lock file stays; its lock does not.
+    let lock = std::fs::File::open(dir.path().join("job/budget.json.lock")).unwrap();
+    assert!(lock.try_lock().is_ok(), "the lock is released");
     let left: Vec<_> = std::fs::read_dir(dir.path().join("job")).unwrap().flatten().collect();
-    assert_eq!(left.len(), 1, "nothing is left beside the file: {left:?}");
+    assert_eq!(left.len(), 2, "nothing else is left beside the file: {left:?}");
 }
 
 #[test]

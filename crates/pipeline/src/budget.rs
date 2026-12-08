@@ -17,6 +17,9 @@
 //!   duration limit and the outside cancel. The caller then closes its
 //!   run with the stats it has, whatever stopped it.
 //! - A limit of zero is spent before the run starts.
+//! - What a run spent reaches the caller's [`Spend`] when its guard is
+//!   dropped, so it is known even when the run ends in an error or is
+//!   dropped by a signal.
 //!
 //! The limits shared between commands live in a file ([`file`]).
 
@@ -24,7 +27,7 @@ pub mod file;
 
 use std::fmt;
 use std::future::Future;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use isonomic_audit_core::registry::{BatchMeta, CancelToken, InvestigateError, TokenMeter};
@@ -102,6 +105,26 @@ impl fmt::Display for StopReason {
     }
 }
 
+/// What the runs given this handle spent, added by each one's guard when
+/// it is dropped, however the run ended. Clones share one tally.
+#[derive(Clone, Debug, Default)]
+pub struct Spend(Arc<Mutex<(u64, f64)>>);
+
+impl Spend {
+    /// Tokens and cost so far.
+    pub fn get(&self) -> (u64, f64) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn add(&self, tokens: u64, cost_usd: f64) {
+        let mut t = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        t.0 = t.0.saturating_add(tokens);
+        if cost_usd.is_finite() && cost_usd > 0.0 {
+            t.1 += cost_usd;
+        }
+    }
+}
+
 #[derive(Default)]
 struct Spent {
     /// From the results handed to [`BudgetGuard::record`].
@@ -116,6 +139,7 @@ pub struct BudgetGuard {
     stop: CancelToken,
     outside: CancelToken,
     spent: Mutex<Spent>,
+    report: Option<Spend>,
 }
 
 impl BudgetGuard {
@@ -132,6 +156,7 @@ impl BudgetGuard {
             stop: CancelToken::new(),
             outside,
             spent: Mutex::new(Spent::default()),
+            report: None,
         };
         if guard.outside.is_cancelled() {
             guard.trip(StopReason::Cancelled);
@@ -141,6 +166,14 @@ impl BudgetGuard {
             guard.check();
         }
         guard
+    }
+
+    /// Adds what this guard's run spent to `spend` when the guard is
+    /// dropped.
+    #[must_use]
+    pub fn reporting(mut self, spend: Spend) -> Self {
+        self.report = Some(spend);
+        self
     }
 
     /// The run's meter, for the investigator to add each reply to.
@@ -257,5 +290,13 @@ impl BudgetGuard {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Spent> {
         self.spent.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Drop for BudgetGuard {
+    fn drop(&mut self) {
+        if let Some(spend) = self.report.take() {
+            spend.add(self.tokens(), self.cost_usd());
+        }
     }
 }
