@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-08: Dependency alerts on the scan fixture
+
+- All 41 open dependency alerts named one entry: `next` 15.0.0 in
+  `fixtures/scan/polyglot/package.json`. The file is test input for tech
+  detection and is never installed; only the dependency names are read.
+- The entry now names 15.5.29, the first release of that line with every
+  listed advisory fixed. The generator (`xtask/r1/scan-vectors.mts`)
+  writes the same version, so a regenerated tree matches.
+- No lockfile exists for the fixture and none is added. Scan vectors are
+  unchanged.
+
 ## 2026-12-06: Live-chain auditing planned
 
 - Auditing of contracts that are already deployed, and watching of

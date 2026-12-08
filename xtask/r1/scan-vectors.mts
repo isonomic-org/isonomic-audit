@@ -87,7 +87,7 @@ if (!noFixtures) {
   }
   fs.writeFileSync(
     path.join(poly, "package.json"),
-    JSON.stringify({ dependencies: { express: "^4", next: "15.0.0" } }, null, 2) + "\n",
+    JSON.stringify({ dependencies: { express: "^4", next: "15.5.29" } }, null, 2) + "\n",
   );
 }
 
