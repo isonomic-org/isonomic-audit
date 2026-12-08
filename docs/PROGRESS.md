@@ -17,3 +17,4 @@
 | Architecture review | Written (`docs/architecture-review.md`): structure, invariants, QA plan, issues and an optimization plan of eight small pull requests plus larger design work. No code change; none started. |
 | Security landscape | Written (`docs/security-landscape.md`): scan levels, needs by kind of project, licence rule, feature matrix. Fifteen planned features listed, issues not yet filed. |
 | Live-chain auditing | Planned: milestones LC0 to LC6, issues #81 to #87 (deployed-state checks, storage layout drift, CI job, watcher and alert routing). No code change; none started. |
+| Dependency alerts | Cleared by the change of 2026-12-08: the scan fixture manifest names a patched `next` (15.5.29). No dismissals. |
