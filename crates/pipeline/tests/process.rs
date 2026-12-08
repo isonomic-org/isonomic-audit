@@ -204,7 +204,10 @@ async fn stops_claiming_new_batches_after_the_cost_boundary() {
     p.batch_size = Some(1);
     p.budgets.max_cost_usd = Some(1.5);
     let out = process(p).await.unwrap();
-    assert_eq!(out.cost_limit_reached, Some((1.5, 2.0)));
+    assert_eq!(
+        out.stopped,
+        Some(isonomic_audit_pipeline::StopReason::Cost { limit: 1.5, spent: 2.0 })
+    );
     assert_eq!(out.total_cost_usd, Some(2.0));
     assert_eq!(calls(&stub), 2);
     assert_eq!(fx.read("c.ts").status, FileStatus::Pending);
@@ -220,7 +223,10 @@ async fn stops_at_the_token_budget() {
     p.batch_size = Some(1);
     p.budgets.max_tokens = Some(1000);
     let out = process(p).await.unwrap();
-    assert_eq!(out.token_limit_reached, Some((1000, 1200)));
+    assert_eq!(
+        out.stopped,
+        Some(isonomic_audit_pipeline::StopReason::Tokens { limit: 1000, used: 1200 })
+    );
     assert_eq!(calls(&stub), 2);
     assert_eq!(fx.read("c.ts").status, FileStatus::Pending);
 }
@@ -238,7 +244,10 @@ async fn failed_batches_count_towards_the_token_budget() {
     p.batch_size = Some(1);
     p.budgets.max_tokens = Some(1000);
     let out = process(p).await.unwrap();
-    assert_eq!(out.token_limit_reached, Some((1000, 1200)));
+    assert_eq!(
+        out.stopped,
+        Some(isonomic_audit_pipeline::StopReason::Tokens { limit: 1000, used: 1200 })
+    );
     assert_eq!(out.total_tokens, 1200);
     assert_eq!(calls(&stub), 2);
     assert_eq!(fx.read("c.ts").status, FileStatus::Pending);
@@ -262,7 +271,10 @@ async fn the_token_budget_reaches_a_batch_in_flight() {
     let mut p = fx.params(stub.clone());
     p.budgets.max_tokens = Some(1000);
     let out = process(p).await.unwrap();
-    assert_eq!(out.token_limit_reached, Some((1000, 1200)));
+    assert_eq!(
+        out.stopped,
+        Some(isonomic_audit_pipeline::StopReason::Tokens { limit: 1000, used: 1200 })
+    );
     assert_eq!(out.analysis_count, 1);
 }
 
@@ -280,7 +292,10 @@ async fn stops_at_the_duration_limit_and_hands_back_unlaunched_work() {
     p.batch_size = Some(1);
     p.budgets.max_duration = Some(Duration::from_millis(50));
     let out = process(p).await.unwrap();
-    assert_eq!(out.duration_limit_reached, Some(Duration::from_millis(50)));
+    assert_eq!(
+        out.stopped,
+        Some(isonomic_audit_pipeline::StopReason::Duration { limit: Duration::from_millis(50) })
+    );
     let st: Vec<_> = ["a.ts", "b.ts"].iter().map(|f| fx.read(f).status).collect();
     assert!(st.contains(&FileStatus::Error), "{st:?}"); // the cancelled batch
     assert!(st.contains(&FileStatus::Pending), "{st:?}"); // never launched
@@ -317,7 +332,7 @@ async fn quota_stops_new_batches_and_releases_unlaunched_claims() {
     let out = process(p).await.unwrap();
     assert_eq!(calls(&stub), 1);
     assert_eq!(out.error_batch_count, 1);
-    assert!(out.quota_exhausted.as_deref().unwrap().contains("usage limit"));
+    assert!(out.stopped.as_ref().and_then(|s| s.quota()).unwrap().contains("usage limit"));
     let st: Vec<_> =
         ["one/a.ts", "two/b.ts", "three/c.ts"].iter().map(|f| fx.read(f).status).collect();
     assert_eq!(st.iter().filter(|s| **s == FileStatus::Error).count(), 1);
@@ -349,7 +364,7 @@ async fn quota_cancels_the_batch_in_flight() {
     let seen = observed.lock().unwrap();
     assert_eq!(seen.len(), 2);
     assert!(seen.iter().all(|c| c.is_cancelled()));
-    assert_eq!(out.quota_exhausted.as_deref(), Some("insufficient credits"));
+    assert_eq!(out.stopped.as_ref().and_then(|s| s.quota()), Some("insufficient credits"));
 }
 
 #[tokio::test]

@@ -1,8 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The batch phase of `process`: workers, claim renewal, quota and budget
-//! stops. Each batch's passes and their persistence are in `passes.rs`,
+//! The batch phase of `process`: workers, claim renewal, and the stops of
+//! the run's budget guard (`crate::budget`). Each batch's passes and their persistence are in `passes.rs`,
 //! the context-building pass in `context.rs`, and what some lens passes
 //! carry (spec documents, blast radius) in `extras.rs`.
 
@@ -19,7 +19,9 @@ use std::time::Duration;
 
 use isonomic_audit_agent::prompt::SpecDoc;
 use isonomic_audit_agent::prompt::blast_radius::is_test_path;
-use isonomic_audit_core::registry::{AgentProgress, CancelToken, InvestigateError, TokenMeter};
+use isonomic_audit_core::registry::{
+    AgentProgress, BatchMeta, CancelToken, InvestigateError, TokenMeter,
+};
 use isonomic_audit_core::types::{FileRecord, FileStatus, RunPhase, RunStats};
 use isonomic_audit_core::{Num, Store, StoreError};
 use serde_json::{Map, Value};
@@ -27,6 +29,7 @@ use serde_json::{Map, Value};
 use super::{
     ProcessError, ProcessOutcome, ProcessParams, ProcessProgress, ProgressType, Prompts, emit,
 };
+use crate::budget::{BudgetGuard, StopReason};
 use crate::join::join_all;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -47,10 +50,6 @@ struct Totals {
     completed: usize,
     failed: usize,
     in_flight: usize,
-    quota: Option<String>,
-    cost_limit: Option<(f64, f64)>,
-    token_limit: Option<(u64, u64)>,
-    duration_limit: Option<Duration>,
 }
 
 enum BatchError {
@@ -100,7 +99,11 @@ struct Shared<'a> {
     /// Run warnings from the passes.
     notes: Mutex<Vec<String>>,
     total: usize,
+    /// The run's limits and its stop.
+    guard: BudgetGuard,
+    /// The guard's stop token: cancelled once the run is stopped.
     cancel: CancelToken,
+    /// The guard's meter.
     tokens: TokenMeter,
     claims: Claims,
     queue: Mutex<Vec<Option<Vec<FileRecord>>>>,
@@ -163,35 +166,21 @@ impl Shared<'_> {
             && self.changed.as_ref().is_some_and(|c| c.contains(path))
     }
 
-    /// The first quota stop is recorded and cancels the run.
-    fn note_quota(&self, message: &str) {
+    /// Adds one invocation's cost, tokens and time to the run's totals
+    /// and to the guard.
+    fn spent(&self, meta: &BatchMeta) {
+        self.guard.record(meta);
         let mut t = lock(&self.t);
-        if t.quota.is_none() {
-            t.quota = Some(message.to_owned());
-            self.cancel.cancel();
+        t.cost_usd += meta.cost_usd.unwrap_or(0.0);
+        if let Some(u) = &meta.usage {
+            t.input_tokens += u.input_tokens.get();
+            t.output_tokens += u.output_tokens.get();
         }
+        t.duration_ms += meta.duration_ms;
     }
 
     fn check_limits(&self) {
-        let b = self.p.budgets;
-        let mut t = lock(&self.t);
-        if let Some(max) = b.max_cost_usd
-            && t.cost_usd >= max
-            && t.cost_limit.is_none()
-        {
-            t.cost_limit = Some((max, t.cost_usd));
-            self.cancel.cancel();
-        }
-        // The meter also holds what failed and in-flight batches spent; an
-        // investigator that does not feed it is counted from its results.
-        let tokens = self.tokens.total().max((t.input_tokens + t.output_tokens) as u64);
-        if let Some(max) = b.max_tokens
-            && tokens >= max
-            && t.token_limit.is_none()
-        {
-            t.token_limit = Some((max, tokens));
-            self.cancel.cancel();
-        }
+        self.guard.check();
     }
 
     async fn process_batch(&self, full: Vec<FileRecord>, i: usize) {
@@ -255,10 +244,10 @@ impl Shared<'_> {
                     t.failed += 1;
                     (t.in_flight, t.completed)
                 };
-                if let BatchError::Agent(InvestigateError::QuotaExhausted(m)) = &err {
-                    self.note_quota(m);
+                match &err {
+                    BatchError::Agent(e) => self.guard.failed(e),
+                    BatchError::Store(_) => self.check_limits(),
                 }
-                self.check_limits();
                 // Files a pass already finished keep their status.
                 for record in &mut batch {
                     if record.status == FileStatus::Processing && !self.is_lost(&record.file_path) {
@@ -368,6 +357,7 @@ pub(super) async fn run_batches(
     let dir = data.context_dir(&pid).unwrap_or_default();
     let context_cache =
         Arc::new(context::ContextCache::new(dir, move |f| data.context_record_path(&pid, f).ok()));
+    let guard = BudgetGuard::new(p.budgets, p.cancel.clone()).reporting(p.spend.clone());
     let s = Shared {
         p,
         store,
@@ -382,8 +372,9 @@ pub(super) async fn run_batches(
         blast,
         notes: Mutex::new(notes),
         total,
-        cancel: CancelToken::new(),
-        tokens: TokenMeter::with_limit(p.budgets.max_tokens),
+        cancel: guard.stop().clone(),
+        tokens: guard.meter(),
+        guard,
         claims: claims.clone(),
         queue: Mutex::new(batches.into_iter().map(Some).collect()),
         next: AtomicUsize::new(0),
@@ -397,34 +388,14 @@ pub(super) async fn run_batches(
         p.heartbeat.max(Duration::from_millis(10)),
     ));
 
-    let work = join_all((0..concurrency.min(total)).map(|_| s.worker()).collect());
-    tokio::pin!(work);
-    let deadline = p.budgets.max_duration.map(|d| tokio::time::Instant::now() + d);
-    let (mut external, mut timed_out) = (false, deadline.is_none());
-    loop {
-        tokio::select! {
-            _ = &mut work => break,
-            _ = p.cancel.cancelled(), if !external => {
-                external = true;
-                s.cancel.cancel();
-            }
-            _ = tokio::time::sleep_until(deadline.unwrap_or_else(tokio::time::Instant::now)), if !timed_out => {
-                timed_out = true;
-                lock(&s.t).duration_limit = p.budgets.max_duration;
-                s.cancel.cancel();
-            }
-        }
-    }
+    s.guard.drive(join_all((0..concurrency.min(total)).map(|_| s.worker()).collect())).await;
     beat.abort();
 
     let t = std::mem::take(&mut *lock(&s.t));
-    // A quota or budget stop can leave claimed batches never launched:
-    // hand them back now rather than after the stale-claim window.
-    if t.quota.is_some()
-        || t.cost_limit.is_some()
-        || t.token_limit.is_some()
-        || t.duration_limit.is_some()
-    {
+    let stopped = s.guard.stopped();
+    // A stop can leave claimed batches never launched: hand them back now
+    // rather than after the stale-claim window.
+    if stopped.is_some() {
         let left: Vec<Vec<FileRecord>> =
             lock(&s.queue).iter_mut().filter_map(Option::take).collect();
         for mut record in left.into_iter().flatten() {
@@ -434,17 +405,19 @@ pub(super) async fn run_batches(
         }
     }
 
+    // What failed and cancelled batches spent is on the meter only.
+    let cost_usd = s.guard.cost_usd().max(t.cost_usd);
     let stats = RunStats {
         files_processed: Some(Num::from(t.analyses)),
         findings_count: Some(Num::from(t.findings)),
-        total_cost_usd: Some(Num(t.cost_usd)),
+        total_cost_usd: Some(Num(cost_usd)),
         total_input_tokens: Some(Num(t.input_tokens)),
         total_output_tokens: Some(Num(t.output_tokens)),
         total_duration_ms: Some(Num(t.duration_ms)),
         ..Default::default()
     };
     store.complete_run(&p.project_id, run_id, RunPhase::Done, Some(&stats))?;
-    let message = match &t.quota {
+    let message = match stopped.as_ref().and_then(StopReason::quota) {
         Some(_) => format!(
             "Processing stopped: quota exhausted ({} analyses, {} batch(es) failed before stop)",
             t.analyses, t.failed
@@ -465,12 +438,9 @@ pub(super) async fn run_batches(
         context_cache_hits: t.context_hits,
         finding_count: t.findings,
         error_batch_count: t.failed,
-        quota_exhausted: t.quota,
-        total_cost_usd: Some(t.cost_usd),
-        total_tokens: s.tokens.total().max((t.input_tokens + t.output_tokens) as u64),
-        cost_limit_reached: t.cost_limit,
-        token_limit_reached: t.token_limit,
-        duration_limit_reached: t.duration_limit,
+        total_cost_usd: Some(cost_usd),
+        total_tokens: s.guard.tokens(),
+        stopped,
         warnings: s.facts.notes().into_iter().chain(lock(&s.notes).drain(..)).collect(),
     })
 }

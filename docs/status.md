@@ -2,6 +2,45 @@
 
 Newest first.
 
+## 2026-12-08: One budget guard and a budget file
+
+- `process`, `revalidate` with its variant passes, and the maturity pass
+  share one budget guard (`crates/pipeline/src/budget.rs`). It owns the
+  token, cost and duration limits and the cancel, and reports one stop
+  reason. The three earlier copies of this logic are gone.
+- The same stop behaviour everywhere: no new work, work in flight
+  cancelled, workers awaited, the run closed `done` with its stats.
+  `revalidate` no longer returns an error on a cancel, and `process`
+  hands unlaunched claims back on a cancel too.
+- The cost limit is counted run-wide per model reply, as the token limit
+  already was, so `process` and `revalidate` sessions stop at the turn
+  that crosses it. A limit of zero stops a run before its first call.
+- `--budget-file <path>` on `process` and `revalidate`: the first command
+  creates the file from its own limits, later ones run under what is
+  left and each adds its spend (#54, item 1). The reusable workflow does
+  not pass one yet; that change is `needs-master`.
+- Direct mode stops and exits 1 when a token limit is set and the model
+  API reports no token usage (#54, item 2).
+- Library outcomes carry `stopped` in place of the separate quota and
+  limit fields. Command-line output and exit codes are unchanged except
+  for the new cases above.
+- A run adds what it spent to the budget file however it ends: done,
+  stopped, failed with an error or ended by a signal. A file that cannot
+  be updated is a warning after the run's report, naming the tokens and
+  cost it could not add, and the command exits 1 where it would have
+  exited 0.
+- The update lock is an operating-system lock on `<path>.lock`, dropped
+  when its holder exits, so a command killed while updating the file
+  blocks no later one and nobody has to remove anything.
+- Tests: a conformance table (tokens, cost, duration, cancel, quota and
+  zero limits, for each user of the guard), the budget file with a
+  hostile table and property tests, the two commands sharing one file
+  through the binary, failing and interrupted runs, a file that cannot
+  be updated, and the lock with a leftover file, a live holder and a
+  killed one.
+- Language coverage was checked against the organization's code; the
+  gaps are #92 to #96, with counts in #97.
+
 ## 2026-12-08: Architecture documents moved out (issue #80)
 
 - `docs/architecture-review.md` and `docs/security-landscape.md` are

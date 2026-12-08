@@ -324,7 +324,7 @@ impl Investigator for ChatInvestigator {
             crate::triage::ask(self.client.as_ref(), p.prompt, cfg.call_timeout, p.cancel).await?;
         let (input, output) =
             (reply.usage.input_tokens.unwrap_or(0), reply.usage.output_tokens.unwrap_or(0));
-        p.tokens.add(input + output);
+        p.tokens.add_reply(reply.usage.input_tokens, reply.usage.output_tokens, reply.cost_usd);
         let meta = BatchMeta {
             duration_ms: started.elapsed().as_millis() as f64,
             duration_api_ms: Some(reply.duration_ms as f64),

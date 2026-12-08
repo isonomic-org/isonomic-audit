@@ -265,7 +265,10 @@ async fn a_budget_stop_runs_no_further_lens_pass() {
     p.budgets.max_tokens = Some(2);
     let out = process(p).await.unwrap();
     assert_eq!(passes(&stub), [pair("", "a.sol")]);
-    assert_eq!(out.token_limit_reached, Some((2, 2)));
+    assert_eq!(
+        out.stopped,
+        Some(isonomic_audit_pipeline::StopReason::Tokens { limit: 2, used: 2 })
+    );
     let rec = fx.read("a.sol");
     assert_eq!(rec.status, FileStatus::Error, "its review is incomplete");
     assert_eq!(rec.findings.len(), 1);

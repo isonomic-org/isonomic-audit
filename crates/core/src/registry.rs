@@ -130,29 +130,92 @@ impl CancelToken {
     }
 }
 
-/// Counts tokens as they are spent, across every batch of a run, against
-/// the run's limit. An investigator adds each model response as it
-/// arrives, so the count includes batches that later fail and batches in
-/// flight, and winds a batch down once the run is over its limit.
+/// Counts what a run spends as it is spent, across every batch, against
+/// the run's limits: tokens, reported cost, and replies that came with no
+/// usage. An investigator adds each model response as it arrives, so the
+/// count includes batches that later fail and batches in flight, and
+/// winds a batch down once the run is over a limit.
 #[derive(Clone, Debug, Default)]
-pub struct TokenMeter(Arc<(AtomicU64, Option<u64>)>);
+pub struct TokenMeter(Arc<MeterInner>);
+
+#[derive(Debug, Default)]
+struct MeterInner {
+    tokens: AtomicU64,
+    token_limit: Option<u64>,
+    cost_usd: std::sync::Mutex<f64>,
+    cost_limit: Option<f64>,
+    replies: AtomicU64,
+    unreported: AtomicU64,
+    /// A reply without usage spends the token limit.
+    require_usage: bool,
+}
 
 impl TokenMeter {
     pub fn new() -> Self {
         TokenMeter::default()
     }
     pub fn with_limit(limit: Option<u64>) -> Self {
-        TokenMeter(Arc::new((AtomicU64::new(0), limit)))
+        TokenMeter::with_limits(limit, None)
+    }
+    /// A meter with a token limit and a cost limit in US dollars.
+    pub fn with_limits(tokens: Option<u64>, cost_usd: Option<f64>) -> Self {
+        TokenMeter::with_budget(tokens, cost_usd, false)
+    }
+    /// As [`TokenMeter::with_limits`]. With `require_usage` and a token
+    /// limit, a reply that reports no usage counts as the limit spent,
+    /// since the limit could not be enforced.
+    pub fn with_budget(tokens: Option<u64>, cost_usd: Option<f64>, require_usage: bool) -> Self {
+        TokenMeter(Arc::new(MeterInner {
+            token_limit: tokens,
+            cost_limit: cost_usd,
+            require_usage,
+            ..MeterInner::default()
+        }))
     }
     pub fn add(&self, tokens: u64) {
-        self.0.0.fetch_add(tokens, Ordering::SeqCst);
+        self.0.tokens.fetch_add(tokens, Ordering::SeqCst);
+    }
+    /// One model reply: its tokens and price, as far as it reported them.
+    /// A reply with neither token count is counted as unreported.
+    pub fn add_reply(&self, input: Option<u64>, output: Option<u64>, cost_usd: Option<f64>) {
+        self.add(input.unwrap_or(0).saturating_add(output.unwrap_or(0)));
+        self.0.replies.fetch_add(1, Ordering::SeqCst);
+        if input.is_none() && output.is_none() {
+            self.0.unreported.fetch_add(1, Ordering::SeqCst);
+        }
+        if let Some(c) = cost_usd.filter(|c| c.is_finite() && *c > 0.0) {
+            *self.0.cost_usd.lock().unwrap_or_else(|e| e.into_inner()) += c;
+        }
     }
     pub fn total(&self) -> u64 {
-        self.0.0.load(Ordering::SeqCst)
+        self.0.tokens.load(Ordering::SeqCst)
     }
-    /// The run has spent its limit.
+    /// The cost the replies reported so far.
+    pub fn cost_usd(&self) -> f64 {
+        *self.0.cost_usd.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// Replies counted by [`TokenMeter::add_reply`].
+    pub fn replies(&self) -> u64 {
+        self.0.replies.load(Ordering::SeqCst)
+    }
+    /// Replies that reported no token usage.
+    pub fn unreported(&self) -> u64 {
+        self.0.unreported.load(Ordering::SeqCst)
+    }
+    /// The run has spent its token limit, or cannot tell whether it has.
     pub fn exhausted(&self) -> bool {
-        self.0.1.is_some_and(|max| self.total() >= max)
+        self.0.token_limit.is_some_and(|max| self.total() >= max) || self.usage_missing()
+    }
+    /// Usage is required for the token limit and a reply reported none.
+    pub fn usage_missing(&self) -> bool {
+        self.0.require_usage && self.0.token_limit.is_some() && self.unreported() > 0
+    }
+    pub fn has_cost_limit(&self) -> bool {
+        self.0.cost_limit.is_some()
+    }
+    /// The run has spent its cost limit.
+    pub fn cost_exhausted(&self) -> bool {
+        self.0.cost_limit.is_some_and(|max| self.cost_usd() >= max)
     }
 }
 

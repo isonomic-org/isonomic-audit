@@ -36,7 +36,7 @@ use isonomic_audit_agent::parse::maturity::{MaturityAnswer, parse_maturity};
 use isonomic_audit_agent::prompt::PROMPT_VERSION;
 use isonomic_audit_agent::prompt::maturity::maturity_prompt;
 use isonomic_audit_core::registry::{
-    AgentProgress, AssessParams, CancelToken, InvestigateError, Investigator, Spend, TokenMeter,
+    AgentProgress, AssessParams, CancelToken, InvestigateError, Investigator, Spend,
 };
 use isonomic_audit_core::{Store, StoreError};
 use isonomic_audit_scanner::tech::read_tech_json;
@@ -44,7 +44,7 @@ use serde_json::{Map, Value};
 
 pub use facts::Facts;
 
-use crate::Budgets;
+use crate::budget::{BudgetGuard, Budgets, StopReason};
 
 /// The tag a project needs.
 pub const SOLIDITY_TAG: &str = "solidity";
@@ -135,20 +135,6 @@ pub enum MaturityError {
     Store(#[from] StoreError),
 }
 
-/// Why a pass may not start: a budget already spent.
-fn spent(b: &Budgets) -> Option<String> {
-    if let Some(m) = b.max_tokens.filter(|m| *m == 0) {
-        return Some(format!("Token limit {m} reached before the pass"));
-    }
-    if let Some(m) = b.max_cost_usd.filter(|m| *m <= 0.0) {
-        return Some(format!("Cost limit ${m:.2} reached before the pass"));
-    }
-    if let Some(d) = b.max_duration.filter(|d| d.is_zero()) {
-        return Some(format!("Duration limit {}s reached before the pass", d.as_secs()));
-    }
-    None
-}
-
 /// The most of an unreadable answer kept in the debug dump.
 pub const MAX_DUMP_BYTES: usize = 256 * 1024;
 
@@ -202,12 +188,17 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
         pass,
         prompt_version: PROMPT_VERSION,
     };
-    if let Some(why) = spent(&p.budgets) {
-        pass.status = PassStatus::Stopped(why);
-        return Ok(done(facts, None, pass));
-    }
-    if p.cancel.is_cancelled() {
-        pass.status = PassStatus::Stopped("cancelled".to_owned());
+    // The pass runs under the same guard as `process` and `revalidate`
+    // (`crate::budget`). A limit already spent, or a cancel already
+    // given, stops it before it starts. The guard has no `.reporting(..)`:
+    // `maturity` takes no `--budget-file`, so its spend is added to no
+    // tally. Give it a `SpendTally` when that option is added.
+    let guard = BudgetGuard::new(p.budgets, p.cancel.clone());
+    if let Some(why) = guard.stopped() {
+        pass.status = PassStatus::Stopped(match why {
+            StopReason::Cancelled => why.to_string(),
+            _ => format!("{why} before the pass"),
+        });
         return Ok(done(facts, None, pass));
     }
 
@@ -225,23 +216,20 @@ pub async fn maturity(p: MaturityParams) -> Result<MaturityOutcome, MaturityErro
         project_root: root,
         prompt,
         config: cfg,
-        cancel: p.cancel.clone(),
+        cancel: guard.stop().clone(),
         project_id: p.project_id.clone(),
         on_progress: &sink,
-        tokens: TokenMeter::with_limit(p.budgets.max_tokens),
+        tokens: guard.meter(),
         max_cost_usd: p.budgets.max_cost_usd,
         spend: spend.clone(),
     });
     let started = std::time::Instant::now();
-    let res = match p.budgets.max_duration {
-        Some(d) => tokio::select! {
-            r = fut => Ok(r),
-            () = tokio::time::sleep(d) => {
-                p.cancel.cancel();
-                Err(format!("Duration limit {}s reached", d.as_secs()))
-            }
-        },
-        None => Ok(fut.await),
+    let res = guard.drive(fut).await;
+    // A pass the guard stopped reports the guard's reason, whatever the
+    // investigator made of the cancel.
+    let res = match guard.stopped().filter(|_| !matches!(res, Ok(Some(_)))) {
+        Some(why) => Err(why.to_string()),
+        None => Ok(res),
     };
     // What the pass spent, however it ended.
     let used = spend.totals();

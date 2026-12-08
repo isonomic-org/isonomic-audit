@@ -39,7 +39,7 @@ impl Run<'_> {
         idx: usize,
     ) -> Result<InvestigateOutput, InvestigateError> {
         let o = self.o;
-        let meter = lock(&self.state).meter.clone();
+        let meter = self.guard.meter();
         let total = self.total();
         let sink = |a: AgentProgress| {
             emit(
@@ -69,16 +69,7 @@ impl Run<'_> {
             .await;
         match &res {
             Ok(out) => self.spend(&out.meta),
-            Err(e) => {
-                if let InvestigateError::QuotaExhausted(m) = e {
-                    let mut s = lock(&self.state);
-                    if s.quota.is_none() {
-                        s.quota = Some(m.clone());
-                        self.stop.cancel();
-                    }
-                }
-                self.check_budgets();
-            }
+            Err(e) => self.guard.failed(e),
         }
         res
     }

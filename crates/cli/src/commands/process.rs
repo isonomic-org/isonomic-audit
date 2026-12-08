@@ -70,6 +70,9 @@ pub struct Options {
     /// Stop after this long, such as 900, 15m or 2h
     #[arg(long, value_name = "DURATION")]
     pub max_duration: Option<String>,
+    /// Share one budget with the other commands of a job: the first command creates PATH from its own limits, later ones run under what is left
+    #[arg(long, value_name = "PATH")]
+    pub budget_file: Option<String>,
     /// Lens passes on top of the default pass: none, changed or all (default: [process] lenses in audit.toml, else changed with --diff*, all in a full run, none with --files*)
     #[arg(long, value_name = "SCOPE")]
     pub lenses: Option<String>,
@@ -209,6 +212,13 @@ pub fn run(o: Options) -> Result<i32> {
         eprintln!("  Skip slugs: {}", skip_slugs.join(", "));
     }
     eprintln!("  Lenses: {}", lenses.as_str());
+    let own = Budgets {
+        max_cost_usd: o.max_cost_usd,
+        max_tokens: o.max_tokens,
+        max_duration,
+        require_usage: false,
+    };
+    let budget = super::budget::open(&ws, o.budget_file.as_deref(), own)?;
     eprintln!();
 
     let mut p = ProcessParams::new(Arc::clone(&ws.store), &project_id, agent.investigator);
@@ -228,7 +238,8 @@ pub fn run(o: Options) -> Result<i32> {
     p.priority_paths = decl.as_ref().and_then(|d| d.priority_paths.clone()).unwrap_or_default();
     p.prompt_append = decl.as_ref().and_then(|d| d.prompt_append.clone());
     p.noise_tier = agent.noise_tier;
-    p.budgets = Budgets { max_cost_usd: o.max_cost_usd, max_tokens: o.max_tokens, max_duration };
+    p.budgets = budget.budgets;
+    p.spend = budget.spend.clone();
     p.lenses = lenses;
     p.spec_docs = decl.as_ref().and_then(|d| d.spec_docs.clone()).unwrap_or_default();
     p.l2_chains = ws.config.as_ref().and_then(|c| c.config.sol.chains.clone());
@@ -245,6 +256,8 @@ pub fn run(o: Options) -> Result<i32> {
             sig = interrupted() => Err(sig),
         }
     });
+    // Whatever ended the run, what it spent goes to the budget file.
+    budget.record();
     let out = match result {
         Ok(r) => r?,
         Err(sigterm) => {
@@ -273,17 +286,11 @@ pub fn run(o: Options) -> Result<i32> {
     if out.error_batch_count > 0 {
         eprintln!("  {}Errored batches: {}{r}", RED(), out.error_batch_count);
     }
-    if let Some((limit, actual)) = out.cost_limit_reached {
-        eprintln!("  {y}Stopped at the cost limit: ${actual:.2} of ${limit:.2}{r}");
-    }
-    if let Some((limit, actual)) = out.token_limit_reached {
-        eprintln!("  {y}Stopped at the token limit: {actual} of {limit} tokens{r}");
-    }
-    if let Some(d) = out.duration_limit_reached {
-        eprintln!("  {y}Stopped at the duration limit ({}s){r}", d.as_secs());
+    if let Some(why) = out.stopped.as_ref().filter(|w| w.is_budget()) {
+        eprintln!("  {y}{}{r}", super::budget::stop_line(why));
     }
     eprintln!();
-    if let Some(q) = &out.quota_exhausted {
+    if let Some(q) = out.stopped.as_ref().and_then(|w| w.quota()) {
         eprintln!("{}Isonomic AI quota exhausted:{r} {q}", RED());
         eprintln!(
             "{}Claimed files were returned to pending; re-run once the quota resets.{r}",

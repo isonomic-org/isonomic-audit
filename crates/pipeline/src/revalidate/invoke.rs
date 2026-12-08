@@ -22,7 +22,7 @@ use isonomic_audit_agent::reconcile::{
 use isonomic_audit_core::Num;
 use isonomic_audit_core::registry::{
     AgentProgress, CancelToken, InvestigateError, ProgressKind, RevalidateOutput, RevalidateParams,
-    RevalidateVerdict, TokenMeter,
+    RevalidateVerdict,
 };
 use isonomic_audit_core::types::{
     AnalysisEntry, AnalysisPhase, FileRecord, Revalidation, Usage, Verdict,
@@ -31,6 +31,7 @@ use serde_json::{Value, json};
 
 use super::artifact::{expected_json, match_json, raw_json, verdict_json};
 use super::{RevalidateOptions, progress};
+use crate::budget::BudgetGuard;
 use crate::process::{ProcessProgress, ProgressType, emit};
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -52,12 +53,6 @@ struct State {
     unresolved: Vec<ExpectedFinding>,
     in_flight: usize,
     completed: usize,
-    quota: Option<String>,
-    tokens: u64,
-    /// Fed by the investigator; counts failed invocations too.
-    meter: TokenMeter,
-    /// The budget that stopped the run, as a sentence.
-    pub(super) budget: Option<String>,
     artifact_seq: usize,
     /// Variant passes run, findings they added, root causes over the cap,
     /// and passes that failed.
@@ -74,7 +69,10 @@ pub(super) struct Run<'a> {
     artifacts: PathBuf,
     /// Batches, the variant phase's included.
     total: AtomicUsize,
-    /// Cancelled on a quota stop or an external cancel.
+    /// The run's limits and its stop (`crate::budget`).
+    pub(super) guard: BudgetGuard,
+    /// The guard's stop token: cancelled on a budget or quota stop and on
+    /// an outside cancel.
     pub(super) stop: CancelToken,
     state: Mutex<State>,
 }
@@ -104,6 +102,7 @@ impl<'a> Run<'a> {
         artifacts: PathBuf,
         total: usize,
     ) -> Self {
+        let guard = BudgetGuard::new(o.budgets, o.cancel.clone()).reporting(o.spend.clone());
         Run {
             o,
             run_id,
@@ -111,11 +110,9 @@ impl<'a> Run<'a> {
             project_info,
             artifacts,
             total: AtomicUsize::new(total),
-            stop: CancelToken::new(),
-            state: Mutex::new(State {
-                meter: TokenMeter::with_limit(o.budgets.max_tokens),
-                ..State::default()
-            }),
+            stop: guard.stop().clone(),
+            guard,
+            state: Mutex::new(State::default()),
         }
     }
 
@@ -147,13 +144,8 @@ impl<'a> Run<'a> {
         err: &InvestigateError,
         lost: &[ExpectedFinding],
     ) -> (usize, usize) {
+        self.guard.failed(err);
         let mut s = lock(&self.state);
-        if let InvestigateError::QuotaExhausted(m) = err
-            && s.quota.is_none()
-        {
-            s.quota = Some(m.clone());
-            self.stop.cancel();
-        }
         s.unresolved.extend_from_slice(lost);
         s.in_flight -= 1;
         s.completed += 1;
@@ -215,7 +207,7 @@ impl<'a> Run<'a> {
             return Ok(Counts::default());
         }
         let idx = inv.idx;
-        let meter = lock(&self.state).meter.clone();
+        let meter = self.guard.meter();
         let sink = |a: AgentProgress| {
             emit(
                 &o.on_progress,
@@ -243,7 +235,7 @@ impl<'a> Run<'a> {
                 tokens: meter,
             })
             .await
-            .inspect_err(|_| self.check_budgets())?;
+            .inspect_err(|_| self.guard.check())?;
         self.spend(&output.meta);
         let rec = reconcile(&expected, &output.verdicts);
         let (resolved, persisted) = self.apply(inv.files, &expected, &rec);
@@ -451,39 +443,8 @@ impl<'a> Run<'a> {
     /// Adds one invocation's cost and tokens; the first budget crossed
     /// stops the run (Isonomic addition, as on `process`).
     pub(super) fn spend(&self, meta: &isonomic_audit_core::registry::BatchMeta) {
-        {
-            let mut s = lock(&self.state);
-            s.cost_usd += meta.cost_usd.unwrap_or(0.0);
-            if let Some(u) = &meta.usage {
-                s.tokens += (u.input_tokens.get() + u.output_tokens.get()) as u64;
-            }
-        }
-        self.check_budgets();
-    }
-
-    /// Run after every invocation, failed or not.
-    pub(super) fn check_budgets(&self) {
-        let b = self.o.budgets;
-        let mut s = lock(&self.state);
-        let used = s.meter.total().max(s.tokens);
-        let hit = match (b.max_cost_usd, b.max_tokens) {
-            (Some(max), _) if s.cost_usd >= max => {
-                Some(format!("Cost limit ${max:.2} reached (spent ${:.2})", s.cost_usd))
-            }
-            (_, Some(max)) if used >= max => {
-                Some(format!("Token limit {max} reached (used {used})"))
-            }
-            _ => None,
-        };
-        if hit.is_some() && s.budget.is_none() {
-            s.budget = hit;
-            self.stop.cancel();
-        }
-    }
-
-    /// The duration budget ran out.
-    pub(super) fn out_of_time(&self, d: std::time::Duration) {
-        lock(&self.state).budget.get_or_insert(format!("Duration limit {}s reached", d.as_secs()));
-        self.stop.cancel();
+        lock(&self.state).cost_usd += meta.cost_usd.unwrap_or(0.0);
+        self.guard.record(meta);
+        self.guard.check();
     }
 }
