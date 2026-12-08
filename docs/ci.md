@@ -41,6 +41,22 @@ jobs:
 | `scan` | every pull request, no secrets | `scan --diff origin/<base> --summary-out`: matcher slugs and candidate counts in the job summary. Informational, except that a high-severity Solidity lint on a changed contract fails the job and is listed with its lint ID, file and line (`docs/solidity.md`) |
 | `analyze` | when the repository variable `ISONOMIC_AUDIT_AI` is `true`, same-repo pull requests only | `process --diff` with `--max-tokens`, then, when it produced a finding at any severity, `revalidate --fail-on` under the same token cap, SARIF to code scanning and the PR comment; the data directory is deleted. The check fails when a finding at or above `fail-on` is still standing after revalidation, or when the run itself failed, hit the token cap, or hit another budget before every file was investigated |
 
+On a pull request both jobs read `.isonomic-audit/audit.toml` from the
+base commit, not from the pull request head, and pass it with `--config`;
+with no file at the base, the built-in defaults apply. The config decides
+where the API key is sent and which matchers and gates run, so a change to
+it takes effect once it is merged. The files analysed are still the head's.
+A release without `--config` gets the base copy written over the
+checkout's file instead.
+
+The binary sends the API key only to the default endpoint's host. A base
+config whose `ai.baseUrl` names another host fails the run unless the
+caller names that host in the `trusted-host` input (`host` or
+`host:port`), which the workflow passes as `ISONOMIC_AUDIT_TRUSTED_HOST`.
+The same rule holds outside CI: set the variable to use another endpoint.
+The endpoint must use https; plain http is accepted only for a loopback
+host such as `localhost`.
+
 Neither job builds or runs anything from the checkout. On a public
 repository both commands get `--public`: the comment and the log carry
 counts only, and finding details leave the job only as the SARIF upload.

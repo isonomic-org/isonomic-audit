@@ -36,6 +36,12 @@ on:
         description: Hard cap on model tokens for one analyze run.
         type: number
         default: 2000000
+      trusted-host:
+        description: >-
+          A host besides the default endpoint that may receive the API key
+          (host or host:port), for a base-branch ai.baseUrl that points elsewhere.
+        type: string
+        default: ""
     secrets:
       ISONOMIC_API_KEY:
         required: false
@@ -97,18 +103,41 @@ jobs:
           tar -xzf "$asset"
           chmod +x isonomic-audit
           echo "$dir" >> "$GITHUB_PATH"
+      - name: Take the config from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # The config decides where the key goes and which gates apply, so a
+        # pull request runs under its base branch's copy (or the built-in
+        # defaults when the base has none); the files analysed stay the head.
+        run: |
+          set -euo pipefail
+          file=.isonomic-audit/audit.toml
+          base="$RUNNER_TEMP/isonomic-audit-base.toml"
+          git cat-file -e "$BASE_SHA^{commit}"
+          if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then
+            git show "$BASE_SHA:$file" > "$base"
+          else
+            : > "$base"
+          fi
+          if isonomic-audit --help | grep -E '^[[:space:]]+--config[[:space:]=]' >/dev/null; then
+            echo "AUDIT_CONFIG=$base" >> "$GITHUB_ENV"
+          elif [ -s "$base" ]; then
+            cp "$base" "$file"
+          else
+            rm -f "$file"
+          fi
 
       - name: Scan the changed files
         env:
           BASE: ${{ github.base_ref }}
         run: |
           status=0
-          isonomic-audit scan --diff "origin/$BASE" --summary-out "$RUNNER_TEMP/scan.md" || status=$?
+          isonomic-audit ${AUDIT_CONFIG:+--config "$AUDIT_CONFIG"} scan --diff "origin/$BASE" --summary-out "$RUNNER_TEMP/scan.md" || status=$?
           if [ -f "$RUNNER_TEMP/scan.md" ]; then cat "$RUNNER_TEMP/scan.md" >> "$GITHUB_STEP_SUMMARY"; fi
           exit "$status"
       - name: Delete the data directory
         if: always()
-        run: rm -rf .isonomic-audit/data
+        run: rm -rf .isonomic-audit/data "$RUNNER_TEMP/isonomic-audit-base.toml"
 
   # Off until the repository variable ISONOMIC_AUDIT_AI is "true". Pull
   # requests from forks are skipped. One job: findings never leave it except
@@ -164,18 +193,42 @@ jobs:
           tar -xzf "$asset"
           chmod +x isonomic-audit
           echo "$dir" >> "$GITHUB_PATH"
+      - name: Take the config from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # The config decides where the key goes and which gates apply, so a
+        # pull request runs under its base branch's copy (or the built-in
+        # defaults when the base has none); the files analysed stay the head.
+        run: |
+          set -euo pipefail
+          file=.isonomic-audit/audit.toml
+          base="$RUNNER_TEMP/isonomic-audit-base.toml"
+          git cat-file -e "$BASE_SHA^{commit}"
+          if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then
+            git show "$BASE_SHA:$file" > "$base"
+          else
+            : > "$base"
+          fi
+          if isonomic-audit --help | grep -E '^[[:space:]]+--config[[:space:]=]' >/dev/null; then
+            echo "AUDIT_CONFIG=$base" >> "$GITHUB_ENV"
+          elif [ -s "$base" ]; then
+            cp "$base" "$file"
+          else
+            rm -f "$file"
+          fi
 
       - name: Investigate the changed files
         id: process
         env:
           ISONOMIC_API_KEY: ${{ secrets.ISONOMIC_API_KEY }}
+          ISONOMIC_AUDIT_TRUSTED_HOST: ${{ inputs.trusted-host }}
           BASE: ${{ github.base_ref }}
           FAIL_ON: ${{ inputs.fail-on }}
           MAX_TOKENS: ${{ inputs.max-tokens }}
           PUBLIC: ${{ github.event.repository.private == false && '--public' || '' }}
         run: |
           set +e
-          isonomic-audit process --diff "origin/$BASE" --comment-out "$RUNNER_TEMP/comment.md" \
+          isonomic-audit ${AUDIT_CONFIG:+--config "$AUDIT_CONFIG"} process --diff "origin/$BASE" --comment-out "$RUNNER_TEMP/comment.md" \
             --max-tokens "$MAX_TOKENS" --fail-on "$FAIL_ON" $PUBLIC
           rc=$?
           set -e
@@ -193,16 +246,17 @@ jobs:
         if: steps.process.outputs.findings == 'true'
         env:
           ISONOMIC_API_KEY: ${{ secrets.ISONOMIC_API_KEY }}
+          ISONOMIC_AUDIT_TRUSTED_HOST: ${{ inputs.trusted-host }}
           FAIL_ON: ${{ inputs.fail-on }}
           MAX_TOKENS: ${{ inputs.max-tokens }}
           PUBLIC: ${{ github.event.repository.private == false && '--public' || '' }}
         run: |
           set +e
-          isonomic-audit revalidate --fail-on "$FAIL_ON" --max-tokens "$MAX_TOKENS" $PUBLIC
+          isonomic-audit ${AUDIT_CONFIG:+--config "$AUDIT_CONFIG"} revalidate --fail-on "$FAIL_ON" --max-tokens "$MAX_TOKENS" $PUBLIC
           echo "rc=$?" >> "$GITHUB_OUTPUT"
       - name: Export SARIF
         if: steps.process.outputs.findings == 'true'
-        run: isonomic-audit export --format sarif --out "$RUNNER_TEMP/audit.sarif"
+        run: isonomic-audit ${AUDIT_CONFIG:+--config "$AUDIT_CONFIG"} export --format sarif --out "$RUNNER_TEMP/audit.sarif"
       - uses: github/codeql-action/upload-sarif@v3
         if: steps.process.outputs.findings == 'true'
         with:
@@ -216,7 +270,7 @@ jobs:
         run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
       - name: Delete the data directory
         if: always()
-        run: rm -rf .isonomic-audit/data "$RUNNER_TEMP/audit.sarif" "$RUNNER_TEMP/comment.md"
+        run: rm -rf .isonomic-audit/data "$RUNNER_TEMP/audit.sarif" "$RUNNER_TEMP/comment.md" "$RUNNER_TEMP/isonomic-audit-base.toml"
       - name: Gate
         if: steps.process.outputs.findings == 'true'
         env:

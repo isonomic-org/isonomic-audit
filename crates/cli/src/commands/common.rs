@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use isonomic_audit_agent::investigator::{ChatInvestigator, LoopConfig};
 use isonomic_audit_core::config::{LensScope, ProjectDeclaration};
 use isonomic_audit_core::registry::{AgentProgress, NoiseTier, ProgressKind};
-use isonomic_audit_model::{ClientConfig, ModelClient, build_client};
+use isonomic_audit_model::{ClientConfig, ModelClient, TRUSTED_HOST_ENV, build_client};
 use isonomic_audit_pipeline::{FileSources, ProcessProgress, ProgressType};
 use serde_json::{Map, Value};
 
@@ -93,6 +93,7 @@ pub fn client(
             model: Some(model.clone()),
             replay_file: replay.map(PathBuf::from),
             context_tokens: None,
+            trusted_host: std::env::var(TRUSTED_HOST_ENV).ok(),
         },
     )?;
     Ok((model, client))

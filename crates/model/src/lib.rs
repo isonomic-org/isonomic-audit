@@ -26,7 +26,7 @@ pub use isonomic_model_protocol as protocol;
 use isonomic_model_protocol::{Conversation, Usage};
 
 pub use attest::{AttestationReport, Attestor, NotYetAvailable, Unverified};
-pub use build::{ClientConfig, build_client};
+pub use build::{ClientConfig, TRUSTED_HOST_ENV, build_client, check_key_endpoint};
 pub use error::{ModelError, QuotaExhausted, classify_quota, is_transient};
 pub use http::{ApiKey, HttpClient, RetryPolicy, is_loopback};
 pub use replay::{Exchange, RecordedResponse, ReplayClient};

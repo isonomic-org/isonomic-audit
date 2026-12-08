@@ -18,6 +18,10 @@ mod workspace;
     about = "Find and investigate security issues in a codebase"
 )]
 struct Cli {
+    /// Read the config from this file instead of .isonomic-audit/audit.toml;
+    /// relative paths in it resolve as if it were there
+    #[arg(long, global = true, value_name = "FILE")]
+    config: Option<std::path::PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -96,7 +100,15 @@ fn main() -> ExitCode {
         _ => {}
     }
     let cli = Cli::parse();
+    let config_given = cli.config.is_some();
+    if let Some(file) = cli.config {
+        workspace::set_config_file(file);
+    }
     let result = match cli.command {
+        // init writes the checkout's own audit.toml; it never reads another.
+        Command::Init { .. } if config_given => Err(anyhow::anyhow!(
+            "--config is not accepted by init, which writes .isonomic-audit/audit.toml itself"
+        )),
         Command::Init { target_root, id, force } => {
             commands::init::run(target_root.as_deref(), id.as_deref(), force)
         }

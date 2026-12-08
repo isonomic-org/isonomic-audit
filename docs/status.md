@@ -2,6 +2,22 @@
 
 Newest first.
 
+## 2026-12-08: CI config from the base branch
+
+- The reusable workflow reads `.isonomic-audit/audit.toml` from the pull
+  request's base commit (built-in defaults when absent) and passes it with
+  the new global `--config <file>` option; the analysed files stay the
+  head's. Endpoint settings and gates therefore come from the base branch.
+- In isonomic mode the API key is only sent to the default endpoint's
+  host, unless `ISONOMIC_AUDIT_TRUSTED_HOST` names another; the workflow
+  sets it from the new optional `trusted-host` input. Other hosts are
+  refused before the key is read.
+- The key is only sent over https, except to a loopback host.
+- `init` refuses `--config`, since it writes the checkout's own file.
+- Unit tests for the host and scheme checks and for loading the config
+  from a path; CLI tests that `--config` replaces the checkout's file and
+  that `init` refuses it.
+
 ## 2026-12-08: Dependency alerts on the scan fixture
 
 - All 41 open dependency alerts named one entry: `next` 15.0.0 in

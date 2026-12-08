@@ -52,6 +52,8 @@ names appear, because they are kept unchanged.
 | The Isonomic pack (seven Rust matchers) runs after R1's built-ins, kept in its own directory | `crates/scanner/src/matchers/isonomic/` |
 | `init` writes `.isonomic-audit/audit.toml` in the codebase (or adds to one above the current directory); no workspace, package install or interactive setup | `crates/cli/src/commands/init.rs` |
 | With no project declared, a command uses the one project the data directory holds (what a direct-mode run created) | `crates/cli/src/workspace.rs` |
+| `--config <file>` reads the config from that file instead of looking for one; relative paths in it resolve as if it were `.isonomic-audit/audit.toml` in the current directory; `init`, which writes that file, refuses it | `crates/cli/src/main.rs`, `crates/cli/src/workspace.rs` |
+| In isonomic mode the API key is only sent to the default endpoint's host, or to the host `ISONOMIC_AUDIT_TRUSTED_HOST` names; any other `ai.baseUrl`, or one without https (http is allowed only for a loopback host), is refused before the key is read | `crates/model/src/build.rs` |
 | CLI colours go to a terminal only and honour `NO_COLOR` | `crates/cli/src/style.rs` |
 | The model is reached as a chat API through one client with three modes (the Isonomic AI API, a loopback-only local endpoint, replay), with an attestation hook that fails closed | `crates/model/` |
 | The agent runs its own loop with eight read-only tools jailed to the root (R1's seven and `sol_entry_points`); `.git` is refused because a checkout's config can hold a credential; git runs with no repo-configured command (hooks, pager, fsmonitor, external diff, textconv) | `crates/agent/src/tools/` |
